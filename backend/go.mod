@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/trick77/ship/kit v0.22.0
+	github.com/trick77/ship/kit v0.23.1
 	github.com/trick77/toolkit v0.15.0
 )
 
