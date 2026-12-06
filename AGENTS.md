@@ -10,7 +10,7 @@ cd backend && go test -race ./...    # DB tests skip without SHIP_TEST_DSN (comp
 `docker ps` fails → ask the user to start OrbStack. Tests only in `internal/testdb`'s per-test schemas: a local `public` may hold real data.
 
 - Commit subjects + PR titles: Go style `area: what` (`api: …`, `store: …`), gated by ship; release notes list them by area.
-- Fresh clone: `ship hooks` before the first push (check, conform and init install it too); without the pre-push hook a push skips the gate.
+- Fresh clone: `make hooks` before the first push (no Makefile: `go run github.com/trick77/ship@master hooks`; check, conform and init install it too); without the pre-push hook a push skips the gate.
 - Schema: read `docs/schema.md` first (generated, regen in its header).
 
 ## Architecture invariants
