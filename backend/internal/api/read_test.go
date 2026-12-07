@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/trick77/ship/kit/waittest"
 
 	"github.com/trick77/riptide/internal/analysis"
 	"github.com/trick77/riptide/internal/dataset"
@@ -664,7 +665,7 @@ func (s prevFails) Dataset(ctx context.Context, p dataset.Params) (*dataset.Data
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case <-time.After(5 * time.Second):
+	case <-time.After(waittest.HangGuard):
 		return nil, errNotCancel
 	}
 }
@@ -704,7 +705,7 @@ func (s viewerGone) wait(ctx context.Context) error {
 	s.leave()
 	select {
 	case <-ctx.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(waittest.HangGuard):
 		return errNotCancel
 	}
 	if s.err != nil {
@@ -979,15 +980,21 @@ func TestE2ERead(t *testing.T) {
 	expectStatus(t, ask("team=checkout", false), http.StatusForbidden)
 	expectStatus(t, ask("team=checkout&product=made-up", true), http.StatusUnprocessableEntity)
 	expectStatus(t, ask("team=checkout", true), http.StatusAccepted)
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	var last string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("last analysis polled = %s", last)
+		}
+	})
+	waittest.For(t, "the analysis run over", func() bool {
 		w = h.serveUI(newRequest(http.MethodGet, "/api/analysis?team=checkout", nil))
+		last = w.Body.String()
+		expectStatus(t, w, http.StatusOK)
 		if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
 			t.Fatal(err)
 		}
-		if !st.Running || time.Now().After(deadline) {
-			break
-		}
-	}
+		return !st.Running
+	})
 	validateResponse(t, router, http.MethodGet, "/api/analysis", w)
 	if st.State != "fresh" || string(st.Analysis) == "null" {
 		t.Errorf("analysis after a run = %s", w.Body)

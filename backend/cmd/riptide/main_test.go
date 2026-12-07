@@ -12,20 +12,45 @@ import (
 	"time"
 
 	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/waittest"
 )
 
-// The probe waits out /readyz's whole check budget, and maps the answer to
-// the exit code with the reason on stderr.
-func TestHealthcheck(t *testing.T) {
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The probe's request may take /readyz's whole check budget, read off its
+// deadline: nothing waits.
+func TestHealthcheckOutlastsTheCheckBudget(t *testing.T) {
 	if probeTimeout <= httpx.CheckTimeout {
 		t.Fatalf("probe timeout %s does not outlast the check budget %s", probeTimeout, httpx.CheckTimeout)
 	}
+	var deadline time.Time
+	real := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = real })
+	http.DefaultTransport = roundTripper(func(r *http.Request) (*http.Response, error) {
+		deadline, _ = r.Context().Deadline()
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})
+	start := time.Now()
+	var stderr bytes.Buffer
+	if code := healthcheck("http://127.0.0.1/readyz", &stderr); code != 0 {
+		t.Errorf("code %d, stderr %q", code, stderr.String())
+	}
+	// Set after start, so a slow machine only adds to it.
+	if got := deadline.Sub(start); got < probeTimeout {
+		t.Errorf("the request may take %s, want %s", got, probeTimeout)
+	}
+}
+
+// The probe maps the answer to the exit code, the reason on stderr.
+func TestHealthcheck(t *testing.T) {
+	prev := probeTimeout
+	t.Cleanup(func() { probeTimeout = prev })
+	probeTimeout = waittest.HangGuard
 	var status atomic.Int32
 	status.Store(http.StatusOK)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/slow" {
-			time.Sleep(3500 * time.Millisecond) // past kit's 3s client, inside the budget
-		}
 		if r.URL.Path == "/moved" {
 			http.Redirect(w, r, "/readyz", http.StatusFound)
 			return
@@ -36,9 +61,6 @@ func TestHealthcheck(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := healthcheck(srv.URL+"/readyz", &stderr); code != 0 || stderr.Len() != 0 {
 		t.Errorf("2xx: code %d, stderr %q", code, stderr.String())
-	}
-	if code := healthcheck(srv.URL+"/slow", &stderr); code != 0 {
-		t.Errorf("slow 2xx: code %d, stderr %q", code, stderr.String())
 	}
 	if code := healthcheck(srv.URL+"/moved", &stderr); code != 1 || !strings.Contains(stderr.String(), "302") {
 		t.Errorf("redirect: code %d, stderr %q", code, stderr.String())
@@ -66,33 +88,42 @@ func TestServeAllStopsEveryServerWhenOneFails(t *testing.T) {
 	taken := httpx.NewServer(ln.Addr().String(), http.NotFoundHandler()) // already bound: fails at once
 	done := make(chan error, 1)
 	go func() { done <- serveAll(context.Background(), free, taken) }()
-	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(err.Error(), "address already in use") {
-			t.Errorf("err = %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serveAll kept running after a listener failed")
+	err = waittest.Recv(t, "serveAll stopped after a listener failed", done)
+	if err == nil || !strings.Contains(err.Error(), "address already in use") {
+		t.Errorf("err = %v", err)
 	}
 }
 
 // A clean shutdown of the shared context stops every listener without error.
 func TestServeAllStopsOnContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		done <- serveAll(ctx, httpx.NewServer("127.0.0.1:0", http.NotFoundHandler()),
-			httpx.NewServer("127.0.0.1:0", http.NotFoundHandler()))
-	}()
-	time.Sleep(50 * time.Millisecond)
-	cancel()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Errorf("err = %v", err)
+	defer cancel()
+	// net/http asks for the base context once the listener is bound.
+	up := make(chan struct{}, 2)
+	listening := func() *http.Server {
+		srv := httpx.NewServer("127.0.0.1:0", http.NotFoundHandler())
+		srv.BaseContext = func(net.Listener) context.Context {
+			up <- struct{}{}
+			return context.Background()
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serveAll did not stop")
+		return srv
+	}
+	a, b := listening(), listening()
+	done := make(chan error, 1)
+	go func() { done <- serveAll(ctx, a, b) }()
+	guard := waittest.Context(t)
+	for range 2 {
+		select {
+		case <-up:
+		case err := <-done:
+			t.Fatalf("serveAll stopped before both listeners were up: %v", err)
+		case <-guard.Done():
+			t.Fatal("the listeners never came up")
+		}
+	}
+	cancel()
+	if err := waittest.Recv(t, "serveAll stopped", done); err != nil {
+		t.Errorf("err = %v", err)
 	}
 }
 

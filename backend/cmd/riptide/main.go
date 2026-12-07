@@ -131,8 +131,9 @@ func probe(path string, stderr io.Writer) int {
 
 // probeTimeout outlasts /readyz's own check budget: kit's Healthcheck gives
 // up after 3s while a slow database check may take httpx.CheckTimeout (5s),
-// which would fail the probe on a 503 that never got to be sent.
-const probeTimeout = httpx.CheckTimeout + 2*time.Second
+// which would fail the probe on a 503 that never got to be sent. A variable
+// for the tests alone.
+var probeTimeout = httpx.CheckTimeout + 2*time.Second
 
 // healthcheck GETs url and returns the exit code: 0 on a 2xx, 1 otherwise,
 // the reason on stderr (the runtime's health log keeps it). Redirects are
