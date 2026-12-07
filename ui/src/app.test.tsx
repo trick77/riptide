@@ -2922,11 +2922,18 @@ describe("App", () => {
   it("treats a blank search as none", async () => {
     const calls = mockFetch();
     render(<App />);
-    await screen.findByRole("heading", { name: "Daten" });
-    fireEvent.change(screen.getByLabelText(/Suche nach/), {
-      target: { value: "   " },
-    });
-    await new Promise((r) => setTimeout(r, 300));
+    // The facts are in: a search line would show.
+    await screen.findByRole("tablist", { name: "Faktentabelle" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(screen.getByLabelText(/Suche nach/), {
+        target: { value: "   " },
+      });
+      // Well past the search delay.
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(screen.queryByText(/gefiltert nach/)).toBeNull();
     expect(factsCalls(calls).every((c) => !c.includes("q="))).toBe(true);
   });

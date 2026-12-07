@@ -25,6 +25,10 @@ export default defineConfig({
     // The viewer's zone goes to the backend as tz and formats the dates:
     // pinned, so a test does not move with the machine's zone.
     env: { TZ: "Europe/Zurich" },
+    // Hang guards only, for a loaded machine. Above src/test/setup.ts'
+    // asyncUtilTimeout, so a stuck findBy or waitFor reports itself.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     setupFiles: ["./src/test/setup.ts"],
     coverage: {
       provider: "v8",

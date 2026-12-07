@@ -1,7 +1,14 @@
 // The per-repo view, the trend lines and the sticky header's navigation:
 // what the backend sends, drawn and worded; the computing is the backend's.
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { RepoSpread } from "./api";
@@ -651,7 +658,7 @@ describe("deep links", () => {
     render(<App />);
     await screen.findAllByText(/KW 35–46/);
     // Landed on the section once the numbers were in.
-    await vi.waitFor(() => expect(into).toHaveBeenCalled());
+    await waitFor(() => expect(into).toHaveBeenCalled());
     expect(into.mock.contexts[0]).toBe(document.getElementById("review"));
     fireEvent.click(screen.getByRole("button", { name: "4 W" }));
     // Four weeks are the default: no query left, the section kept.
