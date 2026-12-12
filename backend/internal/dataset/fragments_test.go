@@ -10,6 +10,7 @@ import (
 // silently lost its shared part, only against Postgres. Fragments nest no
 // placeholder and hold no -- comment (see expand).
 func TestFragmentsExpanded(t *testing.T) {
+	t.Parallel()
 	for name, q := range queries {
 		if i := strings.Index(q, "{{"); i >= 0 {
 			t.Errorf("%s: placeholder left: %.80q", name, q[i:])

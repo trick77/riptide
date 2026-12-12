@@ -16,6 +16,7 @@ import (
 // the team longer than FirstDeployGrace; before, it stays first_seen. The
 // Kind stays first_seen either way: it is still the App's first deploy.
 func TestDatasetFirstDeployAsRelease(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -45,6 +46,7 @@ func TestDatasetFirstDeployAsRelease(t *testing.T) {
 // A sync Argo CD reports as Error deployed nothing, as one reported Failed:
 // a finished sync without a kind. One still running is no finished sync.
 func TestDatasetDeployError(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -66,6 +68,7 @@ func TestDatasetDeployError(t *testing.T) {
 // a GitOps repo. An App none of whose deploys over 26 weeks has a product
 // is infrastructure, once Bitbucket reported before one of them.
 func TestDatasetProductFromMergeCommit(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -110,6 +113,7 @@ func TestDatasetProductFromMergeCommit(t *testing.T) {
 // A team whose Bitbucket never reported: its Apps without a product are
 // unknown, not infrastructure, else its every deploy would drop out.
 func TestDatasetNoInfraWithoutBitbucket(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.deploy("argo-only", "mon-prod", "prod", sha("1"), "Succeeded", days(1), "reg/mon:1")
@@ -129,6 +133,7 @@ func TestDatasetNoInfraWithoutBitbucket(t *testing.T) {
 // PR from a branch people merged PRs into; the same unapproved change
 // opened across three repos within an hour is housekeeping.
 func TestDatasetMergedWork(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const web = "kasse/kasse-web"
@@ -248,6 +253,7 @@ func TestDatasetMergedWork(t *testing.T) {
 // name starts with, when exactly one of the team's repositories has that
 // name; else it stays without.
 func TestDatasetRunRepoFromPipelineName(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -294,6 +300,7 @@ func TestDatasetRunRepoFromPipelineName(t *testing.T) {
 // no bot shape and without the bot's branch prefix, is a bot on its PR; a
 // person whose name holds the tool's letters in a longer word is none.
 func TestDatasetBotNamedAfterItsTool(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 70, author: "renovate_kasse", display: "Renovate Kasse",
@@ -320,6 +327,7 @@ func at(d float64) time.Time { return days(d) }
 // An open PR last heard of before a Bitbucket silence with unseen runs,
 // nothing since, has an unknown state; a quiet team's idle PR is open.
 func TestDatasetSilences(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// T0 is a Monday. Bitbucket: quiet Tuesday 09:36 to Friday 09:36 (a
@@ -425,6 +433,7 @@ func TestDatasetSilences(t *testing.T) {
 // stood open before its merge says nothing: one merged days later is one
 // too. A real change across repos carries its ticket.
 func TestDatasetHousekeepingRule(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const web, ops = "kasse/kasse-web", "kasse/kasse-contract"
@@ -482,6 +491,7 @@ func TestDatasetHousekeepingRule(t *testing.T) {
 // A repo's trunk besides master and main is the branch most of its PRs go
 // into; two tied are both trunk, never one of them by its name.
 func TestDatasetTrunkTie(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-lib"
@@ -512,6 +522,7 @@ func TestDatasetTrunkTie(t *testing.T) {
 // with a merge commit is merged work: a bot's PR never makes a person's
 // uncounted.
 func TestDatasetImplicitMergeBesideABot(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"
@@ -534,6 +545,7 @@ func TestDatasetImplicitMergeBesideABot(t *testing.T) {
 // product, but never one going live while Bitbucket's events were lost: its
 // GitOps commit fell into the hole, and its first release is a release.
 func TestDatasetNewAppInAnOutageIsNoInfra(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	busy(s, kasseAPI, "kasse-api/master", -20, 8)
@@ -565,6 +577,7 @@ func TestDatasetNewAppInAnOutageIsNoInfra(t *testing.T) {
 // product's as its deploy in this period names it, never infrastructure in
 // one period and the product's in the other.
 func TestDatasetAppClassedOncePerPage(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(kasseAPI, "master", days(-40), commit{sha: sha("a"), authored: days(-40)})
@@ -595,6 +608,7 @@ func TestDatasetAppClassedOncePerPage(t *testing.T) {
 // product: none of its Apps is infrastructure, else its every deploy would
 // drop out of the team view.
 func TestDatasetNoInfraWithoutAnyProduct(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	busy(s, kasseAPI, "kasse-api/master", -2, 6)
@@ -613,6 +627,7 @@ func TestDatasetNoInfraWithoutAnyProduct(t *testing.T) {
 // port is no tag, a longer name sharing its start is another repo's). Nor
 // is any repo of a team whose tracing or image reports show nothing.
 func TestDatasetLibraries(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -673,6 +688,7 @@ func TestDatasetLibraries(t *testing.T) {
 // Without a traced repo the team's tracing shows nothing: no repo is a
 // library, whatever it builds.
 func TestDatasetNoLibraryWithoutTracing(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const lib = "kasse/kasse-lib"
@@ -689,6 +705,7 @@ func TestDatasetNoLibraryWithoutTracing(t *testing.T) {
 // noergler's first event per repository of the window's PRs: none for a
 // repo it never reviewed.
 func TestDatasetRepoStarts(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	d := load(t, st, t0, days(28))

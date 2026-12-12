@@ -8,6 +8,7 @@ import (
 )
 
 func TestScheduledAnalysisClaim(t *testing.T) {
+	t.Parallel()
 	s, _ := testStore(t)
 	ctx := context.Background()
 	at := time.Date(2030, 1, 7, 6, 0, 0, 0, time.UTC)
@@ -80,6 +81,7 @@ func TestScheduledAnalysisClaim(t *testing.T) {
 // whatever it was handed: a binary from before the column may claim and
 // finish it again without touching the column.
 func TestAnalysisRulesVersion(t *testing.T) {
+	t.Parallel()
 	s, _ := testStore(t)
 	ctx := context.Background()
 	v := AnalysisView{Team: "checkout", Weeks: 4}
@@ -129,6 +131,7 @@ func TestAnalysisRulesVersion(t *testing.T) {
 // A week's reruns are one week: the limit counts weeks, the newest done run
 // with an assessment of each, and the weeks ending at to are left out.
 func TestDoneWeeksBefore(t *testing.T) {
+	t.Parallel()
 	s, _ := testStore(t)
 	ctx := context.Background()
 	v := AnalysisView{Team: "checkout", Weeks: 4}

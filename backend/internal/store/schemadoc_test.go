@@ -8,9 +8,10 @@ import (
 )
 
 // TestSchemaDoc keeps docs/schema.md in step with the migrations and the
-// model.go row types. The test schema is the connection's search_path, so
-// current_schema() is the freshly migrated one, never public.
+// model.go row types. The test's database holds the migrations' tables only,
+// so the doc lists nothing else.
 func TestSchemaDoc(t *testing.T) {
+	t.Parallel()
 	s, _ := testStore(t)
 	sc, err := schemadoc.Describe(t.Context(), s.sqlDB, schemadoc.Postgres)
 	if err != nil {

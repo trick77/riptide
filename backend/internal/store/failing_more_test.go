@@ -12,6 +12,7 @@ import (
 // failing_more after 0009: its kind, IDs, fact IDs, {{facts}}, resolved
 // IDs and the report's card entries. Prose and repos named flaky stay.
 func TestMigrationRenamesFlakySignals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := testdb.Pool(t, testdb.DSN(t))
 	const rename = "0009_team_analyses_failing_more.sql"

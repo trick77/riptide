@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -56,24 +57,37 @@ func deref(s *string) string {
 	return *s
 }
 
-// testStore opens a migrated store on a fresh schema, plus a raw pool on the
-// same schema for assertions.
+// schema is migrated once per test process; each test gets a clone.
+var schema = testdb.Template(func(ctx context.Context, dsn string) error {
+	s, err := Open(ctx, dsn, quiet())
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return s.Migrate(ctx)
+})
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	schema.Close()
+	os.Exit(code)
+}
+
+// testStore opens a migrated store on its own database, plus a raw pool on
+// it for assertions.
 func testStore(t *testing.T) (*Store, *pgxpool.Pool) {
 	t.Helper()
-	dsn := testdb.DSN(t)
-	ctx := context.Background()
-	s, err := Open(ctx, dsn, quiet())
+	dsn := schema.DSN(t)
+	s, err := Open(context.Background(), dsn, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	if err := s.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	return s, testdb.Pool(t, dsn)
 }
 
 func TestMigrateIsIdempotentAndSchemaCurrent(t *testing.T) {
+	t.Parallel()
 	dsn := testdb.DSN(t)
 	ctx := context.Background()
 	s, err := Open(ctx, dsn, quiet())
@@ -117,6 +131,7 @@ func TestMigrateIsIdempotentAndSchemaCurrent(t *testing.T) {
 // A database the hand-rolled migrator left: kit/migrate keeps its
 // schema_migrations table, so the switch applies nothing.
 func TestMigrateAdoptsTheExistingBookkeeping(t *testing.T) {
+	t.Parallel()
 	dsn := testdb.DSN(t)
 	ctx := context.Background()
 	pool := testdb.Pool(t, dsn)
@@ -157,6 +172,7 @@ func TestMigrateAdoptsTheExistingBookkeeping(t *testing.T) {
 }
 
 func TestMigrateLogsWhatItApplies(t *testing.T) {
+	t.Parallel()
 	var logs strings.Builder
 	s, err := Open(context.Background(), testdb.DSN(t), slog.New(slog.NewTextHandler(&logs, nil)))
 	if err != nil {
@@ -178,6 +194,7 @@ func TestMigrateLogsWhatItApplies(t *testing.T) {
 // kit's per-file line goes out under riptide's name as it commits; every
 // other record passes through as kit wrote it.
 func TestMigrationLogRenamesKitsLine(t *testing.T) {
+	t.Parallel()
 	var logs strings.Builder
 	log := slog.New(migrationLog{slog.NewTextHandler(&logs, nil)}).With("run", 1).WithGroup("g")
 	log.Info("Migration applied", "file", "0001_init.sql", "took", "1ms")
@@ -193,6 +210,7 @@ func TestMigrationLogRenamesKitsLine(t *testing.T) {
 
 // A wait past LockTimeout names the advisory key to look for in pg_locks.
 func TestMigrateLockTimeoutNamesTheKey(t *testing.T) {
+	t.Parallel()
 	dsn := testdb.DSN(t)
 	ctx := context.Background()
 	// Advisory locks are database-wide: hold it on a connection of its own,
@@ -223,12 +241,14 @@ func TestMigrateLockTimeoutNamesTheKey(t *testing.T) {
 }
 
 func TestOpenRejectsABadDSN(t *testing.T) {
+	t.Parallel()
 	if _, err := Open(context.Background(), "postgres://%zz", quiet()); err == nil {
 		t.Fatal("bad DSN accepted")
 	}
 }
 
 func TestCountersAreBigint(t *testing.T) {
+	t.Parallel()
 	_, pool := testStore(t)
 	rows, err := pool.Query(context.Background(), `
 		SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
@@ -262,6 +282,7 @@ func ptr[T any](v T) *T { return &v }
 // cumulative. Summed over noergler_events, declined-then-merged counted the
 // declined spend twice; the view keeps only the newest row per PR.
 func TestNoerglerPRRollupsKeepTheNewestPerPR(t *testing.T) {
+	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	t0 := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
@@ -319,6 +340,7 @@ func TestNoerglerPRRollupsKeepTheNewestPerPR(t *testing.T) {
 }
 
 func TestInsertsDedupeOnDeliveryID(t *testing.T) {
+	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
@@ -405,6 +427,7 @@ func TestInsertsDedupeOnDeliveryID(t *testing.T) {
 // payload into the new column, without touching modified_at, and leaves
 // image_ref in place for old pods mid-rollout and for a rollback.
 func TestMigrationImageRefsBackfill(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := testdb.Pool(t, testdb.DSN(t))
 	apply := func(name string) {
@@ -472,6 +495,7 @@ func TestMigrationImageRefsBackfill(t *testing.T) {
 // the new column by the parser's rules, without touching modified_at, and its
 // insert trigger fills it for old pods mid-rollout.
 func TestMigrationBuildTypeBackfill(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := testdb.Pool(t, testdb.DSN(t))
 	apply := func(name string) {
@@ -544,6 +568,7 @@ func TestMigrationBuildTypeBackfill(t *testing.T) {
 // field arrived unchecked, and a failed migration crash-loops the init
 // container.
 func TestMigrationAgentStartedAtBackfill(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := testdb.Pool(t, testdb.DSN(t))
 	apply := func(name string) {
@@ -618,6 +643,7 @@ func TestMigrationAgentStartedAtBackfill(t *testing.T) {
 }
 
 func TestInsertPipelineAgentStartedAt(t *testing.T) {
+	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	at := time.Date(2026, 4, 28, 10, 5, 30, 0, time.UTC)
@@ -635,6 +661,7 @@ func TestInsertPipelineAgentStartedAt(t *testing.T) {
 // 0005 builds the read API's indexes inside kit's transaction: CONCURRENTLY
 // deadlocks against a second migrator waiting for kit's advisory lock.
 func TestReadAPIIndexes(t *testing.T) {
+	t.Parallel()
 	_, pool := testStore(t)
 	body, err := migrationFS.ReadFile("migrations/0005_read_api_indexes.sql")
 	if err != nil {
@@ -661,6 +688,7 @@ func TestReadAPIIndexes(t *testing.T) {
 // pr:merged payload. Planned with sequential scans off: a test schema of a
 // few rows would scan whatever is indexed.
 func TestReadPathIndexes(t *testing.T) {
+	t.Parallel()
 	_, pool := testStore(t)
 	ctx := context.Background()
 	// One index per file, in its own transaction (kit commits per file):
@@ -722,6 +750,7 @@ func TestReadPathIndexes(t *testing.T) {
 }
 
 func TestInsertPipelineBuildType(t *testing.T) {
+	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	release := "release"
@@ -737,6 +766,7 @@ func TestInsertPipelineBuildType(t *testing.T) {
 }
 
 func TestModifiedAtTrigger(t *testing.T) {
+	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	d := &parse.PipelineDraft{DeliveryID: "x", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "S",
@@ -754,6 +784,7 @@ func TestModifiedAtTrigger(t *testing.T) {
 }
 
 func TestRecentActivity(t *testing.T) {
+	t.Parallel()
 	s, _ := testStore(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -913,6 +944,7 @@ func sameSet(got map[string]bool, want ...string) bool {
 }
 
 func TestLeadTimeViews(t *testing.T) {
+	t.Parallel()
 	_, pool := testStore(t)
 	seedViews(t, pool)
 	ctx := context.Background()

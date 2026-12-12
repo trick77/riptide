@@ -15,6 +15,7 @@ import (
 // window's PRs. Three repos opened the title within the hour around T0;
 // two merged before, one after.
 func TestDatasetHousekeepingAcrossThePeriodEdge(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const web, ops = "kasse/kasse-web", "kasse/kasse-contract"
@@ -52,6 +53,7 @@ func TestDatasetHousekeepingAcrossThePeriodEdge(t *testing.T) {
 // Friday is no infrastructure: its GitOps commit may lie in the hole, and
 // Argo CD synced it days later. One live long after the hole stays one.
 func TestDatasetNewAppAfterAnOutageIsNoInfra(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	busy(s, kasseAPI, "kasse-api/master", -20, 8)
@@ -84,6 +86,7 @@ func TestDatasetNewAppAfterAnOutageIsNoInfra(t *testing.T) {
 // merge commit in the second a bot's PR was marked merged without one is
 // no umbrella: a bot's PR never makes a person's uncounted.
 func TestDatasetUmbrellaNeedsAPerson(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const web = "kasse/kasse-web"
@@ -115,6 +118,7 @@ func TestDatasetUmbrellaNeedsAPerson(t *testing.T) {
 // master by a second PR of the same branch when the umbrella went in, is
 // one piece of work: the second is not counted again.
 func TestDatasetTwiceFromOneBranch(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const web = "kasse/kasse-web"

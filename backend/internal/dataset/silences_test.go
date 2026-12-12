@@ -66,6 +66,7 @@ func unknownPRs(d *dataset.Dataset) map[int64]bool {
 // of an unseen commit, and the quiet days after are a team on holiday, not
 // lost events: its open PR stays open.
 func TestSilenceUIMergeCommitIsSeen(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"
@@ -95,6 +96,7 @@ func TestSilenceUIMergeCommitIsSeen(t *testing.T) {
 // each side, is in both windows, and the open PR last heard of before it is
 // unknown at the later window's end.
 func TestSilenceStraddlingTheBoundary(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"
@@ -126,6 +128,7 @@ func TestSilenceStraddlingTheBoundary(t *testing.T) {
 // ending before it starts knows nothing of it: no open PR turns unknown for
 // a hole after its end.
 func TestSilenceAtTheWindowEnd(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"
@@ -160,6 +163,7 @@ func TestSilenceAtTheWindowEnd(t *testing.T) {
 // never saw. Lost, ongoing; every open PR last heard of before it is
 // unknown.
 func TestSilenceStillOpenAtTheRead(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"
@@ -185,6 +189,7 @@ func TestSilenceStillOpenAtTheRead(t *testing.T) {
 // they happened: a sender's retry storing an old event days later, dated
 // inside the hole, neither splits nor erases it.
 func TestSilenceOnStoredTime(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const repo = "kasse/kasse-web"

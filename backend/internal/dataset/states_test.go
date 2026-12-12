@@ -14,6 +14,7 @@ import (
 // start less the look-back, whether or not riptide saw it opened; the
 // author's own approval and a bot's are none; a bot's PR is flagged.
 func TestDatasetApprovals(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// #1: opened while the events were lost: its approval and merge only.
@@ -74,6 +75,7 @@ func TestDatasetApprovals(t *testing.T) {
 // work, or reset by Bitbucket when the source branch moves (the payload's
 // reviewer status says so); given again, it stands from then.
 func TestDatasetApprovalSpans(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	ev := func(event string, id int64, author string, at float64, reviewers map[string]string) {
@@ -164,6 +166,7 @@ func TestDatasetApprovalSpans(t *testing.T) {
 // A lean window, the states' look-back: its merged PRs and deploys, no open
 // PRs, runs or reviews.
 func TestDatasetLeanWindow(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 1, author: "dev-anna", branch: "feature/kas-1", at: days(1)})
@@ -191,6 +194,7 @@ func TestDatasetLeanWindow(t *testing.T) {
 // A tool's branch (its head commits by an .invalid identity) is a bot's on
 // every read, the states' or not: its builds are a bot's.
 func TestDatasetToolBranchRunsAreBots(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(kasseAPI, "feature/describe-repo", days(2), commit{sha: sha("e"), authored: days(2), author: "Describer",
@@ -217,6 +221,7 @@ func TestDatasetToolBranchRunsAreBots(t *testing.T) {
 // person's once the person pushes to it, and a branch pushed only by an
 // account the ingest flagged is a bot's though no prefix names it.
 func TestDatasetBotBranchesNeedEveryPush(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	for i, at := range []float64{1, 2, 3} {
@@ -245,6 +250,7 @@ func TestDatasetBotBranchesNeedEveryPush(t *testing.T) {
 // The branches the states read: first and last push, a PR from it after
 // its first push, a PR's target, a bot's.
 func TestDatasetBranches(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(kasseAPI, "feature/kas-1", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -337,6 +343,7 @@ func TestDatasetBranches(t *testing.T) {
 // or its first deploy; a re-sync of the same images and a failed deploy
 // are none.
 func TestDatasetReleases(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.deploy(team, "kasse-prod", "prod", sha("a"), "Succeeded", days(-40), "reg/kasse-api:1.0")

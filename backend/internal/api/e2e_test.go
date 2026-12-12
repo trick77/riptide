@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,17 +20,29 @@ import (
 // columns Postgres actually holds.
 func dbHarness(t *testing.T) (*harness, *pgxpool.Pool) {
 	t.Helper()
-	dsn := testdb.DSN(t)
-	ctx := context.Background()
-	st, err := store.Open(ctx, dsn, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	dsn := schema.DSN(t)
+	st, err := store.Open(context.Background(), dsn, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(st.Close)
-	if err := st.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	return newHarness(t, st), testdb.Pool(t, dsn)
+}
+
+// schema is migrated once per test process; each test gets a clone.
+var schema = testdb.Template(func(ctx context.Context, dsn string) error {
+	s, err := store.Open(ctx, dsn, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return s.Migrate(ctx)
+})
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	schema.Close()
+	os.Exit(code)
 }
 
 func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {

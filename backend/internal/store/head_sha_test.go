@@ -12,6 +12,7 @@ import (
 // blank, as strings.TrimSpace has it), without touching modified_at, and its
 // insert trigger fills them for old pods mid-rollout.
 func TestMigrationHeadSHABackfill(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := testdb.Pool(t, testdb.DSN(t))
 	const migration = "0010_pipeline_head_sha.sql"

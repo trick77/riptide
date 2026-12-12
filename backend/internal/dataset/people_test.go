@@ -16,6 +16,7 @@ import (
 // branches, the bot's own PR a person pushed to, a declared account and a
 // service account stay bots.
 func TestDatasetPersonsPRFromBotBranch(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	cfg, err := config.Parse([]byte(`{"automation": {
@@ -226,6 +227,7 @@ func TestDatasetPersonsPRFromBotBranch(t *testing.T) {
 // branch before are none of the person's. An ordinary PR keeps the oldest
 // commit pushed to its branch, whoever pushed it.
 func TestDatasetPersonsPRFromBotBranchCodingTime(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	cfg, err := config.Parse([]byte(`{"automation": {
