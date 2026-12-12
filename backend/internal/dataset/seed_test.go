@@ -60,18 +60,25 @@ type seeder struct {
 	n    int
 }
 
-// migrated opens a store on a fresh schema, migrated, and a pool on it.
+// schema is migrated once per test process; each test gets a clone.
+var schema = testdb.Template(func(ctx context.Context, dsn string) error {
+	s, err := store.Open(ctx, dsn, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return s.Migrate(ctx)
+})
+
+// migrated opens a store on its own migrated database, and a pool on it.
 func migrated(t *testing.T) (*store.Store, *pgxpool.Pool) {
 	t.Helper()
-	dsn := testdb.DSN(t)
+	dsn := schema.DSN(t)
 	s, err := store.Open(context.Background(), dsn, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	if err := s.Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	return s, testdb.Pool(t, dsn)
 }
 

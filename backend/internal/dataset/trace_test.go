@@ -103,6 +103,7 @@ func expectProd(t *testing.T, d *dataset.Dataset, repo string, want map[int64]st
 // the repo's first trunk push). A PR merged after the new end is not in
 // the release, whenever it deploys.
 func TestTraceCompareLinks(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// shop-api's data starts with a push whose tip before it riptide never
@@ -146,6 +147,7 @@ func TestTraceCompareLinks(t *testing.T) {
 // commit pushed after its start does not take in what landed meanwhile; a
 // head pushed after the deploy is no head.
 func TestTraceImages(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	api := func(n int) string { return strings.Repeat(fmt.Sprintf("a%d", n), 20) }
@@ -224,6 +226,7 @@ func TestTraceImages(t *testing.T) {
 // head tracing cannot place, the release may have shipped its PRs: never
 // "not yet".
 func TestTraceLinksNamingOthersOnly(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -262,6 +265,7 @@ func TestTraceLinksNamingOthersOnly(t *testing.T) {
 // the link names was pushed after the build started, and a PR merged in
 // between is not in the image.
 func TestTraceLinkCappedByTheBuild(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -289,6 +293,7 @@ func TestTraceLinkCappedByTheBuild(t *testing.T) {
 // the App ran it before, with a deploy riptide did not see: on production,
 // when unknown; never "not yet".
 func TestTraceShippedWithAnUnseenDeploy(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.deploy(team, "shop-prod", "prod", sha("0"), "Failed", days(0.5))
@@ -313,6 +318,7 @@ func TestTraceShippedWithAnUnseenDeploy(t *testing.T) {
 // stood at its end: a run after it that shows an App ships the repo's
 // images does not make the App's releases in the period unresolved.
 func TestTraceClosedPeriodEvidenceFrozen(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.deploy(team, "shop-prod", "prod", sha("0"), "Failed", days(0.5))
@@ -351,6 +357,7 @@ func TestTraceClosedPeriodEvidenceFrozen(t *testing.T) {
 // PR is on the trunk from that push, not from the earlier push of the same
 // commit to its feature branch.
 func TestTraceFastForwardMerge(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -375,6 +382,7 @@ func TestTraceFastForwardMerge(t *testing.T) {
 // An umbrella branch merged first into another branch, then into the
 // trunk: its PRs reach the trunk with the second.
 func TestTraceUmbrellaIntoTheTrunkSecond(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -400,6 +408,7 @@ func TestTraceUmbrellaIntoTheTrunkSecond(t *testing.T) {
 // where the set first ran, so a PR merged between that and the re-sync is
 // in it.
 func TestTraceResyncKeepsTheStart(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -420,6 +429,7 @@ func TestTraceResyncKeepsTheStart(t *testing.T) {
 // PRs into develop, the trunk most PRs go into, reach master with the PR
 // that merges develop into it; a release built from master ships them.
 func TestTraceDevelopTrunk(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// Argo CD reports from before the PRs on.
@@ -459,6 +469,7 @@ func TestTraceDevelopTrunk(t *testing.T) {
 // A PR merged through an umbrella into develop, the trunk, reaches master
 // with the PR that merges develop into it, like develop's own PRs.
 func TestTraceDevelopUmbrellaChild(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.deploy(team, "shop-prod", "prod", sha("0"), "Failed", days(0.5))
@@ -497,6 +508,7 @@ func TestTraceDevelopUmbrellaChild(t *testing.T) {
 // (a sidecar's new tag) shipped nothing of them: resolved, no release
 // without PRs to tie it to.
 func TestTraceSidecarOnlyRelease(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -534,6 +546,7 @@ func TestTraceSidecarOnlyRelease(t *testing.T) {
 // A push that moved several refs at once: the trunk's own change names the
 // tip before the data, so a link from it is exact.
 func TestTraceFirstPushOfSeveralRefs(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	old := strings.Repeat("e0", 20)
@@ -562,6 +575,7 @@ func TestTraceFirstPushOfSeveralRefs(t *testing.T) {
 // whatever deploys it after the period's end: its PRs' first deploy then
 // does not reclass the period.
 func TestTraceLibraryFrozen(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const shopCore = "shop/shop-core"
@@ -603,6 +617,7 @@ func TestTraceLibraryFrozen(t *testing.T) {
 // App's deploy of it shipped there (exact); a rollback to an older head
 // ships nothing; two links of one repo in one release are one stretch.
 func TestTraceOtherAppsRollbacksAndUnions(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -647,6 +662,7 @@ func TestTraceOtherAppsRollbacksAndUnions(t *testing.T) {
 // A run's commit Bitbucket never saw as a push's tip, listed on two repos'
 // trunks: which repo built it, nothing tells; its image places nothing.
 func TestTraceRunOfTwoRepos(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -668,6 +684,7 @@ func TestTraceRunOfTwoRepos(t *testing.T) {
 
 // A legacy run without a start reads as no run, never as a failed page.
 func TestTraceRunWithoutStart(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -689,6 +706,7 @@ func deref(s *string) string {
 // that branch; one Bitbucket marked merged when an umbrella's merge brought
 // it in, with the umbrella.
 func TestTraceThroughUmbrellas(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
@@ -729,6 +747,7 @@ func TestTraceThroughUmbrellas(t *testing.T) {
 // its PRs on production, in no number; the facts, read to now, show it.
 // Library and bot PRs are in no base.
 func TestTraceClosedPeriodFrozen(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// Argo CD reports from the start: a failed sync, nothing deployed.
@@ -774,6 +793,7 @@ func TestTraceClosedPeriodFrozen(t *testing.T) {
 // Every release of a repo's Apps tells whether it is resolved for the repo;
 // one in the reach of a lost Bitbucket silence says so.
 func TestTraceReleasesInASilence(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})

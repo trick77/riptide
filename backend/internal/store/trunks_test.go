@@ -11,6 +11,7 @@ import (
 // into (repo_trunks, 0017); commit_sightings reads every one of them, no
 // longer master alone, and a payload of an odd shape fails no read.
 func TestRepoTrunks(t *testing.T) {
+	t.Parallel()
 	_, pool := testStore(t)
 	ctx := context.Background()
 	n := 0

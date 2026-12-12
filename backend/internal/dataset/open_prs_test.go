@@ -13,6 +13,7 @@ import (
 // Without any Argo CD data there is no GitOps repo: the empty set keeps
 // every open PR (`<> ALL` of NULL would drop them all).
 func TestDatasetOpenPRsWithoutGitOps(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 1, author: "dev-anna", branch: "feature/kas-1",
@@ -28,6 +29,7 @@ func TestDatasetOpenPRsWithoutGitOps(t *testing.T) {
 
 // A PR deleted, even after the window, has no page to link to.
 func TestDatasetPRDeletedHasNoLink(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	link := func(id int64) func(*prEvent) {
@@ -53,6 +55,7 @@ func TestDatasetPRDeletedHasNoLink(t *testing.T) {
 
 // The PRs open at the window's end, from the events before it only.
 func TestDatasetOpenPRs(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	end := days(10)
@@ -246,6 +249,7 @@ func TestDatasetOpenPRs(t *testing.T) {
 // The open PR's age runs from its last turn ready: time as a draft is its
 // author's, not the team's (user, 2026-11-20). A draft has none.
 func TestDatasetOpenPRReadySince(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	opened := func(id int64, draft bool) {

@@ -68,10 +68,13 @@ func str(s *string) string {
 // any test starts a goroutine; changing it later races with pgx's.
 func TestMain(m *testing.M) {
 	time.Local = time.FixedZone("UTC+5", 5*3600)
-	os.Exit(m.Run())
+	code := m.Run()
+	schema.Close()
+	os.Exit(code)
 }
 
 func TestDataset(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	d := load(t, st, t0, days(28))
@@ -321,6 +324,7 @@ func TestDataset(t *testing.T) {
 // STARTED event: the same team's, whatever the phase's case. Another
 // team's run of the same name is not it.
 func TestRunAgentTimeFromStarted(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	agent := days(1).Add(time.Hour + 3*time.Minute)
@@ -352,6 +356,7 @@ func TestRunAgentTimeFromStarted(t *testing.T) {
 // saw: its head_sha finds the repository. A run without a commit is read,
 // with its pipeline's repository.
 func TestRunRepoFromHeadSHA(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	at := days(1).Add(time.Hour)
@@ -383,6 +388,7 @@ func TestRunRepoFromHeadSHA(t *testing.T) {
 // The window is [from, to): rows on the end bound fall out, a deploy's kind
 // still comes from history before the window.
 func TestDatasetWindow(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	d := load(t, st, days(3), days(4))
@@ -408,6 +414,7 @@ func TestDatasetWindow(t *testing.T) {
 
 // The other team sees only its own rows, though it shares the database.
 func TestDatasetTeamIsolation(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	d, err := st.Dataset(context.Background(), dataset.Params{Team: otherTeam, From: t0, To: days(28), Now: days(28)})
@@ -434,6 +441,7 @@ func TestDatasetTeamIsolation(t *testing.T) {
 // other team deploying kasse-prod's new images first does not make
 // checkout's release a sync.
 func TestDatasetAppNameSharedAcrossTeams(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -453,6 +461,7 @@ func TestDatasetAppNameSharedAcrossTeams(t *testing.T) {
 // during its own life, after the previous PR from that branch closed and
 // until it became ready.
 func TestDatasetFirstCommitOnAReusedBranch(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	const branch = "feature/train"
@@ -488,6 +497,7 @@ func TestDatasetFirstCommitOnAReusedBranch(t *testing.T) {
 // end: environments have no upper bound in the dataset; metrics read them
 // up to the period's end (a closed period does not move).
 func TestDatasetEnvironmentsAfterTheWindow(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	// PR #7 merged at T0+1d+5h; intg at T0+2d, prod at T0+3d: both after it.
@@ -510,6 +520,7 @@ func TestDatasetEnvironmentsAfterTheWindow(t *testing.T) {
 // A noergler review of a stage promotion is flagged gitops, as the PR is:
 // teams let noergler review them, on purpose or not.
 func TestDatasetReviewOfPromotion(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -527,6 +538,7 @@ func TestDatasetReviewOfPromotion(t *testing.T) {
 // A CI run in a GitOps repo is flagged gitops, as its PRs are: a stage
 // promotion's check, not the team's build.
 func TestDatasetRunOfPromotion(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	s := &seeder{t: t, pool: pool, n: 1000}
@@ -549,6 +561,7 @@ func TestDatasetRunOfPromotion(t *testing.T) {
 // (recognised now, not at ingest) is neither, so a human approving on their
 // first touch is approved_on_first_touch.
 func TestDatasetApprovalCountsHumanReviewers(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 30, author: "dev-anna", branch: "feature/x", at: days(1)})
@@ -574,6 +587,7 @@ func TestDatasetApprovalCountsHumanReviewers(t *testing.T) {
 // The opener's own comment is no review, whatever the case of the login:
 // open PRs compare case-insensitively too.
 func TestDatasetOpenerTouchIgnoresCase(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 31, author: "Jdoe", branch: "feature/y", at: days(1)})
@@ -605,6 +619,7 @@ func TestDatasetOpenerTouchIgnoresCase(t *testing.T) {
 // before it was recognised are a bot's, as in lead times: no reviewer's
 // touch or status, no person's PR.
 func TestDatasetDeclaredBotByDisplayName(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	s.exec(`INSERT INTO noergler_events (delivery_id, event_type, pr_key, repo, outcome, reviewer_handle,
@@ -687,6 +702,7 @@ func TestDatasetDeclaredBotByDisplayName(t *testing.T) {
 // A sync whose payload names no images deployed none: it is no release, and
 // the next sync of the images the App already ran is none either.
 func TestDatasetDeployWithoutImages(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	// The App's very first deploy names none: a sync, the first naming
@@ -715,6 +731,7 @@ func TestDatasetDeployWithoutImages(t *testing.T) {
 // The facts tables' read skips the reviews, nothing else: its PRs are
 // placed as the page's are.
 func TestDatasetFactsOnly(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	full := load(t, st, days(-60), days(60))
@@ -752,6 +769,7 @@ func projectsOf[T any](xs []T, project func(T) *string) []*string {
 // An excluded project drops out of every section and the product list; the
 // other projects' rows are exactly those of a read without the exclusion.
 func TestDatasetExcludedProject(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	// The seed's portal has a PR and a deploy; give it a run (its commit is
@@ -837,6 +855,7 @@ func TestDatasetExcludedProject(t *testing.T) {
 // query knows no infrastructure App and no first deploy counted as a
 // release: the metrics' are put back where the doc counts them.
 func TestMetricsMatchTheDocumentedQueries(t *testing.T) {
+	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
 	period := metrics.NewPeriod(26, days(28), time.UTC)
@@ -952,6 +971,7 @@ func docRows(t *testing.T, pool *pgxpool.Pool, heading, outer string) [][]any {
 }
 
 func TestBranch(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, branch, kind string }{
 		{"kasse-api/master", "master", "main"},
 		{"kasse-api/main", "main", "main"},
