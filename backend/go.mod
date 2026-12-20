@@ -6,7 +6,7 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/trick77/ship/kit v0.24.2
-	github.com/trick77/toolkit v0.15.0
+	github.com/trick77/toolkit v0.18.1
 )
 
 require (
