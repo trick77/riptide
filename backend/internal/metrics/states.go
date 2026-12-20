@@ -551,17 +551,16 @@ func ongoing(e stateEval) map[string]bool {
 // a held unit stays held while its number stays in the band.
 func named(back []map[string]stateEval, key string) map[string]bool {
 	out := map[string]bool{}
-	if len(back) == 0 {
-		return out
-	}
-	e, ok := back[0][key]
-	if !ok {
-		return out
-	}
-	earlier := named(back[1:], key)
-	for _, u := range e.units {
-		if u.status == unitFires || (inBand(e, u) && earlier[u.Name]) {
-			out[u.Name] = true
+	// The oldest week first: each week's hold builds on the week before it. A
+	// week without the state names nothing.
+	for _, evals := range slices.Backward(back) {
+		earlier := out
+		out = map[string]bool{}
+		e := evals[key]
+		for _, u := range e.units {
+			if u.status == unitFires || (inBand(e, u) && earlier[u.Name]) {
+				out[u.Name] = true
+			}
 		}
 	}
 	return out
