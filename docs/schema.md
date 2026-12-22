@@ -113,7 +113,7 @@ Indexes:
 - `ix_noergler_events_commit_sha` (`commit_sha`)
 - `ix_noergler_events_event_type` (`event_type`)
 - `ix_noergler_events_outcome` (`outcome`)
-- `ix_noergler_events_pr_completed_newest` (`pr_key`, `(outcome::text = 'deleted'::text)`, `occurred_at`, `id`) where `event_type::text = 'pr_completed'::text`
+- `ix_noergler_events_pr_completed_newest` (`pr_key`, `(outcome::text = 'deleted'::text)`, `occurred_at DESC`, `id DESC`) where `event_type::text = 'pr_completed'::text`
 - `ix_noergler_events_pr_key` (`pr_key`)
 - `ix_noergler_events_team_created` (`team`, `created_at`)
 - `ix_noergler_events_team_occurred` (`team`, `occurred_at`)
@@ -191,7 +191,7 @@ Go types:
 Indexes:
 
 - `team_analyses_scheduled` (`team`, `weeks`, `product`, `period_to`) unique where `trigger = 'scheduled'::text`
-- `team_analyses_view` (`team`, `weeks`, `product`, `created_at`)
+- `team_analyses_view` (`team`, `weeks`, `product`, `created_at DESC`)
 
 Checks:
 
