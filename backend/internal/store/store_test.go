@@ -163,7 +163,7 @@ func TestMigrateAdoptsTheExistingBookkeeping(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(logs.String(), "migration_applied") {
+	if strings.Contains(logs.String(), "migration applied") {
 		t.Errorf("an applied migration ran again: %s", logs.String())
 	}
 	if err := s.SchemaCurrent(ctx); err != nil {
@@ -186,25 +186,8 @@ func TestMigrateLogsWhatItApplies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(logs.String(), "msg=migration_applied migration="); n != len(files) {
-		t.Errorf("migration_applied lines = %d, want %d: %s", n, len(files), logs.String())
-	}
-}
-
-// kit's per-file line goes out under riptide's name as it commits; every
-// other record passes through as kit wrote it.
-func TestMigrationLogRenamesKitsLine(t *testing.T) {
-	t.Parallel()
-	var logs strings.Builder
-	log := slog.New(migrationLog{slog.NewTextHandler(&logs, nil)}).With("run", 1).WithGroup("g")
-	log.Info("Migration applied", "file", "0001_init.sql", "took", "1ms")
-	log.Info("Adopted goose migrations", "file", "kept")
-	got := logs.String()
-	if !strings.Contains(got, "msg=migration_applied run=1 g.migration=0001_init.sql g.took=1ms") {
-		t.Errorf("renamed line: %s", got)
-	}
-	if !strings.Contains(got, `msg="Adopted goose migrations" run=1 g.file=kept`) {
-		t.Errorf("passthrough line: %s", got)
+	if n := strings.Count(logs.String(), `msg="migration applied" file=`); n != len(files) {
+		t.Errorf("migration applied lines = %d, want %d: %s", n, len(files), logs.String())
 	}
 }
 

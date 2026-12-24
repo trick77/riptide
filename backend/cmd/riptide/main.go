@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/trick77/ship/kit/httpx"
@@ -88,11 +89,11 @@ func main() {
 }
 
 // withSettings loads the environment (plus ./.env) and sets up logging
-// before running fn: settings decide the log level and env.
+// before running fn: settings decide the log level.
 func withSettings(fn func(settings.Settings, *slog.Logger) error) error {
 	s, err := loadSettings()
 	if err != nil {
-		setupLog(os.Stdout, settings.Settings{Env: "dev"})
+		setupLog(os.Stdout, settings.Settings{})
 		return err
 	}
 	return fn(s, setupLog(os.Stdout, s))
@@ -106,15 +107,13 @@ func loadSettings() (settings.Settings, error) {
 	return settings.Load(lookup)
 }
 
-// setupLog installs kit's Splunk logger as slog's default, the build's
+// setupLog installs kit's ECS logger as slog's default, the build's
 // version on every line.
 func setupLog(w io.Writer, s settings.Settings) *slog.Logger {
-	log, err := logging.Setup(logging.Options{Level: s.SlogLevel(), Format: logging.Splunk, Writer: w, Service: serviceName, Env: s.Env})
+	log, err := logging.Setup(logging.Options{Level: s.SlogLevel(), Format: logging.ECS, Writer: w, Service: serviceName})
 	if err != nil {
 		panic(err) // SlogLevel returns only levels kit knows
 	}
-	log = log.With("version", version.String())
-	slog.SetDefault(log)
 	return log
 }
 
@@ -176,7 +175,6 @@ func probeURL(listenAddr, path string) string {
 // migrate applies pending migrations and exits; it runs before serve.
 // Only the database URL is needed; the config files are not read.
 func migrate(s settings.Settings, log *slog.Logger) error {
-	log.Info("riptide version: " + version.String())
 	ctx, stop := run.Context(context.Background())
 	defer stop()
 	db, err := store.Open(ctx, s.DBURL, log)
@@ -192,7 +190,6 @@ func migrate(s settings.Settings, log *slog.Logger) error {
 }
 
 func serve(s settings.Settings, log *slog.Logger) error {
-	log.Info("riptide version: " + version.String())
 	rt, err := config.Load(s.ConfigPath, s.TeamKeysPath, log)
 	if err != nil {
 		return err
@@ -229,21 +226,21 @@ func serve(s settings.Settings, log *slog.Logger) error {
 	ui := httpapi.NewUI(log)
 	api.RegisterUI(ui, deps)
 
-	cfg := rt.Config()
-	log.Info("riptide_starting",
-		"teams", len(cfg.Teams),
-		"keys", len(rt.Keys().TeamNames()),
-		"production_stage", cfg.Environments.ProductionStage)
 	hs := httpx.NewServer(s.ListenAddr, collector.Handler())
 	// Webhook bodies are small and arrive whole: a sender trickling one is
 	// cut off, as before kit. No SSE or downloads here for it to cut.
 	hs.ReadTimeout = 60 * time.Second
 	us := httpx.NewServer(s.UIAddr, ui.Handler())
-	log.Info("listening", "addr", s.ListenAddr, "ui_addr", s.UIAddr)
-	if err := serveAll(ctx, hs, us); err != nil {
+	started := func(addrs []net.Addr) {
+		cfg := rt.Config()
+		log.Info("started", "addr", addrs[0].String(), "ui_addr", addrs[1].String(),
+			"teams", len(cfg.Teams), "keys", len(rt.Keys().TeamNames()),
+			"production_stage", cfg.Environments.ProductionStage)
+	}
+	if err := serveAll(ctx, started, hs, us); err != nil {
 		return err
 	}
-	log.Info("riptide_stopped")
+	log.Info("stopped")
 	return nil
 }
 
@@ -270,14 +267,26 @@ const shutdownTimeout = 15 * time.Second
 
 // serveAll runs every server until ctx ends, and stops them all as soon as
 // one returns: a listener that cannot bind (or dies) takes the process down
-// rather than leaving half a service running. The errors are joined.
-func serveAll(ctx context.Context, servers ...*http.Server) error {
+// rather than leaving half a service running. The errors are joined. started
+// is called once, when every port is bound, with the bound addresses in the
+// servers' order.
+func serveAll(ctx context.Context, started func(addrs []net.Addr), servers ...*http.Server) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errs := make(chan error, len(servers))
-	for _, srv := range servers {
+	var mu sync.Mutex // guards addrs and bound
+	addrs, bound := make([]net.Addr, len(servers)), 0
+	for i, srv := range servers {
+		ready := func(addr net.Addr) {
+			mu.Lock()
+			defer mu.Unlock()
+			addrs[i] = addr
+			if bound++; bound == len(servers) {
+				started(addrs)
+			}
+		}
 		go func() {
-			err := httpx.Serve(ctx, srv, shutdownTimeout)
+			err := httpx.ServeReady(ctx, srv, shutdownTimeout, ready)
 			cancel()
 			errs <- err
 		}()

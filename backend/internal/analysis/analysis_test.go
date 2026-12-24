@@ -431,7 +431,7 @@ func TestFailedAnswerIsStored(t *testing.T) {
 // testLog writes text lines without what varies from run to run.
 func testLog(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{ReplaceAttr: func(g []string, a slog.Attr) slog.Attr {
-		if len(g) == 0 && (a.Key == slog.TimeKey || a.Key == "duration_ms") {
+		if len(g) == 0 && (a.Key == slog.TimeKey || a.Key == "duration") {
 			return slog.Attr{}
 		}
 		return a

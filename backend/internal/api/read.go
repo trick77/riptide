@@ -308,7 +308,7 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	m := metrics.Compute(ds[0], ds[1], running, p)
 	d.Log.InfoContext(r.Context(), "metrics_served", "team", v.team, "from", v.params.Period.From,
-		"to", v.params.Period.To, "duration_ms", time.Since(started).Milliseconds())
+		"to", v.params.Period.To, "duration", time.Since(started))
 	httpapi.WriteJSON(w, http.StatusOK, m)
 }
 
@@ -336,6 +336,6 @@ func (d Deps) facts(w http.ResponseWriter, r *http.Request) {
 	f := metrics.ComputeFacts(ds, v.params, r.URL.Query().Get("q"))
 	d.Log.InfoContext(r.Context(), "facts_served", "team", v.team, "from", v.params.Period.From,
 		"to", v.now, "prs", f.PRs.Count, "deploys", f.Deploys.Count, "runs", f.Runs.Count,
-		"duration_ms", time.Since(started).Milliseconds())
+		"duration", time.Since(started))
 	httpapi.WriteJSON(w, http.StatusOK, f)
 }

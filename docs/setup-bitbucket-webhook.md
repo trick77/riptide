@@ -98,12 +98,12 @@ the top-level `credentials` block via REST — BBS DC silently drops
 ## Verify
 
 1. Trigger a small event (e.g., push a commit to a PR).
-2. Check riptide's log for the `msg=webhook_processed` line of the delivery:
+2. Check riptide's log for the `webhook_processed` line of the delivery:
    ```bash
    oc logs -n <namespace> deployment/riptide -c app --tail=50 | grep '"webhook_source":"bitbucket"'
    ```
 3. You should see a line with the `delivery_id`, `event_type`, `repo`, and
-   `team` matching what you triggered. `team` is the segment from the
+   `team` (under `labels`) matching what you triggered. `team` is the segment from the
    webhook URL.
 
 ## Troubleshooting

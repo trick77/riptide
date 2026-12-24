@@ -28,7 +28,7 @@ func TestProbes(t *testing.T) {
 
 	h.mem.pingErr = errBoom
 	expectStatus(t, probe("/readyz"), http.StatusServiceUnavailable)
-	if !strings.Contains(h.logs.String(), `"msg":"Readiness check failed"`) || !strings.Contains(h.logs.String(), "boom") {
+	if !strings.Contains(h.logs.String(), `"message":"readiness check failed"`) || !strings.Contains(h.logs.String(), "boom") {
 		t.Errorf("cause not logged: %s", h.logs.String())
 	}
 	expectStatus(t, h.serve(newRequest(http.MethodGet, "/healthz", nil)), http.StatusNotFound)
@@ -151,7 +151,7 @@ func TestBitbucketSignature(t *testing.T) {
 	}
 	var rejected []map[string]any
 	for _, l := range h.lines(t) {
-		if l["msg"] == "hmac_rejected" {
+		if l["message"] == "hmac_rejected" {
 			rejected = append(rejected, l)
 		}
 	}
@@ -159,7 +159,7 @@ func TestBitbucketSignature(t *testing.T) {
 		t.Fatalf("hmac_rejected lines = %d", len(rejected))
 	}
 	for _, l := range rejected {
-		if l["webhook_source"] != "bitbucket" || l["log_level"] != "warning" {
+		if l["webhook_source"] != "bitbucket" || l["log.level"] != "warn" {
 			t.Errorf("line = %v", l)
 		}
 		if l["team"] == "ghost" && l["has_secret"] != false {
@@ -252,7 +252,7 @@ func TestBitbucketUnparsedDateWarns(t *testing.T) {
 	body := fixture(t, "bitbucket_pr_merged.json")
 	body["date"] = "garbage"
 	expectStatus(t, h.bitbucket(t, "checkout", checkoutBitbucket, "pr:merged", body, nil), http.StatusAccepted)
-	if !strings.Contains(h.logs.String(), `"msg":"bitbucket_date_unparsed"`) {
+	if !strings.Contains(h.logs.String(), `"message":"bitbucket_date_unparsed"`) {
 		t.Error("no warning logged")
 	}
 	if d := h.mem.rows[0].(*parse.BitbucketDraft); !d.OccurredAt.Equal(fixedNow) {
@@ -278,7 +278,7 @@ func TestPipeline(t *testing.T) {
 	}
 	ev := h.processed(t)
 	if ev[0]["outcome"] != "accepted" || ev[1]["outcome"] != "deduped" || ev[0]["ci_system"] != "jenkins" ||
-		ev[0]["run_id"] != "1234" || ev[0]["status"] != "SUCCESS" || ev[0]["pipeline"] != "payments-api-deploy" || ev[0]["phase"] != "COMPLETED" {
+		ev[0]["ci_run_id"] != "1234" || ev[0]["ci_status"] != "SUCCESS" || ev[0]["pipeline"] != "payments-api-deploy" || ev[0]["phase"] != "COMPLETED" {
 		t.Errorf("lines = %v", ev)
 	}
 }
@@ -415,10 +415,10 @@ func TestPersistFailureIs500AndLogged(t *testing.T) {
 	n := 0
 	sources := map[any]bool{}
 	for _, l := range h.lines(t) {
-		if l["msg"] == "webhook_persist_failed" {
+		if l["message"] == "webhook_persist_failed" {
 			n++
 			sources[l["webhook_source"]] = true
-			if l["log_level"] != "error" || l["err"] != "boom" || l["delivery_id"] == nil || l["team"] != "checkout" {
+			if l["log.level"] != "error" || l["error.message"] != "boom" || l["delivery_id"] == nil || l["team"] != "checkout" {
 				t.Errorf("line = %v", l)
 			}
 		}
@@ -457,9 +457,9 @@ func TestUnstorablePayload(t *testing.T) {
 	}
 }
 
-// The Splunk wire contract, over every source: each webhook_processed line
-// carries the fixed keys and none of the Splunk-reserved ones, and every
-// line of any kind starts with the timestamp.
+// The log's wire contract, over every source: each webhook_processed line
+// carries the fixed keys and none a log store reserves, prints a value, never
+// a pointer, and every line of any kind starts with the timestamp.
 func TestWebhookProcessedSchema(t *testing.T) {
 	h := newHarness(t, nil)
 	h.bearer(t, "/webhooks/pipeline", checkoutJenkins, fixture(t, "pipeline_jenkins_completed.json"))
@@ -478,7 +478,8 @@ func TestWebhookProcessedSchema(t *testing.T) {
 	sources := map[any]bool{}
 	for _, ev := range events {
 		sources[ev["webhook_source"]] = true
-		for _, k := range []string{"msg", "log_level", "timestamp", "service", "version", "env", "webhook_source", "outcome", "delivery_id", "team"} {
+		for _, k := range []string{"message", "log.level", "@timestamp", "service.name", "service.version", "trace.id",
+			"webhook_source", "outcome", "delivery_id", "team"} {
 			if v, ok := ev[k]; !ok || v == nil || v == "" {
 				t.Errorf("missing %s in %v", k, ev)
 			}
@@ -488,12 +489,24 @@ func TestWebhookProcessedSchema(t *testing.T) {
 				t.Errorf("reserved %s leaked in %v", k, ev)
 			}
 		}
+		for k, v := range ev {
+			if s, ok := v.(string); ok && strings.HasPrefix(s, "0x") {
+				t.Errorf("%s is a pointer in %v", k, ev)
+			}
+		}
+	}
+	if events[3]["repo"] == nil || events[5]["phase"] == nil {
+		t.Errorf("optional fields missing: %v, %v", events[3], events[5])
+	}
+	// Nothing to say: left out, not a null or an empty text.
+	if repo, ok := events[4]["repo"]; ok {
+		t.Errorf("a delivery without a repo logged repo = %v", repo)
 	}
 	if len(sources) != 4 {
 		t.Errorf("sources = %v", sources)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(h.logs.String()), "\n") {
-		if !strings.HasPrefix(line, `{"timestamp":"`) {
+		if !strings.HasPrefix(line, `{"@timestamp":"`) {
 			t.Errorf("line does not start with timestamp: %s", line)
 		}
 	}

@@ -27,11 +27,11 @@ func TestDefaults(t *testing.T) {
 	s.AnalysisLoc, s.Lookup = nil, nil
 	want := Settings{
 		DBURL: "postgres://riptide:riptide@localhost:5432/riptide", ConfigPath: "config/riptide.json",
-		TeamKeysPath: "config/team-keys.json", LogLevel: "INFO", Env: "dev",
+		TeamKeysPath: "config/team-keys.json", LogLevel: "INFO",
 		ReloadInterval: 30 * time.Second, ListenAddr: ":8000", UIAddr: "127.0.0.1:8080",
 	}
 	if s.DBURL != want.DBURL || s.ConfigPath != want.ConfigPath || s.TeamKeysPath != want.TeamKeysPath ||
-		s.LogLevel != want.LogLevel || s.Env != want.Env || s.ReloadInterval != want.ReloadInterval ||
+		s.LogLevel != want.LogLevel || s.ReloadInterval != want.ReloadInterval ||
 		s.ListenAddr != want.ListenAddr || s.UIAddr != want.UIAddr {
 		t.Errorf("settings = %+v", s)
 	}
@@ -82,7 +82,6 @@ func TestOverrides(t *testing.T) {
 		"BACKEND_CONFIG_PATH":           "/etc/c.json",
 		"BACKEND_TEAM_KEYS_PATH":        "/etc/k.json",
 		"BACKEND_LOG_LEVEL":             "DEBUG",
-		"BACKEND_ENV":                   "prod",
 		"BACKEND_CONFIG_RELOAD_SECONDS": "2.5",
 		"BACKEND_LISTEN_ADDR":           ":9000",
 		"BACKEND_UI_ADDR":               "10.1.2.3:9090",
@@ -92,13 +91,13 @@ func TestOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.DBURL != "postgresql://u:p@db:5432/r" || s.ConfigPath != "/etc/c.json" || s.TeamKeysPath != "/etc/k.json" ||
-		s.LogLevel != "DEBUG" || s.Env != "prod" || s.ReloadInterval != 2500*time.Millisecond || s.ListenAddr != ":9000" ||
+		s.LogLevel != "DEBUG" || s.ReloadInterval != 2500*time.Millisecond || s.ListenAddr != ":9000" ||
 		s.UIAddr != "10.1.2.3:9090" {
 		t.Errorf("settings = %+v", s)
 	}
-	blank, _ := Load(lookup(map[string]string{"BACKEND_ENV": "  "}))
-	if blank.Env != "dev" {
-		t.Errorf("blank value not defaulted: %q", blank.Env)
+	blank, _ := Load(lookup(map[string]string{"BACKEND_LOG_LEVEL": "  "}))
+	if blank.LogLevel != "INFO" {
+		t.Errorf("blank value not defaulted: %q", blank.LogLevel)
 	}
 }
 
@@ -113,7 +112,7 @@ func TestReloadSecondsValidated(t *testing.T) {
 // A deployment still on the pre-rename names fails at startup instead of
 // running on the defaults (the dev database URL).
 func TestLegacyNamesRefused(t *testing.T) {
-	_, err := Load(lookup(map[string]string{"RIPTIDE_DB_URL": "postgres://prod/r", "BACKEND_ENV": "prod"}))
+	_, err := Load(lookup(map[string]string{"RIPTIDE_DB_URL": "postgres://prod/r", "BACKEND_LOG_LEVEL": "DEBUG"}))
 	if err == nil || !strings.Contains(err.Error(), "RIPTIDE_DB_URL") || !strings.Contains(err.Error(), "BACKEND_*") {
 		t.Fatalf("err = %v", err)
 	}
@@ -219,7 +218,7 @@ func TestNormalizeDBURL(t *testing.T) {
 func TestEnvLookup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".env")
-	content := "# comment\n\nexport BACKEND_ENV=\"intg\"\nBACKEND_LOG_LEVEL='DEBUG'\nno-equals-sign\nBACKEND_TEST_ONLY_KEY = spaced \n"
+	content := "# comment\n\nexport BACKEND_TEST_ONLY_QUOTED=\"intg\"\nBACKEND_LOG_LEVEL='DEBUG'\nno-equals-sign\nBACKEND_TEST_ONLY_KEY = spaced \n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +227,7 @@ func TestEnvLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := l("BACKEND_ENV"); v != "intg" {
+	if v, _ := l("BACKEND_TEST_ONLY_QUOTED"); v != "intg" {
 		t.Errorf("file value = %q", v)
 	}
 	if v, _ := l("BACKEND_LOG_LEVEL"); v != "ERROR" {

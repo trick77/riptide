@@ -41,7 +41,7 @@
 - `internal/parse` is pure; HTTP, auth, persist in `internal/api`. Never extract in a handler. Bitbucket parsing permissive (shapes vary), other sources strict.
 - Authenticate before reading the body: a bad body behind a bad key is a 401, never a 422.
 - `api/openapi.yaml` is the contract, tested against the real mux: handler + spec change in one commit.
-- Logs: one JSON object per line on stdout (Splunk), field names generic across sources. **Exactly one `msg=webhook_processed` per authenticated, parsed request**, `delivery_id` even on ignored / skipped, new sources included. Persist failure → `webhook_persist_failed` + 500, never swallow.
+- Logs: one ECS JSON object per line on stdout, field names generic across sources. **Exactly one `webhook_processed` line per authenticated, parsed request**, `delivery_id` even on ignored / skipped, new sources included. Persist failure → `webhook_persist_failed` + 500, never swallow.
 
 ## UI
 

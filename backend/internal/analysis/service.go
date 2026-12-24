@@ -372,7 +372,7 @@ func (s *Service) run(ctx context.Context, v View, trigger string) error {
 	}
 	log.InfoContext(ctx, "analysis_completed", "id", id, "input_tokens", deref(call.InputTokens),
 		"output_tokens", deref(call.OutputTokens), "cost_nano_usd", deref(call.NanoUSD), "dropped",
-		len(report.Dropped), "duration_ms", time.Since(started).Milliseconds())
+		len(report.Dropped), "duration", time.Since(started))
 	return nil
 }
 
@@ -405,7 +405,7 @@ func (s *Service) fail(ctx context.Context, log *slog.Logger, stage string, id i
 		log.ErrorContext(ctx, "analysis_failed", "stage", "store", "id", id, logging.Err(e))
 	}
 	log.ErrorContext(ctx, "analysis_failed", "stage", stage, "id", id, "cost_nano_usd", deref(res.CostNanoUSD),
-		"duration_ms", time.Since(started).Milliseconds(), logging.Err(err))
+		"duration", time.Since(started), logging.Err(err))
 	return err
 }
 

@@ -637,7 +637,7 @@ func TestReadFailureIs500AndLogged(t *testing.T) {
 	}
 	logged := 0
 	for _, l := range h.lines(t) {
-		if l["msg"] == "dataset_failed" && l["team"] == "checkout" && l["err"] == "boom" {
+		if l["message"] == "dataset_failed" && l["team"] == "checkout" && l["error.message"] == "boom" {
 			logged++
 		}
 	}
@@ -677,8 +677,8 @@ func TestReadFailureLogsTheCauseNotTheCancelled(t *testing.T) {
 	expectStatus(t, w, http.StatusInternalServerError)
 	var errs []any
 	for _, l := range h.lines(t) {
-		if l["msg"] == "dataset_failed" {
-			errs = append(errs, l["err"])
+		if l["message"] == "dataset_failed" {
+			errs = append(errs, l["error.message"])
 		}
 	}
 	if len(errs) != 1 || errs[0] != errPrevious.Error() {
@@ -762,9 +762,9 @@ func TestAnalysisFailureIs500AndLogged(t *testing.T) {
 			validateResponse(t, specRouter(t), http.MethodPost, "/api/analysis", w)
 			logged := 0
 			for _, l := range h.lines(t) {
-				if l["msg"] == tc.failed {
+				if l["message"] == tc.failed {
 					logged++
-					if l["log_level"] != "error" || l["team"] != "checkout" || l["err"] != "boom" {
+					if l["log.level"] != "error" || l["team"] != "checkout" || l["error.message"] != "boom" {
 						t.Errorf("line = %v", l)
 					}
 				}
@@ -818,11 +818,11 @@ func TestReadViewerGoneIsNoFailure(t *testing.T) {
 			failed, access := 0, 0.0
 			for _, l := range h.lines(t) {
 				switch {
-				case tc.failed != "" && l["msg"] == tc.failed:
+				case tc.failed != "" && l["message"] == tc.failed:
 					failed++
-				case l["msg"] == "http_request":
+				case l["message"] == "http_request":
 					access, _ = l["status"].(float64)
-				case l["log_level"] == "error":
+				case l["log.level"] == "error":
 					t.Errorf("logged %v", l)
 				}
 			}

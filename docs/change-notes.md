@@ -7,6 +7,44 @@ repository.
 Real account handles, hostnames and tokens belong in the mounted
 `riptide.json` / team-keys Secret, never in this file: the repository is public.
 
+## 2026-12-24 — logs in ECS format
+
+**Every log line is ECS JSON** (Elastic Common Schema), still one object per
+line on stdout. Saved Splunk searches, dashboards and alerts need the new
+names, and the `[riptide:json]` stanza a new `TIME_PREFIX`
+([splunk-props.conf](splunk-props.conf)): the platform team changes it before
+the image rolls out; `"@?timestamp":\s*"` matches both formats meanwhile.
+
+| Before | Now |
+|---|---|
+| `timestamp` | `@timestamp` |
+| `log_level` (`warning`) | `log.level` (`warn`) |
+| `msg` | `message` |
+| `service` | `service.name` |
+| `version` | `service.version` |
+| `env` | gone |
+| `err`, `error`, `panic` | `error.message` |
+| `stack` | `error.stack_trace` |
+| `request_id` | `trace.id` |
+| `ip` | `client.ip` |
+| every other field (`team`, `outcome`, `delivery_id`, `path`, `duration_ms`, ...) | `labels.<field>` |
+| `run_id`, `status` on a pipeline's `webhook_processed` | `labels.ci_run_id`, `labels.ci_status` |
+
+A field without a value is left out instead of `null`, a list is text
+(`[a b]`), and warnings and errors carry `log.origin.file.name` and
+`log.origin.file.line`. Messages keep their names but these:
+
+| Before | Now |
+|---|---|
+| `riptide_starting`, `listening` | `started`, one line with the fields of both, once both ports are bound |
+| `riptide_stopped` | `stopped` |
+| `riptide version: ...` | gone, `service.version` is on every line |
+| `migration_applied` with `migration`, `took` | `migration applied` with `labels.file`, `labels.took_ms` |
+| `Readiness check failed`, `Readiness restored` | `readiness check failed`, `readiness restored` |
+
+**`BACKEND_ENV` is gone**: it only stamped `env` on the log. Remove it from
+the deployment; left there it does nothing.
+
 ## 2026-11-26 — a person's PR from a bot's branch
 
 **Who opened a PR decides, not its branch** (owner): the ingest flags every

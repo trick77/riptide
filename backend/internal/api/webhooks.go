@@ -42,7 +42,7 @@ func (d Deps) bitbucket(w http.ResponseWriter, r *http.Request) {
 	if skip != nil {
 		d.Log.InfoContext(r.Context(), "webhook_processed",
 			"webhook_source", "bitbucket", "outcome", "skipped", "reason", skip.Reason,
-			"delivery_id", skip.DeliveryID, "event_type", skip.EventType, "repo", skip.RepoFullName, "team", team)
+			"delivery_id", skip.DeliveryID, "event_type", skip.EventType, "repo", opt(skip.RepoFullName), "team", team)
 		httpapi.WriteJSON(w, http.StatusAccepted, statusReasonBody{Status: "ignored", Reason: skip.Reason})
 		return
 	}
@@ -61,7 +61,7 @@ func (d Deps) bitbucket(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Log.InfoContext(r.Context(), "webhook_processed",
 		"webhook_source", "bitbucket", "outcome", outcome(inserted), "delivery_id", draft.DeliveryID,
-		"event_type", draft.EventType, "repo", draft.RepoFullName, "team", team)
+		"event_type", draft.EventType, "repo", opt(draft.RepoFullName), "team", team)
 	httpapi.WriteJSON(w, http.StatusAccepted, statusBody{Status: "accepted"})
 }
 
@@ -127,9 +127,10 @@ func (d Deps) pipeline(w http.ResponseWriter, r *http.Request) {
 		parse:  parse.Pipeline,
 		insert: Store.InsertPipeline,
 		logged: func(draft *parse.PipelineDraft) (string, []any) {
-			// `source` is Splunk-reserved, so the CI vendor travels as ci_system.
+			// ci_run_id and ci_status, not run_id and status: those are the
+			// ECS trace id and the HTTP status.
 			return draft.DeliveryID, []any{"ci_system", draft.Source, "pipeline", draft.PipelineName,
-				"run_id", draft.RunID, "phase", draft.Phase, "status", draft.Status}
+				"ci_run_id", draft.RunID, "phase", draft.Phase, "ci_status", opt(draft.Status)}
 		},
 	})
 }
@@ -145,13 +146,13 @@ func (d Deps) argocd(w http.ResponseWriter, r *http.Request) {
 		},
 		logged: func(draft *parse.ArgoCDDraft) (string, []any) {
 			return draft.DeliveryID, []any{"app", draft.AppName, "revision", draft.Revision,
-				"phase", draft.OperationPhase, "environment", draft.Environment}
+				"phase", opt(draft.OperationPhase), "environment", opt(draft.Environment)}
 		},
 		ignore: func(draft *parse.ArgoCDDraft) (string, []any) {
 			if draft.Environment == nil || !d.Runtime.Config().Environments.IgnoredStages[*draft.Environment] {
 				return "", nil
 			}
-			return "stage_in_ignored_stages", []any{"destination_namespace", draft.DestinationNamespace}
+			return "stage_in_ignored_stages", []any{"destination_namespace", opt(draft.DestinationNamespace)}
 		},
 		insert: Store.InsertArgoCD,
 	})
@@ -169,6 +170,15 @@ func (d Deps) noergler(w http.ResponseWriter, r *http.Request) {
 			return draft.DeliveryID, []any{"event_type", draft.EventType}
 		},
 	})
+}
+
+// opt is an optional field as a log value: the ECS handler prints a pointer's
+// address, and leaves a nil out.
+func opt(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
 }
 
 func deref(s *string) string {

@@ -27,8 +27,6 @@ type Settings struct {
 	ConfigPath   string
 	TeamKeysPath string
 	LogLevel     string
-	// Env is stamped on every log line as `env` (dev / intg / prod).
-	Env string
 	// ReloadInterval is how often riptide.json and team-keys.json are
 	// re-read for hot reload.
 	ReloadInterval time.Duration
@@ -111,7 +109,6 @@ func Load(lookup Lookup) (Settings, error) {
 		ConfigPath:   get("BACKEND_CONFIG_PATH", defaultConfigPath),
 		TeamKeysPath: get("BACKEND_TEAM_KEYS_PATH", defaultTeamKeysPath),
 		LogLevel:     get("BACKEND_LOG_LEVEL", "INFO"),
-		Env:          get("BACKEND_ENV", "dev"),
 		ListenAddr:   get("BACKEND_LISTEN_ADDR", ":8000"),
 		UIAddr:       get("BACKEND_UI_ADDR", "127.0.0.1:8080"),
 	}
