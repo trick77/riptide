@@ -123,7 +123,8 @@ merge, to the stage before production, to production), on the same placement.
 
 Beware the tempting shortcut: taking the *newest* commit in each release and
 calling that lead time. It answers "how stale was the freshest change" and
-reads far too fast. Per PR from its first commit, or not at all.
+reads far too fast: measured 26.7 h against a real 193.6 h. Per PR from its
+first commit, or not at all.
 
 ## Limits, so nobody over-reads the number
 

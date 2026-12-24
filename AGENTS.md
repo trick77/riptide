@@ -36,7 +36,7 @@
 
 - No web framework, no ORM, no logging library: `net/http`, pgx raw SQL, ship's kit. Tests: real Postgres, never SQLite.
 - No Kubernetes here: no manifests, Helm, Kustomize, cluster scripts. Database external.
-- **Error bodies stay `{"detail": …}`** (senders read it): never kit's `WriteError` / `Recover` (`{"error": …}`).
+- **Error bodies stay `{"detail": …}`** (senders read it): never kit's `WriteError` / `Recover` (`{"error": …}`). Responses are structs, not maps: `encoding/json` sorts map keys.
 - Env vars `BACKEND_*`; senders' `RIPTIDE_TOKEN` / `RIPTIDE_URL` are theirs: leave them.
 - `internal/parse` is pure; HTTP, auth, persist in `internal/api`. Never extract in a handler. Bitbucket parsing permissive (shapes vary), other sources strict.
 - Authenticate before reading the body: a bad body behind a bad key is a 401, never a 422.
