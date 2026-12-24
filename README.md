@@ -63,7 +63,7 @@ gateway. Config is a JSON file changed by pull request, not an admin UI.
   key is scoped to one team and one source
 - `riptide.json` (teams, stages, automation, excluded projects) is
   hot-reloaded
-- Logs as one JSON object per line, ready for Splunk
+- Logs as one ECS (Elastic Common Schema) JSON object per line
 - Distroless image, exec probes, external Postgres
 
 How each metric is defined, with the SQL it follows and the traps in the
@@ -174,7 +174,6 @@ Environment (a `.env` in the working directory fills in what is unset):
 | `BACKEND_UI_ADDR` | `127.0.0.1:8080` | UI and `/api` |
 | `BACKEND_UI_ALLOW_REMOTE` | `false` | allow a non-loopback `BACKEND_UI_ADDR` |
 | `BACKEND_LOG_LEVEL` | `INFO` | |
-| `BACKEND_ENV` | `dev` | stamped on every log line as `env` |
 | `BACKEND_ANALYSIS_MODEL` | empty (off) | llmwire profile id that words the overview's assessment; locally `mimo-v2.6-pro`, deployed `gpt-6.1-sol` through LiteLLM (infra repo) |
 | `BACKEND_ANALYSIS_REASONING` | empty (balanced) | the model's effort level |
 | `BACKEND_ANALYSIS_TZ` | `Europe/Zurich` | calendar of the assessed closed weeks and the Monday schedule |

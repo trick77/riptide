@@ -54,7 +54,7 @@ func newOnboardHarness(t *testing.T, on bool) *onboardHarness {
 	bbSrv := httptest.NewServer(bb)
 	t.Cleanup(bbSrv.Close)
 	logs := &bytes.Buffer{}
-	log := slog.New(logging.NewSplunkHandler(&lockedWriter{w: logs}, slog.LevelDebug, "riptide", "test"))
+	log := slog.New(logging.NewECSHandler(&lockedWriter{w: logs}, slog.LevelDebug, "riptide", "test", nil))
 	deps := Deps{Store: h.mem, Runtime: h.runtime, Log: log}
 	if on {
 		deps.Onboarding = Onboarding{PublicURL: "https://riptide.example.com", BitbucketURL: bbSrv.URL, HTTP: bbSrv.Client()}

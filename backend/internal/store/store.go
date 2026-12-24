@@ -96,38 +96,9 @@ func migrations() fs.FS {
 	return sub
 }
 
-// migrateOptions logs kit's per-file line as it commits, under riptide's
-// name for it (migrationLog).
+// migrateOptions has kit log each file as it commits.
 func (s *Store) migrateOptions() migrate.Options {
-	return migrate.Options{Dialect: migrate.Postgres(migrateLockID), Log: slog.New(migrationLog{s.log.Handler()}), LockTimeout: migrateLockTimeout}
-}
-
-// migrationLog renames kit/migrate's "Migration applied" file=<name> to the
-// migration_applied migration=<name> operators search for. Every other
-// record passes through unchanged.
-type migrationLog struct{ slog.Handler }
-
-func (h migrationLog) Handle(ctx context.Context, r slog.Record) error {
-	if r.Message != "Migration applied" {
-		return h.Handler.Handle(ctx, r)
-	}
-	out := slog.NewRecord(r.Time, r.Level, "migration_applied", r.PC)
-	r.Attrs(func(a slog.Attr) bool {
-		if a.Key == "file" {
-			a.Key = "migration"
-		}
-		out.AddAttrs(a)
-		return true
-	})
-	return h.Handler.Handle(ctx, out)
-}
-
-func (h migrationLog) WithAttrs(as []slog.Attr) slog.Handler {
-	return migrationLog{h.Handler.WithAttrs(as)}
-}
-
-func (h migrationLog) WithGroup(name string) slog.Handler {
-	return migrationLog{h.Handler.WithGroup(name)}
+	return migrate.Options{Dialect: migrate.Postgres(migrateLockID), Log: s.log, LockTimeout: migrateLockTimeout}
 }
 
 // Migrate applies every pending migration in filename order, exactly once,

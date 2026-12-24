@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/trick77/ship/kit/httpx"
 	"github.com/trick77/ship/kit/logging"
-	"github.com/trick77/ship/kit/version"
 
 	"github.com/trick77/riptide/internal/analysis"
 	"github.com/trick77/riptide/internal/config"
@@ -167,8 +167,7 @@ func newHarness(t *testing.T, st Store) *harness {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	log := slog.New(logging.NewSplunkHandler(&lockedWriter{w: logs}, slog.LevelDebug, "riptide", "test")).
-		With("version", version.String())
+	log := slog.New(logging.NewECSHandler(&lockedWriter{w: logs}, slog.LevelDebug, "riptide", "test", nil))
 	rt, err := config.Load(cfgPath, keysPath, log)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +308,8 @@ func fixture(t *testing.T, name string) map[string]any {
 	return m
 }
 
-// lines returns the captured log lines, each as a map.
+// lines returns the captured log lines, each as a map with its labels next
+// to the ECS fields.
 func (h *harness) lines(t *testing.T) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -321,6 +321,8 @@ func (h *harness) lines(t *testing.T) []map[string]any {
 		if err := json.Unmarshal([]byte(line), &m); err != nil {
 			t.Fatalf("log line is not JSON: %q", line)
 		}
+		labels, _ := m["labels"].(map[string]any)
+		maps.Copy(m, labels)
 		out = append(out, m)
 	}
 	return out
@@ -331,7 +333,7 @@ func (h *harness) processed(t *testing.T) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for _, l := range h.lines(t) {
-		if l["msg"] == "webhook_processed" {
+		if l["message"] == "webhook_processed" {
 			out = append(out, l)
 		}
 	}

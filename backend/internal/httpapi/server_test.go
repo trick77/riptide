@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 func newServer(checks ...httpx.Check) (*Server, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
-	log := slog.New(logging.NewSplunkHandler(buf, slog.LevelInfo, "riptide", "test"))
+	log := slog.New(logging.NewECSHandler(buf, slog.LevelInfo, "riptide", "test", nil))
 	s := New(log, checks...)
 	s.HandleFunc("POST /things", func(w http.ResponseWriter, r *http.Request) {
 		log.InfoContext(r.Context(), "inside")
@@ -50,6 +51,7 @@ func local(s *Server, path string) *httptest.ResponseRecorder {
 	return w
 }
 
+// lines are the log lines, each with its labels next to the ECS fields.
 func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -61,6 +63,8 @@ func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 		if err := json.Unmarshal([]byte(l), &m); err != nil {
 			t.Fatal(err)
 		}
+		labels, _ := m["labels"].(map[string]any)
+		maps.Copy(m, labels)
 		out = append(out, m)
 	}
 	return out
@@ -79,12 +83,12 @@ func TestAccessLog(t *testing.T) {
 	if len(ls) != 2 {
 		t.Fatalf("lines = %v", ls)
 	}
-	if in := ls[0]; in["msg"] != "inside" || in["request_id"] != "test-rid-abc" || in["method"] != "POST" || in["path"] != "/things" {
+	if in := ls[0]; in["message"] != "inside" || in["trace.id"] != "test-rid-abc" || in["method"] != "POST" || in["path"] != "/things" {
 		t.Errorf("handler line = %v", in)
 	}
 	ev := ls[1]
-	if ev["msg"] != "http_request" || ev["request_id"] != "test-rid-abc" || ev["path"] != "/things" || ev["method"] != "POST" ||
-		ev["status"] != float64(418) || ev["log_level"] != "warning" {
+	if ev["message"] != "http_request" || ev["trace.id"] != "test-rid-abc" || ev["path"] != "/things" || ev["method"] != "POST" ||
+		ev["status"] != float64(418) || ev["log.level"] != "warn" || ev["client.ip"] != "192.0.2.1" {
 		t.Errorf("line = %v", ev)
 	}
 	if _, ok := ev["duration_ms"].(float64); !ok {
@@ -101,7 +105,7 @@ func TestRequestIDIsGeneratedWhenMissingOrUnsafe(t *testing.T) {
 		if got == id || len(got) != 32 {
 			t.Errorf("id %q -> %q", id, got)
 		}
-		if ev := lines(t, buf)[0]; ev["request_id"] != got || ev["status"] != float64(200) || ev["log_level"] != "info" {
+		if ev := lines(t, buf)[0]; ev["trace.id"] != got || ev["status"] != float64(200) || ev["log.level"] != "info" {
 			t.Errorf("line = %v", ev)
 		}
 	}
@@ -128,7 +132,7 @@ func TestProbes(t *testing.T) {
 	if w := local(s, "/readyz"); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"check":"database"`) {
 		t.Errorf("readyz down = %d %s", w.Code, w.Body)
 	}
-	if ls := lines(t, buf); len(ls) != 1 || ls[0]["check"] != "database" || ls[0]["err"] != "boom" {
+	if ls := lines(t, buf); len(ls) != 1 || ls[0]["check"] != "database" || ls[0]["error.message"] != "boom" {
 		t.Errorf("readiness transition = %v", ls)
 	}
 	// Anyone but this host: as if the probes did not exist.
@@ -199,7 +203,9 @@ func TestRecoverer(t *testing.T) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	ls := lines(t, buf)
-	if ls[0]["msg"] != "panic_in_handler" || ls[0]["panic"] != "kaboom" || ls[0]["request_id"] == nil || ls[1]["status"] != float64(500) {
+	stack, _ := ls[0]["error.stack_trace"].(string)
+	if ls[0]["message"] != "panic_in_handler" || ls[0]["error.message"] != "kaboom" || !strings.Contains(stack, "goroutine") ||
+		ls[0]["trace.id"] == nil || ls[1]["status"] != float64(500) {
 		t.Errorf("lines = %v", ls)
 	}
 	defer func() {
