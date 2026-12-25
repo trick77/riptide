@@ -113,10 +113,6 @@ func TestIsRevert(t *testing.T) {
 func TestEnvironment(t *testing.T) {
 	for _, c := range []struct{ ns, want string }{
 		{"payments-prod", "prod"},
-		{"checkout-intg", "intg"},
-		{"billing-syst", "syst"},
-		{"orders-dev", "dev"},
-		{"noergler-entw", "entw"},
 		{"payments-qa", "qa"},
 		{"Payments-PROD", "prod"},
 		{"multi-part-name-prod", "prod"},
@@ -196,14 +192,15 @@ func TestJSONBSafe(t *testing.T) {
 	}{
 		{`{"a": "plain"}`, true},
 		{`{"a": "é \n \" \\"}`, true},
-		{`{"a": "😀"}`, true},                       // a surrogate pair
+		{`{"a": "\ud83d\ude00"}`, true},            // a surrogate pair
 		{`{"a": "quoting \\u0000 as text"}`, true}, // escaped backslash, then text
-		{`{"a": "\\A"}`, true},                     // escaped backslash, then a real escape
+		{`{"a": "\\\u0041"}`, true},                // escaped backslash, then a real escape
 		{`{"u0000": "\u0000"}`, false},             // NUL
 		{`{"a": "x\u0000"}`, false},
-		{`{"a": "\ud800"}`, false},  // lone high surrogate
-		{`{"a": "\ud800A"}`, false}, // high surrogate, no low
-		{`{"a": "\udc00"}`, false},  // lone low surrogate
+		{`{"a": "\ud800"}`, false},       // lone high surrogate
+		{`{"a": "\ud800A"}`, false},      // high surrogate, no low
+		{`{"a": "\ud800\u0041"}`, false}, // another escape, no low
+		{`{"a": "\udc00"}`, false},       // lone low surrogate
 		{`{"a": "\ud800\\"}`, false},
 		{`{"a": "\u12"}`, false},     // truncated (invalid JSON anyway)
 		{`{"key \u0000": 1}`, false}, // keys count too

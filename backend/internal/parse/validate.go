@@ -8,7 +8,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -183,17 +183,13 @@ func (o *object) err() error {
 // forbidExtra rejects keys outside allowed: for contracts where a typo must
 // not land silently in the payload column.
 func (o *object) forbidExtra(allowed ...string) {
-	ok := map[string]bool{}
-	for _, a := range allowed {
-		ok[a] = true
-	}
 	var extra []string
 	for k := range o.fields {
-		if !ok[k] {
+		if !slices.Contains(allowed, k) {
 			extra = append(extra, k)
 		}
 	}
-	sort.Strings(extra)
+	slices.Sort(extra)
 	for _, k := range extra {
 		o.fail(k, "extra_forbidden", "Extra inputs are not permitted")
 	}
@@ -225,8 +221,17 @@ func (o *object) rawString(field string) (string, bool, bool) {
 	return s, true, true
 }
 
-// requiredString reads a mandatory string of at least minLen characters.
-func (o *object) requiredString(field string, minLen int) string {
+// requiredString reads a mandatory string, "" refused.
+func (o *object) requiredString(field string) string {
+	s := o.requiredText(field)
+	if s == "" && !o.hasError(field) {
+		o.fail(field, "string_too_short", "String should have at least 1 character")
+	}
+	return s
+}
+
+// requiredText reads a mandatory string that may be "".
+func (o *object) requiredText(field string) string {
 	s, ok, typed := o.rawString(field)
 	if !typed {
 		return ""
@@ -235,24 +240,15 @@ func (o *object) requiredString(field string, minLen int) string {
 		o.missing(field)
 		return ""
 	}
-	if n := len([]rune(s)); n < minLen {
-		o.fail(field, "string_too_short", fmt.Sprintf("String should have at least %d character%s", minLen, plural(minLen)))
-		return ""
-	}
 	return s
 }
 
 // optionalString reads an optional string. Absent, null, "" and
 // whitespace-only all mean absent: a templated-but-unset parameter arrives
 // empty far more often than missing, and rejecting it would drop the event.
-// A present value must have at least minLen characters.
-func (o *object) optionalString(field string, minLen int) *string {
+func (o *object) optionalString(field string) *string {
 	s, ok, typed := o.rawString(field)
 	if !typed || !ok || strings.TrimSpace(s) == "" {
-		return nil
-	}
-	if n := len([]rune(s)); n < minLen {
-		o.fail(field, "string_too_short", fmt.Sprintf("String should have at least %d character%s", minLen, plural(minLen)))
 		return nil
 	}
 	return &s
@@ -260,7 +256,7 @@ func (o *object) optionalString(field string, minLen int) *string {
 
 // optionalTrimmed is optionalString with surrounding whitespace removed.
 func (o *object) optionalTrimmed(field string) *string {
-	s := o.optionalString(field, 0)
+	s := o.optionalString(field)
 	if s == nil {
 		return nil
 	}
@@ -281,10 +277,8 @@ func (o *object) literal(field, def string, choices ...string) string {
 		}
 		return def
 	}
-	for _, c := range choices {
-		if s == c {
-			return s
-		}
+	if slices.Contains(choices, s) {
+		return s
 	}
 	quoted := make([]string, len(choices))
 	for i, c := range choices {
@@ -301,13 +295,13 @@ const maxSpan = time.Duration(math.MaxInt32) * time.Second
 // checkSpan rejects a start/finish pair whose duration would overflow
 // duration_seconds, e.g. a sender's zero time.Time as started_at: Postgres
 // would refuse the row on every retry.
-func (o *object) checkSpan(field string, started, finished *time.Time) {
+func (o *object) checkSpan(started, finished *time.Time) {
 	if started == nil || finished == nil || o.hasError("started_at") {
 		return
 	}
 	span := finished.Sub(*started)
 	if span > maxSpan || span < -maxSpan {
-		o.fail(field, "value_error", "Value error, finished_at is too far from started_at: the duration must fit 2147483647 seconds")
+		o.fail("finished_at", "value_error", "Value error, finished_at is too far from started_at: the duration must fit 2147483647 seconds")
 	}
 }
 
@@ -422,9 +416,8 @@ func parseInt(s string) (int64, bool) {
 // six places: 999999.9999995 rounds up to 1000000.
 var costLimit = big.NewRat(9999999999995, 10000000)
 
-// optionalDecimal reads an optional non-negative decimal as its exact text,
-// so no float rounding happens before Postgres stores it. It must fit
-// NUMERIC(12,6); digits beyond the sixth decimal are rounded by the column.
+// optionalDecimal reads an optional non-negative decimal, parsed exactly (no
+// float) and rounded to six decimals here. It must fit NUMERIC(12,6).
 func (o *object) optionalDecimal(field string) *string {
 	raw, ok := o.present(field)
 	if !ok {
@@ -487,16 +480,6 @@ func (o *object) stringList(field string, required bool) ([]string, bool) {
 	return out, good
 }
 
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
-}
-
 func joinOr(items []string) string {
-	if len(items) <= 1 {
-		return strings.Join(items, "")
-	}
 	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
 }
