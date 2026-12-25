@@ -95,7 +95,7 @@ pushed yet.
 
 Each team has its own bearer (the platform team hands it out — see
 `docs/onboarding-a-team.md`). Use the team's **`jenkins`** entry from
-`team-keys.json` — the same key authenticates Tekton's `EventListener`
+`team-keys.json` — the same key authenticates Tekton's notify task
 since both share `/webhooks/pipeline`. ArgoCD / Bitbucket keys are
 rejected here (strict source binding).
 
@@ -123,8 +123,7 @@ post {
 }
 ```
 
-The helper handles HMAC plumbing, `currentBuild.result` snapshot/restore,
-the wall-clock timeout, FlowInterruptedException-vs-Throwable split,
+The helper handles the bearer header, the wall-clock timeout, FlowInterruptedException-vs-Throwable split,
 ABORTED-vs-FAILURE status mapping, lazy `commit_sha` resolution (kept from
 STARTED for COMPLETED, sent without when there is none) and a PR merge
 build's `head_sha`.
@@ -231,18 +230,9 @@ pipeline {
         stage('Build') { steps { echo 'build' } }
     }
     post {
-        // Snapshot the build result before notify and restore it afterwards as
-        // belt-and-suspenders: notify must never demote a SUCCESS build.
         always {
             script {
-                def preResult = currentBuild.result
                 riptideNotify('COMPLETED')
-                // Guard `preResult != null` — Jenkins refuses
-                // `currentBuild.result = null`, you cannot un-fail a
-                // build mid-flight.
-                if (currentBuild.result != preResult && preResult != null) {
-                    currentBuild.result = preResult
-                }
             }
         }
     }
