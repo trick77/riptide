@@ -147,22 +147,26 @@ export function TrendChart({
           </text>
         </>
       )}
-      {weeks.map((_, i) =>
-        series.gaps[i] && series.gaps[i] !== "none" ? (
+      {weeks.map((_, i) => {
+        if (!series.gaps[i] || series.gaps[i] === "none") return null;
+        // Half a step to each side; the first week's left half may start
+        // before the drawing and never pushes the right half on.
+        const left = Math.max(0, x(i) - step / 2);
+        return (
           <rect
             key={`g${i}`}
             data-testid="trend-gap"
-            x={Math.max(0, x(i) - step / 2)}
+            x={left}
             y={padT}
-            width={Math.max(step, 4)}
+            width={Math.max(x(i) + step / 2 - left, 4)}
             height={ih}
             fill={`url(#${hatch})`}
             opacity="0.8"
           >
             <title>{gapTitle(t, series.gaps[i])}</title>
           </rect>
-        ) : null,
-      )}
+        );
+      })}
       <defs>
         <pattern
           id={hatch}
