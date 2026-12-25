@@ -78,14 +78,6 @@ row count.
 
 ## Metrics
 
-riptide ingests; **metrics are computed on read** as SQL queries
-(or, eventually, materialized views) over the raw event tables. The config
-and the schema have been designed so the following are all derivable from
-the data captured in v1.
-
-> Anything below not currently in v1 is marked *(planned)*; the schema reserves
-> room for it without rework.
-
 > `argocd_events.environment` is the lowercased suffix of the destination
 > namespace (after the last `-`) — e.g. `payments-prod` → `prod`,
 > `checkout-intg` → `intg`. Which suffix counts as "production" is configured
@@ -456,16 +448,9 @@ WHERE ps.clock_start IS NOT NULL
 GROUP BY e.repo_full_name, e.pr_id, ps.clock_start;
 ```
 
-The `occurred_at >= ps.clock_start` filter is load-bearing: a reviewer can
-comment on a draft PR (typically when the author solicits early feedback), and
-without this guard the engagement timestamp could land before the ready signal
-and produce a negative interval. Both "early feedback in draft" and "the act of
-flipping the switch" are intentionally excluded from the metric — pickup time
-measures reviewer engagement *after the PR is ready*, nothing else.
-
-The `draft = false` guard inside the `pr:opened` branch of the `COALESCE` is the
-same rule applied to the opposite tail: a PR opened as a draft that never gets
-flipped to ready has no clock-start, so it's excluded from the metric entirely.
+The `draft = false` guard inside the `pr:opened` branch of the `COALESCE`: a PR
+opened as a draft that never gets flipped to ready has no clock-start, so it's
+excluded from the metric entirely.
 Early-feedback comments on a never-ready draft don't inflate the numerator,
 because there's no clock-start to subtract from in the first place.
 
@@ -474,12 +459,8 @@ because there's no clock-start to subtract from in the first place.
 | Metric | How it's computed |
 |---|---|
 | **PR size** | `lines_added`, `lines_removed`, `files_changed` on `noergler_pr_rollups` (one row per PR; a reopened PR has two `pr_completed` rows in `noergler_events`), joined to Bitbucket PRs on `pr_key` = `'<repo_full_name>#<pr_id>'`. The same columns exist on `bitbucket_events` but are always NULL: Bitbucket DC webhooks carry no diff stats, and fetching them would put an outbound REST call in the ingest path. Covers the repos noergler reviews. |
-| **Revert rate** | `COUNT(*) WHERE is_revert = true` over total commits — a free, weak Change-Failure-Rate proxy. |
-| **Hotfix rate** | `COUNT(*) WHERE change_type = 'hotfix'` over total deploys per window — operational-pain signal. |
 | **Change mix** | Distribution of `change_type` (feature / bugfix / hotfix / chore / refactor / docs / other) per team per week, over `pr:opened` / `pr:merged` rows only — a push to `master` has no prefix to classify and would swamp the distribution with `other`. Exclude GitOps repos: stage-promotion PRs carry no prefix either. A branch named after its ticket without a prefix (`KAS-12-login`, `kas-12`) is a feature, on read (stored as `other`), and its CI runs are feature builds; a dash scheme of a release line, a dependency bot or Jenkins' `PR-<n>` is not. |
-| **Tickets per deploy** | `COUNT(DISTINCT unnest(jira_keys))` per deploy — small-batch indicator. Jira keys are extracted at write time from PR title, description, branch name, and commit messages via regex `[A-Z][A-Z0-9]+-\d+`, deduplicated, GIN-indexed. |
 | **Untracked-work rate** | `COUNT(*) WHERE jira_keys = '{}'` over merged PRs outside GitOps repos — process-compliance signal. |
-| **Per-ticket flow** | `WHERE 'ABC-1234' = ANY(jira_keys)` returns every event for a ticket across Bitbucket / pipeline / Argo (joined via commit_sha). |
 | **Human vs automated split** | `WHERE NOT is_automated` (Renovate / Dependabot / Snyk / Mend / generic-bot detection runs at write time and tags `automation_source`, and again at read time on the PR opener and the commit author; besides the configured authors, the branch prefix and the name shape `*-bot`, `*[bot]`, `bot-*`, an account whose login or display name holds a configured automation source's name as whole words (`renovate_team`, "Renovate Team") is that bot, so a dependency bot provisioned as an ordinary user is caught on its direct trunk pushes too, which then count as bot commits in the lead time. That name rule applies at read time only, never written into `automation_source`: a config that guessed wrong is corrected by fixing it. A source whose name is an ordinary word would catch people with that word in their name: name sources by their tool (a name under 4 letters is warned of at load, `automation_source_name_short`); an account the git host itself marks as a service account — Bitbucket DC's built-in system user, which files the default PR tasks — is tagged `service-account` with no config entry), plus the `non_human_identities` filter for accounts a sender declared. **The branch prefix flags every event on the branch, whoever authored it; on read, who opened the PR decides** (owner, 2026-11): a PR a **person** opened from a bot's branch is the person's work in every PR number (counts, lead time, size, open PRs, approvals, umbrella and housekeeping), its reviewers are bots only by their accounts (configured authors, name shape or source name, a declaration, a SERVICE account in the event's payload, which the prefix hid at ingest), and its builds are the team's: its `PR-<n>` builds and its branch's builds from the close of the branch's earlier PR (the bot reuses the branch name; one still open at this opening holds the branch up to it) to its own close or the next PR's opening from the branch, whichever comes first, those before its opening included; its coding time starts at a person's first pushed commit (docs/dora-lead-time.md). A PR's flag and opener are read alike everywhere: `pr:opened`'s, else its author's other events' (every PR event but a reviewer's and a draft flip names the PR's author). A person is an account the team's history shows opening a PR the ingest did not flag from a branch no configured prefix names today (an opening that predates its bot's prefix in the config proves nothing), never declared, never tagged `service-account` or `other-bot`, and no bot by the read-time detection (`backend/internal/dataset/sql/people.sql`, `sql/people_prs.sql`). An account the git host marks SERVICE is no reviewer in a PR's listed reviewers and participants either, on any PR. The history is the test because the prefix is the fallback for a bot account nobody declared: one that opens PRs from its own branches only stays a bot. A PR the bot opened stays the bot's though a person pushed to it; a person's push to a bot's branch without a PR of theirs stays a bot's push. Keep `bot` and `service` apart when reading: a **bot** authors work of its own and its velocity is worth its own view, while a **service** account (a CI user pushing merges) authors nothing and should simply not appear in human activity. Default dashboards exclude both. |
 | **AI reviewer precision** *(noergler)* | `1 - count(noergler_events WHERE event_type='feedback' AND verdict='disagreed') / sum(noergler_pr_rollups.findings_count)` per repo × week — findings on both sides, since one PR can collect several disagreements. Higher = the AI review is more useful. Filter on `outcome='merged'` to score precision only on PRs that shipped. |
 
@@ -497,10 +478,7 @@ events arrive pre-priced in USD.
 | **Wasted LLM review** *(noergler)* | `SUM(cost_usd) FROM noergler_pr_rollups WHERE outcome IN ('declined','deleted') AND repo NOT IN (<GitOps repos>)`. Review effort spent on code that never shipped. riptide's share divides it by all spend except stage promotions. |
 | **CI compute time per pipeline / team** | `SUM(pipeline_events.duration_seconds) GROUP BY pipeline_name, team`. The unit metric for CI cost attribution. This raw SUM includes runs that waited a day for a Jenkins agent, and a single outage can outweigh a month of real builds. riptide's metrics (`internal/metrics`, shown in the UI's CI time) leave out runs over an hour and past 6× the median of their kind (and of their repo, given 3 runs) and report their hours on their own. |
 | **Wasted CI** | `SUM(duration_seconds) WHERE status IN ('FAILURE','Failed')` — failed builds × time. Quantifies the cost of flakes / broken tests. riptide's metrics count `UNSTABLE` too and leave the same outliers out. |
-| **Bot-driven pipeline churn** | `pipeline_events` joined to `bitbucket_events` via `commit_sha` filtered on `is_automated = true`. Renovate / Dependabot can drive 40–70% of pipeline runs in many orgs; useful input for batching policies. |
 | **Deploy compute** | `SUM(argocd_events.duration_seconds) GROUP BY app_name, team, environment` — keep `environment` in the grouping to attribute prod vs. non-prod compute separately. |
-| **Cost-by-change-type** | Group pipeline / argocd compute by `bitbucket_events.change_type` (joined via `commit_sha`): hotfix vs. feature spend, week over week. |
-
 What riptide does **not** provide today, and the natural seam for it:
 
 - **Currency.** Add a `unit_cost` config (per-runner $/sec) in
@@ -517,9 +495,6 @@ What riptide does **not** provide today, and the natural seam for it:
   time** (DORA's current names; MTTR is gone). All three hinge on
   knowing which deploy failed or answered a production incident; no
   reliable incident source today.
-  Schema reserves room for an ArgoCD rollback proxy (revision N+1 <
-  revision N within X hours) and a manual `POST /events/incident`
-  endpoint as follow-ups.
 - **Pre-aggregated metric tables.** Compute on read; only materialize when
   query volume justifies it.
 - **Builds that start and never report an end.** The data holds such runs;
@@ -674,7 +649,7 @@ reached. A product whose prod deploys predate its CI reports showed exactly
 that. No assessment signal reads the shares (some stage always takes
 longest); the flow section still marks the largest stage.
 
-Open PRs list the jammed repos first (3 PRs or more open 7 days or more),
+Open PRs list the jammed repos first (4 PRs or more open 7 days or more),
 then by long-open PRs, then by the median age; the top 8 and every repo
 with a long-open PR. The jammed repos now are compared with the previous
 period's end; more than then is a finding to look at, any at all a hint. A
@@ -1052,8 +1027,9 @@ and CI seconds). `metrics.Assess` raises the signals:
 - what an earlier analysis of the window raised and is resolved now, on
   evidence only: today's number back at or better than the value before
   the problem was raised (the stored signal's previous-period fact, from the
-  earliest analysis that raised it since its last resolution, 8 weeks of
-  history, analyses of older rules not read: they counted otherwise),
+  earliest analysis that raised it since its last resolution, over the last 8
+  closed weeks with an analysis, those of older rules not read: they counted
+  otherwise),
   never because the baseline drifted to the bad level. A jam resolves only
   at 2 PRs or fewer still holding it, clearly under the jam: its long-open
   PRs, and those every open number leaves out since, of unknown state (last
@@ -1071,7 +1047,7 @@ repos stuck at once (each fired on a single case; the open PRs and the
 build hotspots show them as numbers), and the waiting part of the lead
 time. Stage shares stay plain numbers in the flow section.
 
-#### States (rules version 3)
+#### States
 
 A state is a finding that stands without a previous period: a team's own
 agreement broken, work held up now, what lasts, what the data cannot judge.
@@ -1330,8 +1306,7 @@ its signal). Without a gain or a resolution no group says "runs": a quiet
 period is no success (user: "wenn nichts läuft, ist läuft gut
 übertrieben"). A change of deploy frequency or of a kind's build success
 carries its weeks in both periods (`series`), the numbers the deploy and
-build sections count per week anyway; review time, lead time and merged
-PRs have no weekly series, so their cards draw none.
+build sections count per week anyway; the other cards draw none.
 
 **Quiet is decided here, not by the model or the page.** The page may say
 that nothing stands out only when `quiet` is true (owner: never
@@ -1400,19 +1375,11 @@ view with a note and offers to assess again. The schedule does not re-word
 a week it already worded, so a view stays outdated until someone assesses
 again or its next scheduled run.
 
-The model (`BACKEND_ANALYSIS_MODEL`) words this and nothing else:
-
-- it sees repos under an alias;
-- it writes numbers only as `{{fact id}}`, which the page fills in;
-- it picks levers only from the glossary, and none presumes a cause riptide
-  cannot see.
-
-The validator drops what breaks a rule: a digit, an unknown fact, a
-foreign lever, a sharp s, a repo outside the candidates or an overlong text.
-It lists the mandatory signals the text missed (the top 3, and the
-strongest gain, which ranks last); the page shows a missed gain or
-resolution in its slot with the rule text, the rest as "also spotted". The schedule words every team's views, all products and then each product with data, after its week
-closes, Monday 06:00: 4 weeks weekly, 12 every second week, 26 monthly.
-The page shows the newest analysis of the same window while it is no
-older than its schedule's gap; without one, the same signals with the rule
-texts.
+The model (`BACKEND_ANALYSIS_MODEL`) words this and nothing else; what it
+sees, what the validator drops and the schedule are in the README's
+[LLM assessment](../README.md#llm-assessment). The validator lists the
+mandatory signals the text missed (the top 3, and the strongest gain, which
+ranks last); the page shows a missed gain or resolution in its slot with the
+rule text, the rest as "also spotted". The page shows the newest analysis of
+the same window while it is no older than its schedule's gap; without one,
+the same signals with the rule texts.

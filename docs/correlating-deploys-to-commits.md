@@ -55,19 +55,12 @@ ships everything that reached the trunk since the previous version of the same
 image, up to the head. Measuring lead time from the head's own commit would be
 the newest-commit-per-release shortcut, which reads far too fast. Riptide
 places each merged PR on the first deploy whose stretch holds it
-([Change lead time](dora-lead-time.md)):
+([Change lead time](dora-lead-time.md)).
 
-- the head is placed where it reached the repo's trunk, never after the run
-  started (a UI job pushes its own release commit minutes into the run);
-- the stretch starts at the newest head of the same image repository's tags the
-  App ran before, compared as tag sets per image repository (an App may run
-  two tags of one image side by side); without one, at the deploy that first
-  ran them (a re-sync of the same tags is no new start), or for an App's first
-  deploy at the repo's first trunk push: a lower bound;
-- the references are compared as identical strings: no normalisation of
-  registry, tag or digest. A deploy whose reference no run published is not
-  resolved by this route (CI not reporting, or the image built before CI
-  reported).
+The references are compared as identical strings: no normalisation of
+registry, tag or digest. A deploy whose reference no run published is not
+resolved by this route (CI not reporting, or the image built before CI
+reported).
 
 Senders that publish no image simply omit both fields; those runs stay
 uncorrelated (`image_refs = '{}'`), which is honest.

@@ -62,15 +62,6 @@ oc -n argocd patch secret argocd-notifications-secret -p '{
 }'
 ```
 
-If you later need to retrieve a token (e.g. for the Bitbucket onboarding
-script), remember Kubernetes wraps Secret values in base64 on read-back —
-always pipe through `base64 -d`:
-
-```bash
-oc -n argocd get secret argocd-notifications-secret \
-   -o jsonpath='{.data.riptide-token-checkout}' | base64 -d
-```
-
 The raw tokens are the same values you handed to the team during
 onboarding — see [`onboarding-a-team.md`](onboarding-a-team.md).
 
@@ -103,16 +94,7 @@ This adds:
   (CRDs, Jobs) should expose a health hook rather than reintroduce the
   noisier trigger.
 
-> **Required field, hard cutover.** `images` is required on the receiver
-> side — webhooks rendered by an outdated ConfigMap will be rejected with
-> HTTP 422. Apply this ConfigMap **before** rolling out a receiver that
-> expects `images`, then restart the notifications controller so it
-> re-reads the template:
-> ```bash
-> oc -n argocd apply -f docs/argocd-notification-template.yaml
-> oc -n argocd rollout restart deploy/argocd-notifications-controller
-> ```
-> Reversing the order strands events between deploy and ConfigMap-apply.
+`images` is required (it may be empty): a body without it gets a 422.
 
 ## 3) Route teams to their service via AppProject defaults
 
@@ -154,8 +136,8 @@ If a team owns several AppProjects (one per Bitbucket project, etc.),
 add the annotation to each — it is the only form that reliably reaches
 the controller on operator-managed ArgoCD.
 
-If a team needs a per-app override (rare), set the same annotation
-directly on the `Application` and it takes precedence.
+The same annotation directly on an `Application` adds a subscription to its
+project's; it cannot replace it.
 
 ### Alternative: global subscription with a team-label selector (upstream Argo CD only)
 
@@ -232,10 +214,5 @@ SELECT app_name, payload->'images' AS images FROM argocd_events
 ORDER BY created_at DESC LIMIT 5;
 ```
 
-`revision` is the **GitOps-repo SHA**, not the App-repo SHA — direct joins
-to `pipeline_events.commit_sha` or `bitbucket_events.commit_sha` will not
-match. Nor is the image tag a commit SHA: in practice it is a version
-(`registry/app:2.0.41`). The reliable bridge is the full image reference —
-`payload->'images'` against `pipeline_events.image_refs`, which the CI sender
-reports — and the pipeline row then carries the App-repo `commit_sha`. See
+How those references lead to the App-repo commit:
 [Correlating deploys back to commits](correlating-deploys-to-commits.md).
