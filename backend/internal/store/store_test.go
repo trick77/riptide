@@ -257,8 +257,6 @@ func TestCountersAreBigint(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // A declined PR reopened and merged emits again, and each rollup is
 // cumulative. Summed over noergler_events, declined-then-merged counted the
 // declined spend twice; the view keeps only the newest row per PR.
@@ -275,7 +273,7 @@ func TestNoerglerPRRollupsKeepTheNewestPerPR(t *testing.T) {
 		}
 		d := &parse.NoerglerDraft{
 			DeliveryID: "pr_completed#" + key + "#" + outcome, EventType: "pr_completed", PRKey: key,
-			Outcome: ptr(outcome), CostUSD: ptr(cost), LinesAdded: ptr(lines), OccurredAt: at, Payload: []byte(`{}`),
+			Outcome: new(outcome), CostUSD: new(cost), LinesAdded: new(lines), OccurredAt: at, Payload: []byte(`{}`),
 		}
 		if _, err := s.InsertNoergler(ctx, d, "checkout"); err != nil {
 			t.Fatal(err)
@@ -295,22 +293,8 @@ func TestNoerglerPRRollupsKeepTheNewestPerPR(t *testing.T) {
 	rollup("e#5", "declined", "0.300000", t0)
 	rollup("e#5", "deleted", "0.300000", t0.Add(time.Hour))
 
-	got := map[string]string{}
-	rs, err := pool.Query(ctx, `SELECT pr_key, outcome || ' ' || cost_usd::text || ' ' || lines_added
+	got := mapBy[string](t, pool, `SELECT pr_key, outcome || ' ' || cost_usd::text || ' ' || lines_added
 		FROM noergler_pr_rollups`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rs.Next() {
-		var k, v string
-		if err := rs.Scan(&k, &v); err != nil {
-			t.Fatal(err)
-		}
-		got[k] = v
-	}
-	if err := rs.Err(); err != nil {
-		t.Fatal(err)
-	}
 	want := map[string]string{
 		"a#1": "merged 1.500000 100", "b#2": "merged 2.000000 100", "c#3": "merged 0.500000 100",
 		"d#4": "merged 0.200000 100", "e#5": "declined 0.300000 100",
@@ -327,23 +311,23 @@ func TestInsertsDedupeOnDeliveryID(t *testing.T) {
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 
 	bb := &parse.BitbucketDraft{
-		DeliveryID: "bb-1", EventType: "pr:merged", RepoFullName: ptr("acme/payments-api"), PRID: ptr(int64(42)),
-		CommitSHA: ptr("abc1234"), Author: ptr("alice"), BranchName: ptr("feature/x"), ChangeType: ptr("feature"),
+		DeliveryID: "bb-1", EventType: "pr:merged", RepoFullName: new("acme/payments-api"), PRID: new(int64(42)),
+		CommitSHA: new("abc1234"), Author: new("alice"), BranchName: new("feature/x"), ChangeType: new("feature"),
 		JiraKeys: []string{"ABC-1"}, OccurredAt: now, Payload: []byte(`{"a":1}`),
 	}
 	pl := &parse.PipelineDraft{
 		DeliveryID: "jenkins#p#1#COMPLETED", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "COMPLETED",
-		CommitSHA: ptr("abc1234"), HeadSHA: ptr("def4567"), ImageRefs: []string{"reg/acme/p:1.0"}, StartedAt: now,
-		FinishedAt: ptr(now.Add(210 * time.Second)),
-		OccurredAt: now, Payload: []byte(`{}`),
+		CommitSHA: new("abc1234"), HeadSHA: new("def4567"), ImageRefs: []string{"reg/acme/p:1.0"}, StartedAt: now,
+		AgentStartedAt: new(now.Add(30 * time.Second)), FinishedAt: new(now.Add(210 * time.Second)), BuildType: new("release"),
+		OccurredAt: now, Payload: []byte(`{}`), // empty: the insert triggers have nothing to fill a column from
 	}
 	ar := &parse.ArgoCDDraft{
-		DeliveryID: "app#rev", AppName: "app", Revision: "abc1234", StartedAt: ptr(now), FinishedAt: ptr(now.Add(45 * time.Second)),
+		DeliveryID: "app#rev", AppName: "app", Revision: "abc1234", StartedAt: new(now), FinishedAt: new(now.Add(45 * time.Second)),
 		OccurredAt: now, Payload: []byte(`{"images":[]}`),
 	}
 	no := &parse.NoerglerDraft{
 		DeliveryID: "pr_completed#k#merged", EventType: "pr_completed", PRKey: "k", OccurredAt: now,
-		ModelsUsed: []string{"m"}, CostUSD: ptr("1.234567"), PromptTokens: ptr(int64(5_000_000_000)), Payload: []byte(`{}`),
+		ModelsUsed: []string{"m"}, CostUSD: new("1.234567"), PromptTokens: new(int64(5_000_000_000)), Payload: []byte(`{}`),
 	}
 	for name, insert := range map[string]func() (bool, error){
 		"bitbucket": func() (bool, error) { return s.InsertBitbucket(ctx, bb, "renovate", "checkout") },
@@ -370,10 +354,12 @@ func TestInsertsDedupeOnDeliveryID(t *testing.T) {
 		t.Errorf("automation = %v %v", automated, source)
 	}
 	var dur int
-	var head string
-	if err := pool.QueryRow(ctx, `SELECT duration_seconds, head_sha FROM pipeline_events`).Scan(&dur, &head); err != nil ||
-		dur != 210 || head != "def4567" {
-		t.Errorf("pipeline duration = %d, head %q, %v", dur, head, err)
+	var head, buildType string
+	var agentStarted time.Time
+	if err := pool.QueryRow(ctx, `SELECT duration_seconds, head_sha, build_type, agent_started_at FROM pipeline_events`).
+		Scan(&dur, &head, &buildType, &agentStarted); err != nil ||
+		dur != 210 || head != "def4567" || buildType != "release" || !agentStarted.Equal(*pl.AgentStartedAt) {
+		t.Errorf("pipeline duration = %d, head %q, build type %q, agent started %v, %v", dur, head, buildType, agentStarted, err)
 	}
 	// A run without a commit is stored all the same.
 	nc := *pl
@@ -623,22 +609,6 @@ func TestMigrationAgentStartedAtBackfill(t *testing.T) {
 	check(false, map[string]bool{"old-pod": true, "old-pod-bad": false, "old-pod-inf": false, "new-pod": true})
 }
 
-func TestInsertPipelineAgentStartedAt(t *testing.T) {
-	t.Parallel()
-	s, pool := testStore(t)
-	ctx := context.Background()
-	at := time.Date(2026, 4, 28, 10, 5, 30, 0, time.UTC)
-	d := &parse.PipelineDraft{DeliveryID: "x", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "STARTED",
-		CommitSHA: ptr("abc1234"), StartedAt: at.Add(-time.Minute), AgentStartedAt: &at, OccurredAt: at, Payload: []byte(`{}`)}
-	if _, err := s.InsertPipeline(ctx, d, "t"); err != nil {
-		t.Fatal(err)
-	}
-	var got time.Time
-	if err := pool.QueryRow(ctx, `SELECT agent_started_at FROM pipeline_events`).Scan(&got); err != nil || !got.Equal(at) {
-		t.Errorf("agent_started_at = %v, %v", got, err)
-	}
-}
-
 // 0005 builds the read API's indexes inside kit's transaction: CONCURRENTLY
 // deadlocks against a second migrator waiting for kit's advisory lock.
 func TestReadAPIIndexes(t *testing.T) {
@@ -730,28 +700,12 @@ func TestReadPathIndexes(t *testing.T) {
 	}
 }
 
-func TestInsertPipelineBuildType(t *testing.T) {
-	t.Parallel()
-	s, pool := testStore(t)
-	ctx := context.Background()
-	release := "release"
-	d := &parse.PipelineDraft{DeliveryID: "x", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "COMPLETED",
-		CommitSHA: ptr("abc1234"), BuildType: &release, StartedAt: time.Now(), OccurredAt: time.Now(), Payload: []byte(`{}`)}
-	if _, err := s.InsertPipeline(ctx, d, "t"); err != nil {
-		t.Fatal(err)
-	}
-	var got string
-	if err := pool.QueryRow(ctx, `SELECT build_type FROM pipeline_events`).Scan(&got); err != nil || got != "release" {
-		t.Errorf("build_type = %q, %v", got, err)
-	}
-}
-
 func TestModifiedAtTrigger(t *testing.T) {
 	t.Parallel()
 	s, pool := testStore(t)
 	ctx := context.Background()
 	d := &parse.PipelineDraft{DeliveryID: "x", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "S",
-		CommitSHA: ptr("abc1234"), StartedAt: time.Now(), OccurredAt: time.Now(), Payload: []byte(`{}`)} // nil ImageRefs: stored as '{}'
+		CommitSHA: new("abc1234"), StartedAt: time.Now(), OccurredAt: time.Now(), Payload: []byte(`{}`)} // nil ImageRefs: stored as '{}'
 	if _, err := s.InsertPipeline(ctx, d, "t"); err != nil {
 		t.Fatal(err)
 	}
@@ -770,9 +724,9 @@ func TestRecentActivity(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	_, _ = s.InsertPipeline(ctx, &parse.PipelineDraft{DeliveryID: "1", Source: "jenkins", PipelineName: "build",
-		RunID: "1", Phase: "S", CommitSHA: ptr("abc1234"), ImageRefs: []string{}, StartedAt: now, OccurredAt: now, Payload: []byte(`{}`)}, "checkout")
+		RunID: "1", Phase: "S", CommitSHA: new("abc1234"), ImageRefs: []string{}, StartedAt: now, OccurredAt: now, Payload: []byte(`{}`)}, "checkout")
 	_, _ = s.InsertPipeline(ctx, &parse.PipelineDraft{DeliveryID: "2", Source: "jenkins", PipelineName: "build",
-		RunID: "2", Phase: "S", CommitSHA: ptr("abc1234"), ImageRefs: []string{}, StartedAt: now, OccurredAt: now, Payload: []byte(`{}`)}, "checkout")
+		RunID: "2", Phase: "S", CommitSHA: new("abc1234"), ImageRefs: []string{}, StartedAt: now, OccurredAt: now, Payload: []byte(`{}`)}, "checkout")
 	_, _ = s.InsertArgoCD(ctx, &parse.ArgoCDDraft{DeliveryID: "a", AppName: "app-prod", Revision: "abc1234",
 		OccurredAt: now, Payload: []byte(`{}`)}, "platform")
 
@@ -893,21 +847,25 @@ func strings2set(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) map[
 	return out
 }
 
-func hoursBy(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) map[string]float64 {
+// mapBy reads a query of two columns, key and value.
+func mapBy[V any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) map[string]V {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), sql, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	out := map[string]float64{}
+	out := map[string]V{}
 	for rows.Next() {
 		var k string
-		var v float64
+		var v V
 		if err := rows.Scan(&k, &v); err != nil {
 			t.Fatal(err)
 		}
 		out[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -937,18 +895,8 @@ func TestLeadTimeViews(t *testing.T) {
 		}
 	})
 	t.Run("classification columns", func(t *testing.T) {
-		rows, err := pool.Query(ctx, `SELECT commit_sha, (is_merge, author_is_service_account)::text
+		got := mapBy[string](t, pool, `SELECT commit_sha, (is_merge, author_is_service_account)::text
 			FROM commit_sightings WHERE repo_full_name = $1`, appRepo)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		got := map[string]string{}
-		for rows.Next() {
-			var k, v string
-			_ = rows.Scan(&k, &v)
-			got[k] = v
-		}
 		if got[sha("c")] != "(t,f)" || got[sha("d")] != "(f,t)" || got[sha("b")] != "(f,f)" {
 			t.Errorf("classification = %v", got)
 		}
@@ -974,14 +922,14 @@ func TestLeadTimeViews(t *testing.T) {
 		}
 	})
 	t.Run("every commit of a push counts with its own timestamp", func(t *testing.T) {
-		got := hoursBy(t, pool, `SELECT commit_sha, extract(epoch FROM lead_time)/3600 FROM lead_time_changes
+		got := mapBy[float64](t, pool, `SELECT commit_sha, extract(epoch FROM lead_time)/3600 FROM lead_time_changes
 			WHERE environment = 'prod' AND commit_sha IN ($1, $2)`, sha("b"), sha("9"))
 		if got[sha("b")] != 9 || got[sha("9")] != 8 || len(got) != 2 {
 			t.Errorf("lead times = %v", got)
 		}
 	})
 	t.Run("environments are measured separately", func(t *testing.T) {
-		got := hoursBy(t, pool, `SELECT environment, extract(epoch FROM lead_time)/3600 FROM lead_time_changes
+		got := mapBy[float64](t, pool, `SELECT environment, extract(epoch FROM lead_time)/3600 FROM lead_time_changes
 			WHERE commit_sha = $1`, sha("b"))
 		if got["intg"] != 7 || got["prod"] != 9 || len(got) != 2 {
 			t.Errorf("by environment = %v", got)
