@@ -151,12 +151,18 @@ export default function App() {
     : null;
   const search = useSettled(state.q.trim(), SEARCH_DELAY_MS);
 
-  const metrics = useLoad(key, (signal) => fetchMetrics(query!, signal));
+  // The metrics with the view they are for: the window asked for, the
+  // product they resolved (an unknown one, or one without data in the
+  // window, is all products).
+  const metrics = useLoad(key, async (signal) => {
+    const data = await fetchMetrics(query!, signal);
+    const view: Query = { ...query!, product: data.product };
+    return { data, view };
+  });
   // The facts ask once the metrics for the same view are in, for the
   // product the metrics resolved: the facts cannot tell every product.
-  const current = metrics.loaded?.key === key ? metrics.loaded.data : null;
-  const factsQuery: Query | null =
-    query && current ? { ...query, product: current.product } : null;
+  const factsQuery =
+    metrics.loaded?.key === key ? metrics.loaded.data.view : null;
   const factsKey = factsQuery
     ? `${factsQuery.team}|${factsQuery.weeks}|${factsQuery.product ?? ""}|${search}`
     : null;
@@ -169,11 +175,11 @@ export default function App() {
     (metrics.failure?.key === key ? metrics.failure.msg : null) ??
     (facts.failure?.key === factsKey ? facts.failure.msg : null);
   // The shown metrics belong to the team on screen; a product or window
-  // switch keeps them until the new ones arrive.
-  const m =
-    metrics.loaded && metrics.loaded.data.meta.team === team
-      ? metrics.loaded.data
-      : null;
+  // switch keeps them until the new ones arrive. The assessment takes their
+  // view, not the one picked: it stands next to their numbers and scope.
+  const shown =
+    metrics.loaded?.data.data.meta.team === team ? metrics.loaded?.data : null;
+  const m = shown?.data ?? null;
   const loading = metrics.loaded?.key !== key;
   const products = m?.products ?? [];
   // The chip pressed at once; the numbers say which product they are for.
@@ -506,11 +512,11 @@ export default function App() {
             <div className="skeleton h-72 rounded-ui-lg" />
           </div>
         )}
-        {m && (
+        {shown && m && (
           <>
             <Overview
               m={m}
-              query={query!}
+              query={shown.view}
               why={why}
               onWhy={onWhy}
               onFacts={onFacts}
