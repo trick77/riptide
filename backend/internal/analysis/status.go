@@ -36,6 +36,11 @@ type Layout struct {
 	// Also are the signals spotted without words, as chips.
 	Also  []LayoutCard `json:"also"`
 	Tally Tally        `json:"tally"`
+	// Blocks are the page's blocks (metrics.Block*) a finding shown points
+	// into, a red one or a hint on a card or a focus repo, in the page's
+	// order: the page opens those. Here, not on the metrics' gists: the
+	// assessment is this request's, and may be a stored one's.
+	Blocks []string `json:"blocks"`
 }
 
 // Tally is the assessment in one line: its signals by column, gates aside,
@@ -265,6 +270,9 @@ func layout(a metrics.Assessment, text *Text) Layout {
 			l.Also = append(l.Also, LayoutCard{Signal: s.ID, Column: column(s), Lever: ruleLever(s)})
 		}
 	}
+	// covered is what a card or a focus repo shows; the chips open nothing.
+	l.Blocks = metrics.FindingBlocks(slices.DeleteFunc(slices.Clone(a.Signals),
+		func(s metrics.Signal) bool { return !covered[s.ID] }))
 	return l
 }
 

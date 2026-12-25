@@ -853,6 +853,75 @@ value (`far`), or the team's number itself that far from the typical repo
 (`pooled`: it adds the repos up, or counts every case so the busiest repos
 decide it). Starting values, not measured.
 
+### Gists
+
+`gists` is what each block of the page says while it is closed: one entry
+per block, `key` naming the sentence, `facts` the numbers in it, in the
+order below. The numbers are the open block's own; the page words and
+formats them and picks nothing. `empty` exists in every block, without
+facts. A fact marked `→` carries `prev` and the section's verdict; a key
+that compares never has a null `prev` there. `name` is in brackets.
+
+| Block | Key | Facts |
+|---|---|---|
+| `throughput` | `default` | `merged` →, `batch_size` → |
+| | `merged_compared` (the size does not compare) | `merged` →, `batch_size` |
+| | `no_previous` | `merged`, `batch_size` |
+| | `no_size` | `merged` → |
+| | `no_size_no_previous` | `merged` |
+| `repos` | `default` | `repos`, `flagged`, `repo_1`..`repo_3` (repo) |
+| | `none_flagged` | `repos`, `unjudged` |
+| `flow` | `default` | `stage` → (stage key) |
+| | `no_previous` | `stage` (stage key), `prs` |
+| | `no_prod` (no PR has a time to production) | `merged` |
+| `review` | `default` | `review_time` → |
+| | `no_previous` | `review_time`, `prs` |
+| `open_prs` | `default` | `open`, `long`, `long_days` |
+| | `none_long` | `open`, `long_days` |
+| `build_duration` | `default` | `duration` (run kind), `slowest` (repo), `slower`, `compared` |
+| | `no_previous` (no repo compares) | `duration` (run kind), `slowest` (repo) |
+| | `no_slowest` (no repo with 3 timed runs) | `duration` (run kind), `runs` |
+| | `no_duration` (no green run) | `runs` (run kind) |
+| `build_agents` | `default` | `wait` (run kind), `duration` (run kind), `runs` |
+| | `long_wait` (the agent-wait hint's rule) | as `default` |
+| `build_hotspots` | `default` | `hotspots` (run kind), `failed_time` (run kind) |
+| | `no_failed_time` | `hotspots` (run kind) |
+| | `none` | `compared` (run kind) |
+| | `not_compared` | `runs` (run kind) |
+| `deploys` | `default` | `deploys` (stage), `releases` |
+| | `maybe_unattributed` (a project view) | `unattributed` (stage) |
+| | `not_reporting` (Argo CD) | |
+| `mix` | `default` | `share_1`..`share_3` (change type) |
+| `costs` | `default` | `total`, `per_pr` |
+| | `no_merged` | `total` |
+| `facts` | `default` | `prs`, `runs`, `deploys` |
+
+- `repos` counts the ranking's rows; `repo_n` are the first flagged ones in
+  its order, not its first rows (a repo never rolled out ranks high without
+  a flag). `none_flagged` says how many could not be judged: it is no
+  "all fine".
+- `flow`'s longest stage has a previous value only where the time to
+  production compares, no Bitbucket events were lost, both periods have 10
+  PRs in it and the same stage before production. No verdict but the review
+  stage's: no rule judges a stage.
+- A build gist speaks of one run kind, the one the section leads with
+  (feature builds; other branches where the feature hint shows; else the
+  first with runs). `build_agents` and `build_hotspots` take another kind
+  where only that one has something to say. No previous duration of a kind:
+  its median moves with the mix of toolchains. `slower` of `compared` repos
+  are each against themselves. `failed_time` is the hotspots' part of the
+  kind's failed CI time, outliers aside.
+- `deploys` counts distinct revisions that reached production, `releases`
+  those of them that brought a new version.
+- `per_pr` is `costs.merged` over `costs.merged_reviews`, stage promotions
+  aside, `total` includes them.
+- `facts` counts the rows the tables list without a search: the running
+  week's and the PRs open now included, as they list them.
+
+Which blocks the assessment's findings point into is `/api/analysis`'
+`layout.blocks`: the assessment is read there, may be a stored one, and is
+not run twice for it.
+
 ### Sources and silences
 
 What the data covers is computed from the data, never from a list of dates.

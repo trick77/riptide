@@ -955,8 +955,14 @@ components:
       type: object
       additionalProperties: false
       required: [meta, period, products, product, delivery, lead_chain, coverage, review, throughput, open_prs, build,
-                 costs, comparison, running_week, trends, repos]
+                 costs, comparison, running_week, trends, repos, gists]
       properties:
+        gists:
+          type: array
+          minItems: 12
+          maxItems: 12
+          description: "What each block of the page says while it is closed: one per block, in the page's order."
+          items: { $ref: "#/components/schemas/Gist" }
         running_week: { $ref: "#/components/schemas/RunningWeek" }
         trends: { $ref: "#/components/schemas/Trends" }
         repos: { $ref: "#/components/schemas/RepoView" }
@@ -977,6 +983,58 @@ components:
         build: { $ref: "#/components/schemas/Build" }
         costs: { $ref: "#/components/schemas/Costs" }
         comparison: { $ref: "#/components/schemas/Comparison" }
+
+    GistBlock:
+      type: string
+      enum: [throughput, repos, flow, review, open_prs, build_duration, build_agents, build_hotspots, deploys, mix, costs,
+             facts]
+      description: A block of the page.
+
+    Gist:
+      type: object
+      description: |
+        One block in one sentence: which sentence (`key`) and the numbers in
+        it, the block's own. The page words and formats it. The keys and
+        facts per block are in docs/metrics.md, "Gists". `default` and
+        `empty` (nothing to show, no facts) exist in every block; a key
+        without `previous` in it whose sentence compares never has a null
+        `prev` there.
+      additionalProperties: false
+      required: [block, key, facts]
+      properties:
+        block: { $ref: "#/components/schemas/GistBlock" }
+        key:
+          type: string
+          enum: [default, empty, no_previous, merged_compared, no_size, no_size_no_previous, none_flagged, no_prod,
+                 none_long, no_duration, no_slowest, long_wait, no_failed_time, none, not_compared, not_reporting,
+                 maybe_unattributed, no_merged]
+        facts:
+          type: array
+          description: "In a fixed order per key; only the numbered ones (`repo_1`, `share_1`, …) may be fewer than 3."
+          items: { $ref: "#/components/schemas/GistFact" }
+
+    GistFact:
+      type: object
+      description: A number or a name of a gist's sentence.
+      additionalProperties: false
+      required: [id, unit, value, prev, verdict, name]
+      properties:
+        id: { type: string, minLength: 1, description: Unique within the gist. }
+        unit:
+          type: string
+          enum: [seconds, share, count, usd, days, lines, ""]
+          description: "Of `value` and `prev`; empty for a fact that is a name only."
+        value: { $ref: "#/components/schemas/NullableNumber" }
+        prev:
+          $ref: "#/components/schemas/NullableNumber"
+          description: The previous period's value; null where the periods do not compare or the sentence compares nothing.
+        verdict: { type: string, enum: [better, worse, same, none], description: "The section's own; none without one." }
+        name:
+          type: string
+          description: |
+            What the value is of, or the name itself: a repo, a stage of the
+            breakdown, a run kind, a change type, the production stage as
+            the data writes it. Empty where the id says it all.
 
     RunningWeek:
       type: object
@@ -2978,8 +3036,16 @@ components:
             spotted without words, and the tally. Gates and the question
             are in none.
           additionalProperties: false
-          required: [focus, cards, also, tally]
+          required: [focus, cards, also, tally, blocks]
           properties:
+            blocks:
+              type: array
+              uniqueItems: true
+              description: |
+                The page's blocks a red finding or a hint on a card or a
+                focus repo points into, in the page's order: the page opens
+                those. No gain, resolution, chip or data-honesty state.
+              items: { $ref: "#/components/schemas/GistBlock" }
             focus:
               type: array
               items:
