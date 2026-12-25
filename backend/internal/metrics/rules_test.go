@@ -349,6 +349,24 @@ func TestRatesOfASourceNotReporting(t *testing.T) {
 	}
 }
 
+// The team's deploy rate is no number under a week of Argo CD's data, nor
+// without any.
+func TestTeamDeployRateNeedsAWeek(t *testing.T) {
+	c := ClosedPeriod(4, now, zurich)
+	for _, x := range []struct {
+		name  string
+		start *time.Time
+		want  bool
+	}{{"never", nil, false}, {"three days", new(c.To.Add(-72 * time.Hour).UTC()), false},
+		{"eight days", new(c.To.Add(-8 * 24 * time.Hour).UTC()), true}} {
+		a := assessQuiet(func(ds *dataset.Dataset) { ds.Meta.DataStart.ArgoCD = x.start }, noop)
+		i := slices.IndexFunc(a.Team, func(f Fact) bool { return f.ID == "team.deploy_frequency" })
+		if got := a.Team[i].Value; (got != nil) != x.want {
+			t.Errorf("%s: deploy rate %v, want one: %v", x.name, show(got), x.want)
+		}
+	}
+}
+
 // A jam's weeks of open work divide by the rate over the weeks Bitbucket
 // reported, as the team's own number does.
 func TestJamWeeksSinceBitbucketStarted(t *testing.T) {
@@ -399,6 +417,12 @@ func TestNotMeasurableSubReasons(t *testing.T) {
 	}{
 		{"measured", nil, ""},
 		{"no bitbucket", []func(*dataset.Dataset){func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = nil }}, NotMeasurableBitbucket},
+		{"bitbucket after the end", []func(*dataset.Dataset){func(ds *dataset.Dataset) {
+			ds.Meta.DataStart.Bitbucket, ds.PRs = new(cur.To.Add(9*time.Hour).UTC()), nil
+		}}, NotMeasurableBitbucket},
+		{"nothing in argo cd's last days", []func(*dataset.Dataset){untraced, func(ds *dataset.Dataset) {
+			ds.Meta.DataStart.ArgoCD = new(cur.To.Add(-48 * time.Hour).UTC())
+		}}, NotMeasurableToProd},
 		{"no argo cd", []func(*dataset.Dataset){func(ds *dataset.Dataset) { ds.Meta.DataStart.ArgoCD = nil }}, NotMeasurableArgoCD},
 		{"no merged PR", []func(*dataset.Dataset){func(ds *dataset.Dataset) { ds.PRs = nil }}, NotMeasurableNoMerged},
 		{"nothing went to production", []func(*dataset.Dataset){untraced}, NotMeasurableNoRelease},

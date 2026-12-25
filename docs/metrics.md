@@ -1331,12 +1331,13 @@ that instead, one sentence each:
   first event lies inside the period (`starts`). Another source's silence
   in mid-period never gates: there is no evidence it lost anything;
 - `not_measurable`, with the first reason that applies in
-  `not_measurable`: `bitbucket` never reported; `argocd` does not report;
-  `no_merged`, no PR counted as merged work; `no_release`, none of the
-  merged PRs reached production and nothing new went to production in the
-  period at all, no release and no App's first deploy (a re-sync carries
-  no PR; a missing release, not a tracing gap); `to_prod`, deploys went to
-  production but no merged PR could be traced to one (the page names the
+  `not_measurable`: `bitbucket` or `argocd` did not report before the
+  period's end; `no_merged`, no PR counted as merged work; `no_release`,
+  none of the merged PRs reached production and nothing new went to
+  production in the period at all, no release and no App's first deploy (a
+  re-sync carries no PR; a missing release, not a tracing gap), said only
+  where Argo CD reported from the period's start; `to_prod`, no merged PR
+  could be traced to a production deploy (the page names the
   PRs of repos rolled out when libraries' are left out, `library`). Merged
   PRs of library repos only had nothing to trace: measurable, and said
   (`libraries_only`), no limit;

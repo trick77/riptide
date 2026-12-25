@@ -33,8 +33,10 @@ const (
 	// PR builds out of the build numbers, excluded projects out of the
 	// states, flaky runs paired by run identity including the start. 7: PRs
 	// never seen turning ready out of merged without approval, waits an
-	// earlier unseen deploy may have ended out of the time to production, working days a
-	// unit of their own.
+	// earlier unseen deploy may have ended out of the time to production,
+	// working days a unit of their own, nothing said of the weeks before a
+	// source reported (a rate, a missing release, since when), late declines
+	// bounded by the look-back.
 	RulesVersion = 7
 	// FocusMinWeight is the weight a repo's signals need for it to be a
 	// focus candidate: one attention signal, or a hint and a notable change.
@@ -115,18 +117,19 @@ const (
 // Why a period is not measurable (Assessment.NotMeasurable), the first that
 // applies.
 const (
-	// NotMeasurableBitbucket: Bitbucket never reported for the team.
+	// NotMeasurableBitbucket: Bitbucket did not report before the period's
+	// end.
 	NotMeasurableBitbucket = "bitbucket"
 	// NotMeasurableArgoCD: Argo CD did not report before the period's end.
 	NotMeasurableArgoCD = "argocd"
 	// NotMeasurableNoMerged: no person's PR counted as merged work.
 	NotMeasurableNoMerged = "no_merged"
 	// NotMeasurableNoRelease: none of the merged PRs reached production,
-	// and nothing went to production in the period at all: a missing
-	// release, not a tracing gap.
+	// and nothing went to production in the period at all, which Argo CD
+	// reported throughout: a missing release, not a tracing gap.
 	NotMeasurableNoRelease = "no_release"
-	// NotMeasurableToProd: deploys went to production, but none of the
-	// merged PRs (libraries' aside) could be traced to one.
+	// NotMeasurableToProd: none of the merged PRs (libraries' aside) could
+	// be traced to a production deploy.
 	NotMeasurableToProd = "to_prod"
 )
 
@@ -572,8 +575,9 @@ func (a *assessor) baselined() bool {
 // are all libraries' had nothing to trace: measurable.
 func (a *assessor) notMeasurable() string {
 	m := a.m
+	argo := m.Meta.DataStart.ArgoCD
 	switch {
-	case m.Meta.DataStart.Bitbucket == nil:
+	case !startedBefore(m.Meta.DataStart.Bitbucket, a.p.Period.To):
 		return NotMeasurableBitbucket
 	case !m.Delivery.Frequency.ArgoReporting:
 		return NotMeasurableArgoCD
@@ -582,12 +586,17 @@ func (a *assessor) notMeasurable() string {
 	case m.Throughput.Coverage.ToProd.N == 0 || m.Throughput.Coverage.ToProd.Count > 0:
 		return ""
 	// Nothing new went out: a re-sync of what ran already carries no PR, an
-	// App's first deploy right after onboarding may (FirstSeen).
-	case m.Delivery.Frequency.Releases+m.Delivery.Frequency.FirstSeen == 0:
+	// App's first deploy right after onboarding may (FirstSeen). Only said of
+	// weeks Argo CD reported throughout: before its start, nobody can tell.
+	case m.Delivery.Frequency.Releases+m.Delivery.Frequency.FirstSeen == 0 && !argo.After(a.p.Period.From):
 		return NotMeasurableNoRelease
 	}
 	return NotMeasurableToProd
 }
+
+// startedBefore reports whether a source with first data at start (nil: it
+// never reported) had reported before end.
+func startedBefore(start *time.Time, end time.Time) bool { return start != nil && start.Before(end) }
 
 // quietReasons are why the period is not quiet, none when it is: every
 // number there, compared against a covered previous period, and nothing
@@ -778,8 +787,14 @@ func (a *assessor) unlost(metric string, c Change) Change {
 
 func (a *assessor) teamChanges() []teamChange {
 	m, c := a.m, a.m.Comparison
+	// No rate under a week of Argo CD's data, as the merged PRs' is null: the
+	// fact names no reason beside its number.
+	var perWeek *float64
+	if f := m.Delivery.Frequency; f.ArgoReporting && !f.LowSample {
+		perWeek = new(f.PerWeek)
+	}
 	out := []teamChange{
-		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, new(m.Delivery.Frequency.PerWeek), c.DeployFreq},
+		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, perWeek, c.DeployFreq},
 		{"deploy_success", "deploy_success", UnitShare, dataset.SourceArgoCD, m.Delivery.Frequency.SuccessRate, c.DeploySuccess},
 		{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, m.Delivery.LeadTime.Human.P50, c.LeadTime},
 		{"review_time", "review_p50", UnitSeconds, dataset.SourceBitbucket, m.Review.Review.P50, c.ReviewTime},
