@@ -349,7 +349,9 @@ type Build struct {
 
 // gitopsRun tells a run in a GitOps repo, a stage promotion's check: flagged
 // by its commit, or, without one Bitbucket saw, named after one of the
-// dataset's GitOps repos.
+// dataset's GitOps repos. A name another repository of the team has too
+// (dataset.SharedSlugs, or another run's repo) tells nothing: such a run
+// stays the team's, without a repository.
 func gitopsRun(ds *dataset.Dataset) func(dataset.Run) bool {
 	repos, short, ambiguous := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, repo := range ds.GitOpsRepos {
@@ -359,15 +361,21 @@ func gitopsRun(ds *dataset.Dataset) func(dataset.Run) bool {
 			short[name] = true
 		}
 	}
-	name := newRepoNamer(ds.Runs)
+	for _, r := range ds.Runs {
+		if r.Repo != nil && !repos[*r.Repo] {
+			_, name, _ := strings.Cut(*r.Repo, "/")
+			ambiguous[name] = true
+		}
+	}
 	return func(r dataset.Run) bool {
 		if r.GitOps {
 			return true
 		}
-		n := name(r)
-		// Unresolved, the namer answers the pipeline's head: a GitOps repo's
-		// name when no other project has one like it.
-		return repos[n] || (r.Repo == nil && short[n] && !ambiguous[n])
+		if r.Repo != nil {
+			return repos[*r.Repo]
+		}
+		head, _, _ := strings.Cut(r.PipelineName, "/")
+		return short[head] && !ambiguous[head] && !ds.SharedSlugs[strings.ToLower(head)]
 	}
 }
 

@@ -335,6 +335,22 @@ func TestBuildUnattributed(t *testing.T) {
 	if got := buildAlone(ds, p, filter{product: "portal"}).Unattributed; got != 2 {
 		t.Errorf("portal unattributed = %d", got)
 	}
+	// Another project's repository of the GitOps repo's name, known by
+	// Bitbucket's history or by a run: the run may be either's.
+	shared := *ds
+	shared.SharedSlugs = map[string]bool{"kasse-gitops": true}
+	byRun := *ds
+	byRun.Runs = append(slices.Clone(ds.Runs), run(func(r *dataset.Run) { r.RunID, r.Repo, r.Project = "6", s("portal/kasse-gitops"), s("portal") }))
+	for name, d := range map[string]*dataset.Dataset{"history": &shared, "run": &byRun} {
+		b := buildAlone(d, p, filter{})
+		runs := 0
+		for _, k := range b.Kinds {
+			runs += k.Runs
+		}
+		if want := len(d.Runs) - 1; b.Unattributed != 3 || runs != want {
+			t.Errorf("%s: unattributed %d, runs %d, want 3 and %d", name, b.Unattributed, runs, want)
+		}
+	}
 }
 
 // An open PR whose state is unknown is in no open number, no jam, no wait:

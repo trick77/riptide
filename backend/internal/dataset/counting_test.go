@@ -278,6 +278,9 @@ func TestDatasetRunRepoFromPipelineName(t *testing.T) {
 			t.Errorf("%s = %s, want %s", p, got[p], w)
 		}
 	}
+	if len(d.SharedSlugs) != 1 || !d.SharedSlugs["shared-lib"] {
+		t.Errorf("shared slugs = %v, want shared-lib", d.SharedSlugs)
+	}
 }
 
 // An account a dependency bot runs as, named after its tool and team but of
