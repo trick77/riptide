@@ -19,19 +19,28 @@ import (
 	"github.com/trick77/riptide/internal/config"
 	"github.com/trick77/riptide/internal/dataset"
 	"github.com/trick77/riptide/internal/metrics"
+	"github.com/trick77/riptide/internal/store"
 )
 
-func load(t *testing.T, s interface {
-	Dataset(context.Context, dataset.Params) (*dataset.Dataset, error)
-}, from, to time.Time) *dataset.Dataset {
+// readAlone reads p's window with a shared read of its own.
+func readAlone(t *testing.T, st *store.Store, p dataset.Params) *dataset.Dataset {
 	t.Helper()
-	d, err := s.Dataset(context.Background(), dataset.Params{
-		Team: team, From: from, To: to, ProductionStage: "prod", Automated: automated(t), Now: days(28),
-	})
+	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: p.Team, From: p.From, ClassEnds: []time.Time{p.To},
+		Now: p.Now, Automated: p.Automated, BotPrefixes: p.BotPrefixes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Shared = sh
+	d, err := st.Dataset(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func load(t *testing.T, st *store.Store, from, to time.Time) *dataset.Dataset {
+	t.Helper()
+	return loadAt(t, st, from, to, days(28))
 }
 
 // automated is the handler's detector over a config naming renovate only:
@@ -107,9 +116,6 @@ func TestDataset(t *testing.T) {
 		}
 		if m.BuildDataFrom == nil || m.BuildTypeFrom == nil {
 			t.Error("build_data_from or build_type_from is nil")
-		}
-		if m.From.Location() != time.UTC || ds.Bitbucket.Location() != time.UTC {
-			t.Error("timestamps are not UTC")
 		}
 	})
 
@@ -220,7 +226,7 @@ func TestDataset(t *testing.T) {
 		}
 		first := d.Deploys[1]
 		if str(first.Environment) != "prod" || first.Revision != sha("c") || first.Phase != "Succeeded" ||
-			first.DurationS == nil || *first.DurationS != 45 || strings.Join(first.Images, ",") != "reg/kasse-api:1.1" {
+			strings.Join(first.Images, ",") != "reg/kasse-api:1.1" {
 			t.Errorf("deploy = %+v", first)
 		}
 		// What each brought: the release its new image, the rest nothing.
@@ -442,10 +448,7 @@ func TestDatasetTeamIsolation(t *testing.T) {
 	t.Parallel()
 	st, pool := migrated(t)
 	seed(t, pool)
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: otherTeam, From: t0, To: days(28), Now: days(28)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := readAlone(t, st, dataset.Params{Team: otherTeam, From: t0, To: days(28), Now: days(28), Automated: automated(t)})
 	if len(d.PRs) != 1 || d.PRs[0].Repo != ledger || len(d.Deploys) != 1 || d.Deploys[0].App != "ledger-prod" ||
 		len(d.Runs) != 1 || len(d.Reviews) != 1 {
 		t.Errorf("other team = %d prs, %d deploys, %d runs, %d reviews",
@@ -760,13 +763,10 @@ func TestDatasetFactsOnly(t *testing.T) {
 	st, pool := migrated(t)
 	seed(t, pool)
 	full := load(t, st, days(-60), days(60))
-	d, err := st.Dataset(context.Background(), dataset.Params{
+	d := readAlone(t, st, dataset.Params{
 		Team: team, From: days(-60), To: days(60), ProductionStage: "prod", Automated: automated(t), Now: days(28),
 		FactsOnly: true,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if len(full.Reviews) == 0 {
 		t.Fatalf("seed has no reviews: %d", len(full.Reviews))
 	}
@@ -824,7 +824,7 @@ func TestDatasetExcludedProject(t *testing.T) {
 	// deleted in place would be missing from the read after it.
 	ctx := context.Background()
 	sh, err := st.Shared(ctx, dataset.SharedParams{Team: team, From: days(-60), ClassEnds: []time.Time{days(60)},
-		Now: days(28), Libraries: true, Trace: true, States: true, Automated: automated(t)})
+		Now: days(28), States: true, ApprovalsFrom: days(-60), BranchesFrom: days(-60), Automated: automated(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

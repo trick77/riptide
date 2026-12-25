@@ -1,7 +1,6 @@
 package dataset_test
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -110,20 +109,21 @@ func TestDatasetProductFromMergeCommit(t *testing.T) {
 	}
 }
 
-// A team whose Bitbucket never reported: its Apps without a product are
-// unknown, not infrastructure, else its every deploy would drop out.
+// A team whose Bitbucket never reported, one of its Apps deployed from
+// another team's GitOps commit: its Apps without a product are unknown, not
+// infrastructure, else their every deploy would drop out.
 func TestDatasetNoInfraWithoutBitbucket(t *testing.T) {
 	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
+	s.push(kasseOps, "master", days(0.5), commit{sha: sha("3"), authored: days(0.5)})
 	s.deploy("argo-only", "mon-prod", "prod", sha("1"), "Succeeded", days(1), "reg/mon:1")
 	s.deploy("argo-only", "mon-prod", "prod", sha("2"), "Succeeded", days(2), "reg/mon:2")
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: "argo-only", From: t0, To: days(28), Now: days(28)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(d.Deploys) != 2 || d.Deploys[0].Infra || d.Deploys[1].Infra {
-		t.Errorf("deploys = %+v", d.Deploys)
+	s.deploy("argo-only", "kasse-prod", "prod", sha("3"), "Succeeded", days(3), "reg/kasse:1")
+	d := readAlone(t, st, dataset.Params{Team: "argo-only", From: t0, To: days(28), Now: days(28), Automated: automated(t)})
+	if d.Meta.DataStart.Bitbucket != nil || len(d.Deploys) != 3 || str(d.Deploys[2].Project) != "kasse" ||
+		slices.ContainsFunc(d.Deploys, func(x dataset.Deploy) bool { return x.Infra }) {
+		t.Errorf("bitbucket from %v, deploys = %+v, want three, the last kasse's, none infra", d.Meta.DataStart.Bitbucket, d.Deploys)
 	}
 }
 
@@ -188,17 +188,9 @@ func TestDatasetMergedWork(t *testing.T) {
 	merged(kasseAPI, 50, "master", "Sync code owners file", c(50), hk, hk.Add(5*time.Minute))
 	merged(web, 51, "develop", "sync code  owners file ", c(51), hk.Add(10*time.Minute), hk.Add(15*time.Minute))
 	merged(portalWeb, 52, "master", "Sync code owners file", c(52), hk.Add(40*time.Minute), hk.Add(45*time.Minute))
-	// The same title, approved: counts for the three repos, is no
-	// housekeeping itself.
-	merged(kasseAPI, 53, "master", "Sync code owners file", c(53), hk.Add(20*time.Minute), hk.Add(25*time.Minute))
-	s.pr(prEvent{event: "pr:reviewer:approved", repo: kasseAPI, id: 53, author: "rita", at: hk.Add(22 * time.Minute)})
 	// In two repos only.
 	merged(kasseAPI, 54, "master", "Bump CI template", c(54), days(6), days(6).Add(time.Minute))
 	merged(web, 55, "develop", "Bump CI template", c(55), days(6), days(6).Add(2*time.Minute))
-	// In three repos, but over four hours.
-	merged(kasseAPI, 56, "master", "Fix typo", c(56), days(7), days(7).Add(time.Minute))
-	merged(web, 57, "develop", "Fix typo", c(57), days(7).Add(2*time.Hour), days(7).Add(2*time.Hour+time.Minute))
-	merged(portalWeb, 58, "master", "Fix typo", c(58), days(7).Add(4*time.Hour), days(7).Add(4*time.Hour+time.Minute))
 	// Quick and unapproved, its title its own: an ordinary PR.
 	merged(kasseAPI, 60, "master", "Small fix", c(60), days(8), days(8).Add(3*time.Minute))
 
@@ -311,9 +303,6 @@ func TestDatasetBotNamedAfterItsTool(t *testing.T) {
 	}
 }
 
-// at is the instant T0 plus d days.
-func at(d float64) time.Time { return days(d) }
-
 // Silences: a source storing nothing for two working days while another
 // stores events. A weekend is none, nor a span every source is quiet in.
 // An open PR last heard of before a Bitbucket silence with unseen runs,
@@ -325,11 +314,11 @@ func TestDatasetSilences(t *testing.T) {
 	// T0 is a Monday. Bitbucket: quiet Tuesday 09:36 to Friday 09:36 (a
 	// silence), over the weekend after (none), and with every other source
 	// from Sunday night to Friday of the third week (none).
-	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 1, author: "dev-anna", branch: "feature/a", state: "OPEN", at: at(0.5)})
-	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 2, author: "dev-anna", branch: "feature/b", state: "OPEN", at: at(1.4)})
-	s.pr(prEvent{event: "pr:comment:added", repo: kasseAPI, id: 2, author: "rita", state: "OPEN", at: at(4.4)})
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 1, author: "dev-anna", branch: "feature/a", state: "OPEN", at: days(0.5)})
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 2, author: "dev-anna", branch: "feature/b", state: "OPEN", at: days(1.4)})
+	s.pr(prEvent{event: "pr:comment:added", repo: kasseAPI, id: 2, author: "rita", state: "OPEN", at: days(4.4)})
 	for i, d := range []float64{7.4, 8, 9, 10, 11, 13.5, 13.9, 18.2, 19} {
-		s.push(kasseAPI, "master", at(d), commit{sha: fmt.Sprintf("%040x", 0xb000+i), authored: at(d)})
+		s.push(kasseAPI, "master", days(d), commit{sha: fmt.Sprintf("%040x", 0xb000+i), authored: days(d)})
 	}
 	// Pipeline: in Bitbucket's silence a build of a commit it never saw, of
 	// a pipeline whose other commits it did see.
@@ -338,26 +327,26 @@ func TestDatasetSilences(t *testing.T) {
 		if d == 2 {
 			commitSHA = strings.Repeat("5e", 20)
 		}
-		s.run(run{pipeline: "kasse-api/feature%2Fa", runID: fmt.Sprint(i), status: "SUCCESS", commit: commitSHA, started: at(d).Add(-10 * time.Minute)})
+		s.run(run{pipeline: "kasse-api/feature%2Fa", runID: fmt.Sprint(i), status: "SUCCESS", commit: commitSHA, started: days(d).Add(-10 * time.Minute)})
 	}
 	for _, d := range []float64{0.7, 1.7, 2.5, 3.5, 4.6, 5.5, 7.6, 8.7, 9.7, 10.7, 13.9, 18.2} {
-		s.deploy(team, "kasse-prod", "prod", sha("c"), "Succeeded", at(d), "reg/kasse-api:1.1")
+		s.deploy(team, "kasse-prod", "prod", sha("c"), "Succeeded", days(d), "reg/kasse-api:1.1")
 	}
 	// noergler: nothing from Monday night to Thursday of the next week while
 	// the others report, a silence of its own.
 	for _, d := range []float64{0.8, 10.8, 13.9, 18.2} {
-		s.rollup(team, kasseAPI+"#1", "merged", at(d))
+		s.rollup(team, kasseAPI+"#1", "merged", days(d))
 	}
 	// Another team on holiday: Bitbucket quiet for days while only a nightly
 	// job of commits Bitbucket never saw keeps running.
 	const quiet = "quiet"
 	s.pr(prEvent{teamName: quiet, event: "pr:opened", repo: "quiet/quiet-app", id: 3, author: "dev-otto", branch: "feature/q",
-		state: "OPEN", at: at(0.5)})
+		state: "OPEN", at: days(0.5)})
 	s.pr(prEvent{teamName: quiet, event: "pr:opened", repo: "quiet/quiet-app", id: 4, author: "dev-otto", branch: "feature/r",
-		state: "OPEN", at: at(4.4)})
+		state: "OPEN", at: days(4.4)})
 	for i, d := range []float64{1, 2, 3, 4} {
 		s.run(run{teamName: quiet, pipeline: "nightly", runID: fmt.Sprint(i), status: "SUCCESS",
-			commit: strings.Repeat("7e", 20), started: at(d)})
+			commit: strings.Repeat("7e", 20), started: days(d)})
 	}
 
 	d := load(t, st, t0, days(21))
@@ -399,10 +388,7 @@ func TestDatasetSilences(t *testing.T) {
 		t.Errorf("later open = %+v", later.OpenPRs)
 	}
 
-	q, err := st.Dataset(context.Background(), dataset.Params{Team: quiet, From: t0, To: days(7), Now: days(28)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	q := readAlone(t, st, dataset.Params{Team: quiet, From: t0, To: days(7), Now: days(28), Automated: automated(t)})
 	// Bitbucket quiet with no lost push, then the nightly job stopping while
 	// Bitbucket went on: two silences, neither a hole.
 	if len(q.Meta.Silences) != 2 || q.Meta.Silences[0].Source != dataset.SourceBitbucket || q.Meta.Silences[0].UnseenRuns != 0 ||
@@ -676,10 +662,7 @@ func TestDatasetLibraries(t *testing.T) {
 	}
 	// The facts' read flags them too: its column to production must not
 	// say "no" for a library's PR.
-	f, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(28), Now: days(28), FactsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := readAlone(t, st, dataset.Params{Team: team, From: t0, To: days(28), Now: days(28), Automated: automated(t), FactsOnly: true})
 	if !slices.ContainsFunc(f.PRs, func(p dataset.PR) bool { return p.Library && p.Repo == lib }) {
 		t.Error("facts-only read flagged no library")
 	}

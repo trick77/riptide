@@ -240,7 +240,7 @@ func TestReadMatchesOpenAPISpec(t *testing.T) {
 		OpenPRs: []dataset.OpenPR{{Repo: "kasse/kasse-api", Project: "kasse", PRID: 9, Title: s("Liegt"), OpenedAt: before,
 			LastEventAt: before, Unknown: true}},
 		Deploys: []dataset.Deploy{{App: "kasse-prod", Project: s("kasse"), Environment: s("prod"), Revision: "abc1234",
-			At: at, Phase: "Succeeded", DurationS: n(45), Images: []string{"reg/a:1"}, Kind: s("release"),
+			At: at, Phase: "Succeeded", Images: []string{"reg/a:1"}, Kind: s("release"),
 			NewImages: []string{"reg/a:1"}},
 			{App: "kasse-neu", Project: s("kasse"), Environment: s("prod"), Revision: "def5678", At: at, Phase: "Succeeded",
 				Images: []string{"reg/b:1"}, Kind: s("first_seen"), FirstRelease: true, NewImages: []string{}},

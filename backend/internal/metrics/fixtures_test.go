@@ -72,7 +72,7 @@ func pr(mod ...func(*dataset.PR)) dataset.PR {
 func deploy(mod ...func(*dataset.Deploy)) dataset.Deploy {
 	d := dataset.Deploy{
 		App: "kasse-prod", Project: s("kasse"), Environment: s("prod"), Revision: "r1", At: ago(1), Phase: "Succeeded",
-		DurationS: n(40), Images: []string{"reg/kasse-api:1.1"}, Kind: s("release"), NewImages: []string{"reg/kasse-api:1.1"},
+		Images: []string{"reg/kasse-api:1.1"}, Kind: s("release"), NewImages: []string{"reg/kasse-api:1.1"},
 	}
 	for _, m := range mod {
 		m(&d)
