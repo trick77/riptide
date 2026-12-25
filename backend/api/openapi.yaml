@@ -114,7 +114,9 @@ paths:
       description: |
         Every CI lands here, told apart by `source`. Authenticated with the
         team's `jenkins` key. The delivery id is
-        `source#pipeline_name#run_id#phase`.
+        `team#source#pipeline_name#run_id#started_at#phase`, `team` being the
+        key's and `started_at` in UTC: a run id used again by a later run is
+        a new event, a retry with the same `started_at` is not.
       security: [{ teamKey: [] }]
       requestBody:
         required: true
@@ -769,7 +771,11 @@ components:
             stored trimmed and lowercased; "" is absent.
         started_at:
           $ref: "#/components/schemas/Timestamp"
-          description: When the CI started the run, before it waited for a build agent.
+          description: |
+            When the CI started the run, before it waited for a build agent.
+            The run's own start, identical on every event and every retry of
+            that run, never the time of sending: a second send with another
+            value is stored and counted as another run.
         agent_started_at:
           description: |
             When the run got its build agent. `started_at` to here is the

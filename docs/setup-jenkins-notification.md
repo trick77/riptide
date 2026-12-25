@@ -60,6 +60,10 @@ riptide stores the declaration instead of guessing from the name.
 (`release`, `hotfix`, `build`, ...). Send it on `COMPLETED`; riptide stores it
 trimmed and lowercased and does not decide which values exist.
 
+`started_at` is the run's own start, identical on every event and every retry
+of that run, never the time of sending. It is part of the run's identity: a
+second send with another `started_at` is stored and counted as another run.
+
 `agent_started_at` is when the run got its build agent. `started_at`
 (`currentBuild.startTimeInMillis`) is when Jenkins started the run, before it
 waited for one; on a busy Kubernetes cloud that wait for an agent pod can be

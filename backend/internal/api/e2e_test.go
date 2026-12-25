@@ -177,6 +177,15 @@ func TestE2EPipeline(t *testing.T) {
 	}
 }
 
+func TestE2EPipelineRunIDReuse(t *testing.T) {
+	h, pool := dbHarness(t)
+	for team, want := range pipelineDeliveries(t, h) {
+		if n := count(t, pool, `SELECT count(*) FROM pipeline_events WHERE team = $1`, team); n != want {
+			t.Errorf("%s rows = %d, want %d", team, n, want)
+		}
+	}
+}
+
 func TestE2EArgoCD(t *testing.T) {
 	h, pool := dbHarness(t)
 	body := fixture(t, "argocd_synced.json")

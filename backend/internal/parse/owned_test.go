@@ -35,11 +35,11 @@ func expectInvalid(t *testing.T, err error, loc, typ string) {
 
 func TestPipelineJenkins(t *testing.T) {
 	raw := encode(t, fixture(t, "pipeline_jenkins_completed.json"))
-	d, err := Pipeline(raw)
+	d, err := Pipeline(raw, "checkout")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeliveryID != "jenkins#payments-api-deploy#1234#COMPLETED" || d.Source != "jenkins" || str(d.Status) != "SUCCESS" {
+	if d.DeliveryID != "checkout#jenkins#payments-api-deploy#1234#2026-04-28T10:05:00Z#COMPLETED" || d.Source != "jenkins" || str(d.Status) != "SUCCESS" {
 		t.Errorf("draft = %+v", d)
 	}
 	if !d.OccurredAt.Equal(*d.FinishedAt) || d.FinishedAt.Sub(d.StartedAt) != 210*time.Second {
@@ -59,7 +59,7 @@ func TestPipelineFields(t *testing.T) {
 		b := base()
 		b["image_ref"] = "  registry.example.com/acme/payments-api:2.0.41 "
 		b["actor_handle"] = "ci-service"
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +71,7 @@ func TestPipelineFields(t *testing.T) {
 		b := base()
 		b["image_ref"] = "reg/acme/ui:1.0"
 		b["image_refs"] = []any{" reg/acme/admin-ui:1.0 ", "reg/acme/ui:1.0", "", "  ", "reg/acme/portal-ui:1.0", "reg/acme/admin-ui:1.0"}
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestPipelineFields(t *testing.T) {
 	t.Run("null image refs is absent", func(t *testing.T) {
 		b := base()
 		b["image_refs"] = nil
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil || len(d.ImageRefs) != 0 {
 			t.Errorf("image refs = %v, %v", d, err)
 		}
@@ -91,7 +91,7 @@ func TestPipelineFields(t *testing.T) {
 		b := base()
 		b["actor_handle"] = "ci"
 		b["actor_account_kind"] = "  "
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil || str(d.ActorAccountKind) != "service" {
 			t.Errorf("kind = %s, %v", str(d.ActorAccountKind), err)
 		}
@@ -100,7 +100,7 @@ func TestPipelineFields(t *testing.T) {
 		b := base()
 		b["actor_handle"] = "renovate"
 		b["actor_account_kind"] = "bot"
-		d, _ := Pipeline(encode(t, b))
+		d, _ := Pipeline(encode(t, b), "checkout")
 		if str(d.ActorAccountKind) != "bot" {
 			t.Errorf("kind = %s", str(d.ActorAccountKind))
 		}
@@ -113,7 +113,7 @@ func TestPipelineFields(t *testing.T) {
 		b["actor_account_kind"] = ""
 		b["status"] = ""
 		b["finished_at"] = ""
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +129,7 @@ func TestPipelineFields(t *testing.T) {
 		b["commit_sha"] = "ABC1234567890ABC"
 		b["started_at"] = "2026-04-28T10:05:00"
 		b["finished_at"] = "2026-04-28T10:06:00"
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,35 +141,35 @@ func TestPipelineFields(t *testing.T) {
 		for _, v := range []any{nil, ""} {
 			b := base()
 			b["commit_sha"] = v
-			d, err := Pipeline(encode(t, b))
+			d, err := Pipeline(encode(t, b), "checkout")
 			if err != nil || d.CommitSHA != nil || d.HeadSHA != nil {
 				t.Errorf("%q: draft = %+v, %v", v, d, err)
 			}
 		}
 		b := base()
 		delete(b, "commit_sha")
-		if d, err := Pipeline(encode(t, b)); err != nil || d.CommitSHA != nil {
+		if d, err := Pipeline(encode(t, b), "checkout"); err != nil || d.CommitSHA != nil {
 			t.Errorf("absent: draft = %+v, %v", d, err)
 		}
 		b = base()
 		b["head_sha"], b["base_sha"] = "DEF4567890ABC", "  "
-		if d, err := Pipeline(encode(t, b)); err != nil || str(d.HeadSHA) != "def4567890abc" || d.BaseSHA != nil {
+		if d, err := Pipeline(encode(t, b), "checkout"); err != nil || str(d.HeadSHA) != "def4567890abc" || d.BaseSHA != nil {
 			t.Errorf("head sha = %q, base %v, %v", str(d.HeadSHA), d.BaseSHA, err)
 		}
 		b["base_sha"] = "AAA1111\n"
-		if d, err := Pipeline(encode(t, b)); err != nil || str(d.BaseSHA) != "aaa1111" {
+		if d, err := Pipeline(encode(t, b), "checkout"); err != nil || str(d.BaseSHA) != "aaa1111" {
 			t.Errorf("base sha = %q, %v", str(d.BaseSHA), err)
 		}
 		// Seven characters only with the whitespace: too short.
 		b["base_sha"] = "  abc12  "
-		_, err := Pipeline(encode(t, b))
+		_, err := Pipeline(encode(t, b), "checkout")
 		expectInvalid(t, err, "body.base_sha", "string_too_short")
 	})
 	t.Run("epoch seconds and milliseconds", func(t *testing.T) {
 		b := base()
 		b["started_at"] = 1777370700
 		b["finished_at"] = 1777370760000
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestPipelineFields(t *testing.T) {
 	t.Run("build type trimmed and lowercased", func(t *testing.T) {
 		b := base()
 		b["build_type"] = "  Release "
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil || str(d.BuildType) != "release" {
 			t.Errorf("build type = %q, %v", str(d.BuildType), err)
 		}
@@ -189,12 +189,12 @@ func TestPipelineFields(t *testing.T) {
 		for _, v := range []any{"", "   ", nil} {
 			b := base()
 			b["build_type"] = v
-			d, err := Pipeline(encode(t, b))
+			d, err := Pipeline(encode(t, b), "checkout")
 			if err != nil || d.BuildType != nil {
 				t.Errorf("%q: build type = %v, %v", v, d.BuildType, err)
 			}
 		}
-		d, err := Pipeline(encode(t, base()))
+		d, err := Pipeline(encode(t, base()), "checkout")
 		if err != nil || d.BuildType != nil {
 			t.Errorf("absent: build type = %v, %v", d.BuildType, err)
 		}
@@ -202,26 +202,26 @@ func TestPipelineFields(t *testing.T) {
 	t.Run("agent started at read, blank or absent is nil", func(t *testing.T) {
 		b := base()
 		b["agent_started_at"] = "2026-04-28T10:05:30"
-		d, err := Pipeline(encode(t, b))
+		d, err := Pipeline(encode(t, b), "checkout")
 		if err != nil || d.AgentStartedAt == nil || !d.AgentStartedAt.Equal(time.Date(2026, 4, 28, 10, 5, 30, 0, time.UTC)) {
 			t.Errorf("agent started at = %v, %v", d.AgentStartedAt, err)
 		}
 		for _, v := range []any{"", nil} {
 			b := base()
 			b["agent_started_at"] = v
-			d, err := Pipeline(encode(t, b))
+			d, err := Pipeline(encode(t, b), "checkout")
 			if err != nil || d.AgentStartedAt != nil {
 				t.Errorf("%q: agent started at = %v, %v", v, d.AgentStartedAt, err)
 			}
 		}
-		if d, err := Pipeline(encode(t, base())); err != nil || d.AgentStartedAt != nil {
+		if d, err := Pipeline(encode(t, base()), "checkout"); err != nil || d.AgentStartedAt != nil {
 			t.Errorf("absent: agent started at = %v, %v", d.AgentStartedAt, err)
 		}
 	})
 	t.Run("extra fields allowed", func(t *testing.T) {
 		b := base()
 		b["build_url"] = "https://jenkins/job/1"
-		if _, err := Pipeline(encode(t, b)); err != nil {
+		if _, err := Pipeline(encode(t, b), "checkout"); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -249,31 +249,71 @@ func TestPipelineFields(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			b := base()
 			c.mutate(b)
-			_, err := Pipeline(encode(t, b))
+			_, err := Pipeline(encode(t, b), "checkout")
 			expectInvalid(t, err, c.loc, c.typ)
 		})
 	}
 	t.Run("all errors reported at once", func(t *testing.T) {
 		// commit_sha is optional: a run without a checkout still counts.
-		_, err := Pipeline([]byte(`{}`))
+		_, err := Pipeline([]byte(`{}`), "checkout")
 		if got := validationTypes(t, err); len(got) != 5 {
 			t.Errorf("errors = %v", got)
 		}
 	})
 	t.Run("not an object", func(t *testing.T) {
-		_, err := Pipeline([]byte(`[1]`))
+		_, err := Pipeline([]byte(`[1]`), "checkout")
 		expectInvalid(t, err, "body", "model_attributes_type")
-		_, err = Pipeline([]byte(`{bad`))
+		_, err = Pipeline([]byte(`{bad`), "checkout")
 		expectInvalid(t, err, "body", "json_invalid")
-		_, err = Pipeline([]byte(`{"source":"x"}}`))
+		_, err = Pipeline([]byte(`{"source":"x"}}`), "checkout")
 		expectInvalid(t, err, "body", "json_invalid")
-		_, err = Pipeline([]byte("{\"source\":\"\xff\"}"))
+		_, err = Pipeline([]byte("{\"source\":\"\xff\"}"), "checkout")
 		expectInvalid(t, err, "body", "json_invalid")
-		_, err = Pipeline([]byte(`{"source":"\u0000"}`))
+		_, err = Pipeline([]byte(`{"source":"\u0000"}`), "checkout")
 		expectInvalid(t, err, "body", "json_invalid")
-		_, err = Pipeline([]byte(`null`))
+		_, err = Pipeline([]byte(`null`), "checkout")
 		expectInvalid(t, err, "body", "model_attributes_type")
 	})
+}
+
+// One run keeps one key per phase however its start is written; another start
+// or another team is another run.
+func TestPipelineDeliveryID(t *testing.T) {
+	id := func(team, phase string, startedAt any) string {
+		t.Helper()
+		b := fixture(t, "pipeline_jenkins_completed.json")
+		b["phase"], b["started_at"] = phase, startedAt
+		delete(b, "finished_at")
+		d, err := Pipeline(encode(t, b), team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.DeliveryID
+	}
+	const key = "checkout#jenkins#payments-api-deploy#1234#2026-04-28T10:05:00Z#COMPLETED"
+	for _, startedAt := range []any{
+		"2026-04-28T10:05:00Z", "2026-04-28T10:05:00", "2026-04-28 10:05:00.000Z",
+		"2026-04-28T12:05:00+02:00", "2026-04-28T05:05:00.0-0500", 1777370700, 1777370700000,
+	} {
+		if got := id("checkout", "COMPLETED", startedAt); got != key {
+			t.Errorf("started_at %v: key = %q", startedAt, got)
+		}
+	}
+	const fraction = "checkout#jenkins#payments-api-deploy#1234#2026-04-28T10:05:00.25Z#COMPLETED"
+	for _, startedAt := range []any{"2026-04-28T10:05:00.25Z", "2026-04-28T12:05:00.250000+02:00", 1777370700250} {
+		if got := id("checkout", "COMPLETED", startedAt); got != fraction {
+			t.Errorf("started_at %v: key = %q", startedAt, got)
+		}
+	}
+	for name, got := range map[string]string{
+		"another start": id("checkout", "COMPLETED", "2026-04-29T10:05:00Z"),
+		"another team":  id("platform", "COMPLETED", "2026-04-28T10:05:00Z"),
+		"another phase": id("checkout", "STARTED", "2026-04-28T10:05:00Z"),
+	} {
+		if got == key {
+			t.Errorf("%s: same key %q", name, got)
+		}
+	}
 }
 
 // --- argocd ------------------------------------------------------------------
@@ -600,7 +640,7 @@ func TestValidationErrorMessage(t *testing.T) {
 func TestSpanMustFitDurationColumn(t *testing.T) {
 	p := fixture(t, "pipeline_jenkins_completed.json")
 	p["started_at"] = "0001-01-01T00:00:00Z"
-	_, err := Pipeline(encode(t, p))
+	_, err := Pipeline(encode(t, p), "checkout")
 	expectInvalid(t, err, "body.finished_at", "value_error")
 	a := fixture(t, "argocd_synced.json")
 	a["finished_at"] = "2100-01-01T00:00:00Z"

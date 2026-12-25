@@ -48,8 +48,8 @@ type PipelineDraft struct {
 }
 
 // Pipeline validates a pipeline body. Unknown fields are allowed and
-// kept in the payload.
-func Pipeline(raw []byte) (*PipelineDraft, error) {
+// kept in the payload. team is the authenticated caller's, for the delivery id.
+func Pipeline(raw []byte, team string) (*PipelineDraft, error) {
 	o, err := decodeObject(raw)
 	if err != nil {
 		return nil, err
@@ -79,9 +79,13 @@ func Pipeline(raw []byte) (*PipelineDraft, error) {
 	if d.ActorHandle != nil {
 		d.ActorAccountKind = &kind
 	}
-	// Source is part of the key so a Jenkins job and a Tekton pipeline that
-	// share a name do not collide.
-	d.DeliveryID = d.Source + "#" + d.PipelineName + "#" + d.RunID + "#" + d.Phase
+	// The key is unique across all teams, and run_id only within one life of a
+	// job: Jenkins restarts BUILD_NUMBER at 1 when a deleted multibranch job
+	// comes back, so the start tells the runs apart. Team because two teams'
+	// controllers may hold the same job path, source because a Jenkins job and
+	// a Tekton pipeline may share a name.
+	d.DeliveryID = team + "#" + d.Source + "#" + d.PipelineName + "#" + d.RunID + "#" +
+		d.StartedAt.UTC().Format(time.RFC3339Nano) + "#" + d.Phase
 	d.OccurredAt = d.StartedAt
 	if d.FinishedAt != nil {
 		d.OccurredAt = *d.FinishedAt
