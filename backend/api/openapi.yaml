@@ -352,9 +352,6 @@ paths:
         The rules are the metric queries in docs/metrics.md. Product = Bitbucket
         project key, the part of a repository's name before `/`; an App's
         product is that of the GitOps repo its revision is a commit of.
-
-        No authentication of its own: the UI listener is reached through the
-        auth proxy only.
       security: []
       parameters:
         - $ref: "#/components/parameters/ReadTeam"
@@ -384,9 +381,6 @@ paths:
         how many matched. A row of the running week has `running` set: listed,
         counted in no number of /api/metrics. The search finds it by the
         words "Laufende Woche" and "This week".
-
-        No authentication of its own: the UI listener is reached through the
-        auth proxy only.
       security: []
       parameters:
         - $ref: "#/components/parameters/ReadTeam"
@@ -436,9 +430,6 @@ paths:
         as `{{fact id}}` placeholders. The weeks are the analysis' calendar
         (BACKEND_ANALYSIS_TZ), whatever `tz` says, so one stored analysis
         serves every viewer.
-
-        No authentication of its own: the UI listener is reached through the
-        auth proxy only.
       security: []
       parameters:
         - $ref: "#/components/parameters/ReadTeam"
@@ -1694,8 +1685,7 @@ components:
       type: string
       description: |
         The last calendar day `to` ends (exclusive), in the viewer's zone,
-        YYYY-MM-DD: a closed period's Sunday. Empty in an assessment stored
-        before the field.
+        YYYY-MM-DD: a closed period's Sunday.
 
     Week:
       type: object
@@ -1710,8 +1700,7 @@ components:
           minimum: 0
           description: |
             The ISO 8601 year `kw` counts in (KW 1 may start in December): a
-            span of weeks across a new year names its years. 0 in an
-            assessment stored before the field.
+            span of weeks across a new year names its years.
 
     Delivery:
       type: object
@@ -2333,7 +2322,7 @@ components:
         success_rate: { $ref: "#/components/schemas/NullableNumber" }
         duration:
           $ref: "#/components/schemas/Spread"
-          description: Over `runs`, those without a verdict and outliers left out.
+          description: Over the green runs with a duration, outliers left out.
         waiting:
           $ref: "#/components/schemas/Spread"
           description: |
@@ -2431,16 +2420,16 @@ components:
           description: |
             A run is an outlier past this many times its kind's team median
             and past `outlier_min_s`, and, when its repo has
-            `outlier_repo_min_runs` runs with a verdict and a duration of the
-            kind, past this many times the repo's median too. Medians are over
-            runs with a verdict and a duration, outliers included.
+            `outlier_repo_min_runs` green runs with a duration of the kind,
+            past this many times the repo's median too. Medians are over
+            green runs with a duration, outliers included.
         outlier_min_s:
           $ref: "#/components/schemas/Seconds"
           description: No run shorter than this is an outlier.
-        outlier_repo_min_runs: { type: integer, description: Runs a repo needs for a median of its own in the outlier cut. }
+        outlier_repo_min_runs: { type: integer, description: Green runs with a duration a repo needs for a median of its own in the outlier cut. }
         slowest_min_runs:
           type: integer
-          description: Runs with a verdict and a duration, outliers aside, a repo needs to rank in `slowest`.
+          description: Green runs with a duration, outliers aside, a repo needs to rank in `slowest`.
         heat_min_runs:
           type: integer
           description: Runs with a verdict a heatmap cell needs for a `step`.
@@ -2474,7 +2463,7 @@ components:
               kind: { $ref: "#/components/schemas/RunKind" }
               duration:
                 $ref: "#/components/schemas/Spread"
-                description: The team's, all repos of the kind, outliers left out.
+                description: The team's green runs, all repos of the kind, outliers left out.
               failure_rate: { $ref: "#/components/schemas/NullableNumber" }
               repos:
                 type: array
@@ -2488,22 +2477,22 @@ components:
                 description: |
                   The 5 repos of the kind with the longest median `duration`,
                   longest first, ties by name; only those with
-                  `slowest_min_runs` runs with a verdict and a duration,
-                  outliers aside, or more. Flagged or not, no threshold: a repo steady at 25
-                  minutes is never slow against itself.
+                  `slowest_min_runs` green runs with a duration, outliers
+                  aside, or more. Flagged or not, no threshold: a repo steady
+                  at 25 minutes is never slow against itself.
                 items: { $ref: "#/components/schemas/RepoHotspot" }
               outlier_threshold_s:
                 $ref: "#/components/schemas/NullableSeconds"
                 description: |
                   `outlier_factor` times the team's median, at least
-                  `outlier_min_s`; null without a run with a verdict and a
-                  duration. Higher for a slower repo.
+                  `outlier_min_s`; null without a green run with a duration.
+                  Higher for a slower repo.
               unplotted:
                 type: integer
                 description: |
                   The kind's repos without a median and a failure rate in
-                  `repos`: past its cut, without a run with a verdict, or
-                  every timed run an outlier.
+                  `repos`: past its cut, without a green run with a duration,
+                  or every such run an outlier.
               heatmap:
                 type: array
                 description: |
@@ -2605,7 +2594,7 @@ components:
         runs: { type: integer, description: Runs with a verdict. }
         duration:
           $ref: "#/components/schemas/Spread"
-          description: Over the runs with a verdict and a duration, outliers left out.
+          description: Over the green runs with a duration, outliers left out.
         waiting:
           $ref: "#/components/schemas/Spread"
           description: |
@@ -2619,9 +2608,9 @@ components:
           $ref: "#/components/schemas/Change"
           description: |
             The median against the repo's previous one, both over
-            `min_runs` runs with a verdict and a duration or more.
-            `no_value`: no runs of the kind under this repo's name
-            then, or no median (every run an outlier).
+            `min_runs` green runs with a duration or more. `no_value`: no
+            runs of the kind under this repo's name then, or no median
+            (no green run, or every one an outlier).
         factor:
           $ref: "#/components/schemas/NullableNumber"
           description: The median over the previous one; null without a comparison or at a previous 0.
@@ -3376,8 +3365,7 @@ components:
             one's, where the page computes it anyway: a change of deploy
             frequency (releases per week) or of a kind's build success (its
             success rate, null for a week without runs; a deploy week before
-            Argo CD reported is null too). Absent for the rest, and in an
-            analysis stored before the field.
+            Argo CD reported is null too). Absent for the rest.
           type: object
           additionalProperties: false
           required: [prev, cur]
