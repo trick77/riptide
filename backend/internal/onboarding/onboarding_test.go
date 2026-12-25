@@ -1,6 +1,7 @@
 package onboarding
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -400,6 +402,38 @@ func TestFailuresAreRows(t *testing.T) {
 	rows, healthy := Run(t.Context(), o, ActionOnboard, []Target{{Project: "OTHER"}, proj})
 	if healthy || len(rows) != 2 || rows[0].Status != "failed" || rows[1].Status != "failed" {
 		t.Fatalf("run: %v %+v", healthy, rows)
+	}
+}
+
+// A 200 that is empty or cut off is no empty list: onboard would add a second
+// hook next to the one it could not read.
+func TestUnreadableListIsAFailure(t *testing.T) {
+	for name, answer := range map[string]http.HandlerFunc{
+		"empty": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) },
+		"cut off": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = io.WriteString(w, " ")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var writes atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					writes.Add(1)
+				}
+				answer(w, r)
+			}))
+			defer srv.Close()
+			o := &Onboarder{Client: NewClient(srv.URL, "bb-token", srv.Client()), Team: "platform", WebhookURL: wantURL}
+			for _, step := range []func(context.Context, Target) Row{o.Status, o.Onboard, o.Remove} {
+				if r := step(t.Context(), proj); r.Status != "failed" || !strings.HasPrefix(r.Detail, "list webhooks: read the answer: ") {
+					t.Errorf("row = %+v", r)
+				}
+			}
+			if n := writes.Load(); n != 0 {
+				t.Errorf("%d writes", n)
+			}
+		})
 	}
 }
 
