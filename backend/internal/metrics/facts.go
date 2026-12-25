@@ -398,12 +398,11 @@ func inRunning(t *time.Time, p Period) bool { return t != nil && !t.Before(p.To)
 
 // RunFact is one row of the run table.
 type RunFact struct {
-	PipelineName string  `json:"pipeline_name"`
-	RunID        string  `json:"run_id"`
-	Kind         string  `json:"kind"`
-	CommitSHA    *string `json:"commit_sha"`
+	PipelineName string `json:"pipeline_name"`
+	RunID        string `json:"run_id"`
+	Kind         string `json:"kind"`
 	// ShownSHA is the commit the row shows (shownSHA): a PR build's own head
-	// where CommitSHA is a merge the CI made of it, else CommitSHA.
+	// where the run's commit is a merge the CI made of it, else that commit.
 	ShownSHA  *string  `json:"shown_sha"`
 	DurationS *int64   `json:"duration_s"`
 	ImageRefs []string `json:"image_refs"`
@@ -861,7 +860,7 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 			r := *x
 			return RunFact{
 				PipelineName: r.PipelineName, RunID: r.RunID, Kind: RunKind(r, ds.Meta.BuildTypeFrom),
-				CommitSHA: r.CommitSHA, ShownSHA: shownSHA(r), DurationS: r.DurationS, ImageRefs: r.ImageRefs, Status: r.Status,
+				ShownSHA: shownSHA(r), DurationS: r.DurationS, ImageRefs: r.ImageRefs, Status: r.Status,
 				Verdict: verdict(r), Outcome: runOutcome(r), GitOps: gitops(r), Flaky: isFlaky(r),
 				Running: runRunning(r),
 			}

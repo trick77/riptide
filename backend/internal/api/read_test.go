@@ -214,7 +214,7 @@ func TestReadMatchesOpenAPISpec(t *testing.T) {
 	before := at.Add(-30 * time.Hour)
 	s, n := func(v string) *string { return &v }, func(v int64) *int64 { return &v }
 	ds := &dataset.Dataset{
-		Meta: dataset.Meta{Team: "checkout", From: at, To: at, GeneratedAt: at, ProductionStage: "prod",
+		Meta: dataset.Meta{Team: "checkout", From: at, To: at, ProductionStage: "prod",
 			DataStart: dataset.SourceTimes{Bitbucket: &before, Pipeline: &before, ArgoCD: &before, Noergler: &before},
 			DataEnd:   dataset.SourceTimes{Bitbucket: &at, Pipeline: &at, ArgoCD: &at, Noergler: &at}, BuildDataFrom: &before, BuildTypeFrom: &before,
 			Silences: []dataset.Silence{{Source: dataset.SourceBitbucket, From: before, To: at, UnseenRuns: 2, Lost: true},
@@ -303,7 +303,7 @@ func TestRepoViewMatchesOpenAPISpec(t *testing.T) {
 	s, n := func(v string) *string { return &v }, func(v int64) *int64 { return &v }
 	start := day(70)
 	ds := &dataset.Dataset{
-		Meta: dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, GeneratedAt: fixedNow, ProductionStage: "prod",
+		Meta: dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, ProductionStage: "prod",
 			DataStart: dataset.SourceTimes{Bitbucket: &start, Pipeline: &start, ArgoCD: &start, Noergler: &start},
 			DataEnd:   dataset.SourceTimes{Bitbucket: &fixedNow, Pipeline: &fixedNow, ArgoCD: &fixedNow, Noergler: &fixedNow},
 			// A lost silence over working days of the period: a gap in the
@@ -374,7 +374,7 @@ func TestRepoViewUsesTheTeamsThresholds(t *testing.T) {
 	day := func(d float64) time.Time { return fixedNow.Add(-time.Duration(d * float64(24*time.Hour))) }
 	start, kasse := day(200), "kasse"
 	h.mem.dataset = &dataset.Dataset{
-		Meta: dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, GeneratedAt: fixedNow, ProductionStage: "prod",
+		Meta: dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, ProductionStage: "prod",
 			DataStart: dataset.SourceTimes{Bitbucket: &start, Pipeline: &start, ArgoCD: &start, Noergler: &start},
 			DataEnd:   dataset.SourceTimes{Bitbucket: &fixedNow, Pipeline: &fixedNow, ArgoCD: &fixedNow, Noergler: &fixedNow},
 			Lost:      []dataset.Silence{}, Silences: []dataset.Silence{}, RepoStarts: []dataset.RepoStart{}},
@@ -420,7 +420,7 @@ func TestMetricsReadTheStatesLookback(t *testing.T) {
 	h := newHarness(t, nil)
 	day := func(d float64) time.Time { return fixedNow.Add(-time.Duration(d * float64(24*time.Hour))) }
 	start, kasse := day(400), "kasse"
-	meta := dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, GeneratedAt: fixedNow, ProductionStage: "prod",
+	meta := dataset.Meta{Team: "checkout", From: day(30), To: fixedNow, ProductionStage: "prod",
 		DataStart: dataset.SourceTimes{Bitbucket: &start, Pipeline: &start, ArgoCD: &start, Noergler: &start},
 		DataEnd:   dataset.SourceTimes{Bitbucket: &fixedNow, Pipeline: &fixedNow, ArgoCD: &fixedNow, Noergler: &fixedNow},
 		Lost:      []dataset.Silence{}, Silences: []dataset.Silence{}, RepoStarts: []dataset.RepoStart{}}

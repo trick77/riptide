@@ -487,7 +487,6 @@ func TestMergePauseFrozenAtWeekEnd(t *testing.T) {
 		// Friday 15:00 of the last week; merged the Monday after at 16:00.
 		ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(200+i), 2.375, new(-0.6667)))
 	}
-	ds.Meta.GeneratedAt = endAgo(-10)
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateMergePause); x == nil || x.State.Units[0].Value != 3 {
 		t.Errorf("Friday approvals open at the week's end = %+v, want a pause with 3", x)
 	}

@@ -18,7 +18,7 @@ import { SrTable } from "./ui";
 type Look = { className: string; style?: CSSProperties };
 
 // Static class names per step, so Tailwind generates them: 0 without a
-// failure, then one per class of heat_steps.
+// failure, then one per class of heat_classes.
 const STEP_BG = [
   "bg-cell-empty",
   "bg-bad-1",

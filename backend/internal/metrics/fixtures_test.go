@@ -117,7 +117,7 @@ func reviewRow(mod ...func(*dataset.Review)) dataset.Review {
 func data(mod ...func(*dataset.Dataset)) *dataset.Dataset {
 	ds := &dataset.Dataset{
 		Meta: dataset.Meta{
-			Team: "team-a", From: ago(25), To: now.UTC(), GeneratedAt: now.UTC(), ProductionStage: "prod",
+			Team: "team-a", From: ago(25), To: now.UTC(), ProductionStage: "prod",
 			DataStart:     dataset.SourceTimes{Bitbucket: agoP(60), Pipeline: agoP(10), ArgoCD: agoP(60), Noergler: agoP(60)},
 			DataEnd:       dataset.SourceTimes{Bitbucket: agoP(0.1), Pipeline: agoP(0.2), ArgoCD: agoP(0.3), Noergler: agoP(0.4)},
 			BuildDataFrom: agoP(10), BuildTypeFrom: agoP(10),
@@ -141,7 +141,7 @@ func chainOf(ds *dataset.Dataset, p Period, f filter) rawChain {
 }
 
 func reviewOf(ds *dataset.Dataset, p Period, f filter) Review {
-	return review(mergedPRs(ds, p, f), p, chainOf(ds, p, f))
+	return review(mergedPRs(ds, p, f), chainOf(ds, p, f))
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6*math.Max(1, math.Abs(b)) }

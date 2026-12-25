@@ -318,7 +318,7 @@ type Build struct {
 	StartsInside bool `json:"starts_inside"`
 	// GapWeeks are the leading weeks before DataFrom, empty rather than
 	// wrong; all of them without any run data.
-	GapWeeks int          `json:"gap_weeks"`
+	GapWeeks int          `json:"-"`
 	Kinds    []BuildStats `json:"kinds"`
 	// CIFlow is Kinds' CI time from kind to outcome.
 	CIFlow   CIFlow   `json:"ci_flow"`
@@ -473,7 +473,7 @@ func build(ds *dataset.Dataset, p Period, f filter, base *baseline) Build {
 		FailingMoreMinPoints: FailingMoreMinPoints, FailingMoreMinFailures: FailingMoreMinFailures,
 		OutlierFactor: OutlierFactor, OutlierMinS: OutlierMinS, OutlierRepoMinRuns: OutlierRepoMinRuns,
 		SlowestMinRuns: SlowestMinRuns, Kinds: []KindHotspots{}, Outliers: []Outlier{}, OutlierGroups: []OutlierGroup{},
-		HeatMinRuns: HeatMinRuns, HeatSteps: slices.Clone(HeatSteps), HeatClasses: heatClasses(),
+		HeatMinRuns: HeatMinRuns, HeatClasses: heatClasses(),
 	}
 	for _, kind := range runKinds {
 		rs := by[kind]
@@ -1013,11 +1013,6 @@ type KindHotspots struct {
 	// SlowestMinRuns timed runs or more, outliers aside; the rows of Repos,
 	// before its cut.
 	Slowest []RepoHotspot `json:"slowest"`
-	// OutlierThresholdS is OutlierFactor times the team's median of green
-	// runs, outliers included, at least OutlierMinS; null without a green run
-	// with a duration. A repo with a longer median of its own has a higher
-	// one. Any run past it is stuck, red or green.
-	OutlierThresholdS *float64 `json:"outlier_threshold_s"`
 	// Unplotted are the kind's repos without a median and a failure rate in
 	// Repos: past its cut, without a run with a verdict, without a green run,
 	// or every timed run an outlier.
@@ -1067,10 +1062,9 @@ type Hotspots struct {
 	// OutlierGroups are the outliers of all kinds that started close
 	// together, two runs or more, the largest first.
 	OutlierGroups []OutlierGroup `json:"outlier_groups"`
-	// HeatMinRuns and HeatSteps class the heatmap's cells, HeatClasses are
-	// those classes for the legend.
+	// HeatMinRuns are the runs a heatmap's cell needs for a class,
+	// HeatClasses the classes, for the legend.
 	HeatMinRuns int         `json:"heat_min_runs"`
-	HeatSteps   []float64   `json:"heat_steps"`
 	HeatClasses []HeatClass `json:"heat_classes"`
 }
 
@@ -1087,7 +1081,8 @@ type RepoHotspot struct {
 	Waiting  Spread `json:"waiting"`
 	Building Spread `json:"building"`
 	// DurationChange is the median against the previous period's, both
-	// over at least HotspotMinRuns runs with a verdict and a duration.
+	// over at least HotspotMinRuns green runs with a duration, outliers
+	// included.
 	DurationChange Change `json:"duration_change"`
 	// Factor is the median over the previous period's; null without a
 	// comparison or at a previous median of 0.
@@ -1366,7 +1361,5 @@ func kindHotspots(
 			k.Unplotted--
 		}
 	}
-
-	k.OutlierThresholdS = kr.cut.threshold
 	return k, outliers, compared
 }

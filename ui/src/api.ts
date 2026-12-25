@@ -13,12 +13,9 @@ export type Meta = {
   team: string;
   from: string;
   to: string;
-  generated_at: string;
   production_stage: string;
   data_start: SourceTimes;
   data_end: SourceTimes;
-  build_data_from: string | null;
-  build_type_from: string | null;
   // Spans of two working days or more overlapping the window in which one
   // source stored nothing while another did, oldest first. Only `lost`
   // tells lost events from a pause.
@@ -60,8 +57,6 @@ export type Spread = { n: number; p50: number | null; p90: number | null };
 
 export type DeployWeek = {
   release: number;
-  // Of release, an App's first deploy.
-  first_release: number;
   sync: number;
   first_seen: number;
 };
@@ -124,8 +119,6 @@ export type DeployDay = {
 export type LeadTimes = {
   environment: string;
   human: Spread;
-  // Of human, placed through a lower bound: they may have gone out earlier.
-  lower_bound: number;
   // Traced there too, but without a start (no pushed commit, no opening):
   // in no time. human.n + unmeasured = the PRs traced there.
   unmeasured: number;
@@ -161,7 +154,6 @@ export type Coverage = TraceCounts & {
 
 export type Delivery = {
   production_stage: string;
-  pre_environment: string | null;
   frequency: DeployFrequency;
   lead_time: LeadTimes;
   lead_time_pre: LeadTimes | null;
@@ -185,14 +177,13 @@ export type LeadChain = {
   stages: Stage[];
   pre_environment: string | null;
   min_prs: number;
-  before_prod: number;
   // Some PR has a production wait; false: no shares, no hot stage.
   reaches_prod: boolean;
   // The stage histograms' edges in seconds, log-spaced, ascending.
   bucket_bounds_s: number[];
 };
 
-export type MixWeek = {
+export type MixCounts = {
   feature: number;
   bugfix: number;
   hotfix: number;
@@ -213,9 +204,8 @@ export type Review = {
     human: number[];
   };
   within_day: Share;
-  change_mix: MixWeek[];
-  mix_total: MixWeek;
-  mix_share: Record<keyof MixWeek, number | null>;
+  mix_total: MixCounts;
+  mix_share: Record<keyof MixCounts, number | null>;
 };
 
 export type Share = { count: number; n: number; rate: number | null };
@@ -293,7 +283,6 @@ export type KindHotspots = {
   // The longest repos by median, flagged or not; cut and ordered by the
   // backend.
   slowest: RepoHotspot[];
-  outlier_threshold_s: number | null;
   // The kind's repos the chart cannot draw: past the cut, without a run
   // with a verdict, or without a median.
   unplotted: number;
@@ -302,7 +291,7 @@ export type KindHotspots = {
 };
 
 // One repo's runs of a kind in one week. step: null under heat_min_runs
-// runs, 0 without a failure, 1..4 by heat_steps.
+// runs, 0 without a failure, 1..4 by heat_classes.
 export type HeatCell = {
   runs: number;
   failed: number;
@@ -381,7 +370,6 @@ export type Hotspots = {
   outlier_repo_min_runs: number;
   slowest_min_runs: number;
   heat_min_runs: number;
-  heat_steps: number[];
   heat_classes: HeatClass[];
   kinds: KindHotspots[];
   outliers: Outlier[];
@@ -392,7 +380,6 @@ export type Hotspots = {
 export type Build = {
   data_from: string | null;
   starts_inside: boolean;
-  gap_weeks: number;
   // Team-wide: runs with a status and no repository, in no product's numbers.
   unattributed: number;
   // Runs of bots' branches: in no other build number, their count and CI
@@ -465,7 +452,6 @@ export type OpenPRs = {
   age: Spread;
   waiting: WaitingCounts;
   long_waiting: WaitingCounts;
-  jammed_waiting: WaitingCounts;
   repos: OpenRepo[];
 };
 
@@ -557,7 +543,6 @@ export type Throughput = {
   coverage: PRCoverage;
   batch_size: Spread;
   batch_files: Spread;
-  weeks: { merged: number; sized: number; batch_p50: number | null }[];
 };
 
 // Of the people's merged PRs (n each), those a number can read: traced to
@@ -660,13 +645,11 @@ export type RepoRow = {
   project: string;
   group: RepoGroupKey;
   reason: RepoReason | null;
-  // Its project's last release, what the release rule judges.
-  last_release: string | null;
+  // From its project's last release, what the release rule judges.
   days_since: number | null;
   since_lower_bound: boolean;
   releases: number;
   releases_per_week: number | null;
-  releases_prev: number | null;
   // The weeks releases_per_week divides by; how the row writes its
   // releases, null where it writes none.
   releases_base: number;
@@ -688,7 +671,6 @@ export type RepoRow = {
   sized: number;
   batch_prev: number | null;
   pickup: number | null;
-  pickup_n: number;
   flags: RepoFlag[];
 };
 
@@ -707,7 +689,7 @@ export type SpreadUnit =
 export type DotVerdict = "breach" | "hint" | "within" | "neutral";
 
 // One repo on a strip; x 0..1 with the better end at 0, null when set
-// apart (nothing released).
+// apart (nothing released, or no merged work on production).
 export type RepoDot = {
   repo: string;
   project: string;
@@ -715,7 +697,6 @@ export type RepoDot = {
   n: number;
   verdict: DotVerdict;
   x: number | null;
-  clamped: boolean;
   apart: boolean;
 };
 
@@ -734,23 +715,16 @@ export type RepoSpread = {
   key: SpreadKey;
   kind: RunKind | null;
   unit: SpreadUnit;
-  higher_better: boolean;
   // Placed repos at two values or more: the page draws the strip only
   // then. same: the one value every placed repo shares, for a line instead.
   shown: boolean;
   same: number | null;
-  scale: {
-    lo: number;
-    hi: number;
-    log: boolean;
-    ticks: { value: number; x: number }[];
-  };
+  scale: { ticks: { value: number; x: number }[] };
   dots: RepoDot[];
   mark: { key: string; value: number; x: number } | null;
   note: SpreadNote | null;
   typical: number | null;
   typical_x: number | null;
-  team: number | null;
   judged: number;
   thin: number;
   apart: number;
@@ -854,9 +828,8 @@ export type RunFact = {
   pipeline_name: string;
   run_id: string;
   kind: RunKind;
-  commit_sha: string | null;
-  // The commit to show, the backend's pick: a PR build's own head where
-  // commit_sha is a merge the CI made of it, else commit_sha.
+  // The commit to show, the backend's pick: a PR build's own head where the
+  // run's commit is a merge the CI made of it, else that commit.
   shown_sha: string | null;
   duration_s: number | null;
   image_refs: string[];

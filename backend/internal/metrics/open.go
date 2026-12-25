@@ -90,14 +90,6 @@ func (w *Waiting) add(on string) {
 	}
 }
 
-func (w *Waiting) plus(o Waiting) {
-	w.Draft += o.Draft
-	w.FirstReview += o.FirstReview
-	w.Review += o.Review
-	w.Changes += o.Changes
-	w.Merge += o.Merge
-}
-
 // first ranks true before false in a sort.
 func first(b bool) int {
 	if b {
@@ -145,10 +137,8 @@ type OpenPRs struct {
 	Unknown int     `json:"unknown"`
 	Age     Spread  `json:"age"`
 	Waiting Waiting `json:"waiting"`
-	// LongWaiting is what the long-open ones wait on, JammedWaiting the
-	// jammed repos' long-open ones.
-	LongWaiting   Waiting `json:"long_waiting"`
-	JammedWaiting Waiting `json:"jammed_waiting"`
+	// LongWaiting is what the long-open ones wait on.
+	LongWaiting Waiting `json:"long_waiting"`
 	// Repos: the repos with an open PR, inactive ones aside; the jammed
 	// first, then by long-open PRs, then by the median age; the top openTop
 	// and every one with a long-open PR.
@@ -261,7 +251,6 @@ func openSection(ds *dataset.Dataset, f filter) OpenPRs {
 		if r.row.Jammed {
 			out.Jammed++
 			out.JammedLong += r.row.Long
-			out.JammedWaiting.plus(r.row.LongWaiting)
 		}
 		rows = append(rows, r.row)
 	}

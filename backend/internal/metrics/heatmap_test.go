@@ -77,8 +77,8 @@ func TestHeatmap(t *testing.T) {
 	})
 	b := buildAlone(ds, p, filter{})
 	h := b.Hotspots
-	if h.HeatMinRuns != HeatMinRuns || len(h.HeatSteps) != 3 {
-		t.Errorf("heat constants = %d %v", h.HeatMinRuns, h.HeatSteps)
+	if h.HeatMinRuns != HeatMinRuns {
+		t.Errorf("heat min runs = %d", h.HeatMinRuns)
 	}
 	if b.Kinds[0].OutlierRuns != 1 {
 		t.Fatalf("outliers = %d, want the stuck run", b.Kinds[0].OutlierRuns)
@@ -204,16 +204,11 @@ func TestHeatmapOtherRepos(t *testing.T) {
 	}
 	expectNear(t, "week 2 against weekly", b.Kinds[0].Weekly[2], 1-float64(failed)/float64(runs))
 
-	// The legend's classes, from the same cut points; the response gets a
-	// copy of them.
+	// The legend's classes, from the same cut points.
 	c := b.Hotspots.HeatClasses
 	if len(c) != 5 || c[0].From != nil || c[0].To != nil || c[1].From != nil || *c[1].To != 0.1 ||
 		*c[2].From != 0.1 || *c[2].To != 0.2 || *c[4].From != 0.4 || c[4].To != nil {
 		t.Errorf("classes = %+v", c)
-	}
-	b.Hotspots.HeatSteps[0] = 1
-	if HeatSteps[0] != 0.1 {
-		t.Error("the response aliases HeatSteps")
 	}
 }
 

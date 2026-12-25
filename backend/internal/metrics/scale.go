@@ -89,32 +89,29 @@ func stripScale(values []float64, mark *float64, unit string, higher bool) Strip
 		s.Ticks = linearTicks(s.Lo, s.Hi, unit)
 	}
 	for i := range s.Ticks {
-		s.Ticks[i].X, _ = s.position(s.Ticks[i].Value, higher)
+		s.Ticks[i].X = s.position(s.Ticks[i].Value, higher)
 	}
 	return s
 }
 
 // position is v's place on the scale, 0..1 with the better end at 0 (the
-// larger values when higher); clamped: v lies outside it and sits at its
-// end (a 0 on a log scale).
-func (s StripScale) position(v float64, higher bool) (float64, bool) {
+// larger values when higher); one outside it (a 0 on a log scale) sits at
+// its end.
+func (s StripScale) position(v float64, higher bool) float64 {
 	var t float64
 	switch {
 	case s.Log && v <= 0:
-		t = -1
+		t = 0
 	case s.Log:
 		t = (math.Log(v) - math.Log(s.Lo)) / (math.Log(s.Hi) - math.Log(s.Lo))
-	case s.Hi > s.Lo:
-		t = (v - s.Lo) / (s.Hi - s.Lo)
 	default:
-		t = 0.5
+		t = (v - s.Lo) / (s.Hi - s.Lo)
 	}
-	clamped := t < 0 || t > 1
 	t = min(max(t, 0), 1)
 	if higher {
 		t = 1 - t
 	}
-	return math.Round(t*10000) / 10000, clamped
+	return math.Round(t*10000) / 10000
 }
 
 // linearTicks are multiples of the smallest nice step of unit that leaves at

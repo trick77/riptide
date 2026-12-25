@@ -138,10 +138,9 @@ func TestRepoViewGroupsAndRanking(t *testing.T) {
 		t.Errorf("bau-web = %+v", bau)
 	}
 	// Its project released 10 days back, leaving it unchanged: no missed
-	// release, its merged work waits on production. Its own release 40 days
-	// back is the previous period's.
+	// release, its merged work waits on production.
 	api := rowOf(t, v, "kasse/kasse-api")
-	if api.DaysSince == nil || *api.DaysSince != 10 || api.Releases != 0 || api.ReleasesPrev == nil ||
+	if api.DaysSince == nil || *api.DaysSince != 10 || api.Releases != 0 ||
 		len(api.Flags) != 1 || api.Flags[0] != (RepoFlag{Key: StateNotOnProd, Tone: DotBreach, Value: 20}) {
 		t.Errorf("kasse-api = %+v", api)
 	}
@@ -773,32 +772,29 @@ func TestRepoViewBuildMinutes(t *testing.T) {
 func TestStripScale(t *testing.T) {
 	// Close values stay close: 902 s against a 900 s mark, 3.0 against 3.1.
 	sc := stripScale([]float64{902}, new(900.0), UnitSeconds, false)
-	a, _ := sc.position(902, false)
-	m, _ := sc.position(900, false)
+	a, m := sc.position(902, false), sc.position(900, false)
 	if math.Abs(a-m) > 0.05 || m <= 0 || m >= 1 {
 		t.Errorf("902 at %v, mark at %v on %+v", a, m, sc)
 	}
 	sc = stripScale([]float64{3.0, 3.1}, nil, UnitPerWeek, true)
-	a, _ = sc.position(3.0, true)
-	b, _ := sc.position(3.1, true)
+	a, b := sc.position(3.0, true), sc.position(3.1, true)
 	if math.Abs(a-b) > 0.1 {
 		t.Errorf("3.0 at %v, 3.1 at %v", a, b)
 	}
 	// One value: centred.
 	sc = stripScale([]float64{4}, nil, UnitPerWeek, true)
-	if x, _ := sc.position(4, true); sc.Log || x != 0.5 {
+	if x := sc.position(4, true); sc.Log || x != 0.5 {
 		t.Errorf("one value at %v on %+v", x, sc)
 	}
 	// Spread over a factor of 40: log, the larger left when higher is better.
 	sc = stripScale([]float64{0.25, 1, 10}, nil, UnitPerWeek, true)
-	big, _ := sc.position(10, true)
-	small, _ := sc.position(0.25, true)
+	big, small := sc.position(10, true), sc.position(0.25, true)
 	if !sc.Log || big >= small || len(sc.Ticks) == 0 || len(sc.Ticks) > maxTicks {
 		t.Errorf("log scale %+v: 10 at %v, 0.25 at %v", sc, big, small)
 	}
-	// A zero on a log scale sits at the end, clamped.
-	if x, clamped := sc.position(0, false); x != 0 || !clamped {
-		t.Errorf("zero at %v clamped %v", x, clamped)
+	// A zero on a log scale sits at the end, a value past the scale at its.
+	if zero, far := sc.position(0, false), sc.position(1e6, false); zero != 0 || far != 1 {
+		t.Errorf("zero at %v, past the end at %v", zero, far)
 	}
 	// A narrow spread stays linear and takes in the threshold.
 	sc = stripScale([]float64{6, 9}, new(14.0), UnitDays, false)
@@ -914,8 +910,8 @@ func TestTrends(t *testing.T) {
 		t.Errorf("releases = %v gaps %q", tr.Releases.Values, tr.Releases.Gaps)
 	}
 	// Bitbucket saw the previous period in part: no previous value per repo,
-	// as the comparison holds; Argo CD saw it whole.
-	if r := m.Repos.Rows[0]; r.MergedPrev != nil || r.BatchPrev != nil || r.MergedPerWeek == nil || r.ReleasesPrev == nil {
+	// as the comparison holds.
+	if r := m.Repos.Rows[0]; r.MergedPrev != nil || r.BatchPrev != nil || r.MergedPerWeek == nil {
 		t.Errorf("row = %+v", r)
 	}
 }

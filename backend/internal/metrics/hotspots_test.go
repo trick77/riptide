@@ -171,9 +171,7 @@ func TestHotspots(t *testing.T) {
 		t.Errorf("repos = %+v, compared %d", k.Repos, b.compared[KindMain])
 	}
 
-	// The team's median is 100 s: 6× that is under the hour, the hour is
-	// the threshold. The stuck runs are 50 times the team's median.
-	expectNear(t, "outlier threshold", k.OutlierThresholdS, OutlierMinS)
+	// The stuck runs are 50 times the team's median.
 	if len(h.Outliers) != 2 || h.Outliers[0].Repo != "kasse/stuck" || h.Outliers[0].Kind != KindMain {
 		t.Fatalf("outliers = %+v", h.Outliers)
 	}
@@ -284,10 +282,10 @@ func TestFailingMoreNeedsPoints(t *testing.T) {
 func TestShortRunsAreNoOutliers(t *testing.T) {
 	ds := data(func(ds *dataset.Dataset) {
 		ds.Runs = runs("kasse/lib", 40, 120, 0, "")
-		ds.Runs = append(ds.Runs, runs("kasse/mono", 4, 900, 0, "")...)
+		ds.Runs = append(ds.Runs, runs("kasse/mono", 2, 900, 0, "")...)
 	})
 	b := buildAlone(ds, p4(), filter{})
-	if k := b.Kinds[0]; k.OutlierRuns != 0 || k.CISeconds != 40*120+4*900 {
+	if k := b.Kinds[0]; k.OutlierRuns != 0 || k.CISeconds != 40*120+2*900 {
 		t.Errorf("kind = %+v", k)
 	}
 	cached := data(func(ds *dataset.Dataset) {
@@ -298,7 +296,6 @@ func TestShortRunsAreNoOutliers(t *testing.T) {
 	if k := cb.Kinds[0]; k.OutlierRuns != 1 || k.CISeconds != 0 {
 		t.Errorf("kind at median 0 = %+v", k)
 	}
-	expectNear(t, "threshold at median 0", kindOf(cb.Hotspots, KindMain).OutlierThresholdS, OutlierMinS)
 	if o := cb.Hotspots.Outliers; len(o) != 1 || o[0].Factor != nil {
 		t.Errorf("outliers at median 0 = %+v", o)
 	}
@@ -408,7 +405,6 @@ func TestHotspotsNeedEnoughRuns(t *testing.T) {
 	k := kindOf(b.Hotspots, KindMain)
 	// Flags need HotspotMinRuns; the outlier cut does not: a kind of a few
 	// runs, one stuck for a day, still loses that day.
-	expectNear(t, "outlier threshold", k.OutlierThresholdS, OutlierMinS)
 	if b.Kinds[0].OutlierRuns != 1 {
 		t.Errorf("kind = %+v", b.Kinds[0])
 	}

@@ -172,7 +172,8 @@ type Params struct {
 	// person's PR's (prLife.Person); and who is a person is read against them
 	// (sql/people.sql). nil knows none.
 	BotPrefixes []string
-	// Now stamps meta.generated_at.
+	// Now is the read's now: a window ending before it reads the sources'
+	// ends at its own, a silence still running ends here.
 	Now time.Time
 	// FactsOnly skips the reviews: the facts tables read none, and a
 	// search reads the dataset again on every pause. Products then miss
@@ -566,16 +567,15 @@ type Meta struct {
 	Team            string    `json:"team"`
 	From            time.Time `json:"from"`
 	To              time.Time `json:"to"`
-	GeneratedAt     time.Time `json:"generated_at"`
 	ProductionStage string    `json:"production_stage"`
 	// The team's first event per source over all history, and its latest:
 	// before To for a past window, so it sees a source gone quiet within it.
 	DataStart     SourceTimes `json:"data_start"`
 	DataEnd       SourceTimes `json:"data_end"`
-	BuildDataFrom *time.Time  `json:"build_data_from"`
+	BuildDataFrom *time.Time  `json:"-"`
 	// BuildTypeFrom is the team's first pipeline row carrying a build_type:
 	// before it a NULL build_type means not collected yet.
-	BuildTypeFrom *time.Time `json:"build_type_from"`
+	BuildTypeFrom *time.Time `json:"-"`
 	// Silences are the spans in which one source stored nothing for the
 	// team while another did, SilenceMin of working time or more in all,
 	// that overlap the window, oldest first. From and To are when riptide
@@ -1176,7 +1176,7 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		return nil, fmt.Errorf("dataset: no Apps as of %s in the shared read", classAt)
 	}
 	d := &Dataset{Meta: Meta{
-		Team: p.Team, From: p.From.UTC(), To: p.To.UTC(), GeneratedAt: p.Now.UTC(),
+		Team: p.Team, From: p.From.UTC(), To: p.To.UTC(),
 		ProductionStage: p.ProductionStage,
 	}}
 	// A past window's sources end at its end; one ending now reads them all.

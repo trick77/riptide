@@ -366,7 +366,6 @@ describe("ranking", () => {
       repo: "post/post-api",
       project: "post",
       group: "never" as const,
-      last_release: null,
       days_since: null,
       merged: 5,
       flags: [

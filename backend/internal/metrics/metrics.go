@@ -220,7 +220,7 @@ func compute(ds *dataset.Dataset, period Period, f filter, base *baseline) Metri
 		Delivery:   delivery(ds, humans, period, f, ch),
 		LeadChain:  leadChain(ch),
 		Coverage:   coverage(ds, humans, period),
-		Review:     review(humans, period, ch),
+		Review:     review(humans, ch),
 		Throughput: throughput(ds, humans, period, f),
 		OpenPRs:    openSection(ds, f),
 		Build:      build(ds, period, f, base),
@@ -265,8 +265,9 @@ func failedPhase(phase string) bool { return phase == "Failed" || phase == "Erro
 // DeployWeek is one week's revisions by class.
 type DeployWeek struct {
 	Release int `json:"release"`
-	// FirstRelease are the Releases that were an App's first deploy.
-	FirstRelease int `json:"first_release"`
+	// FirstRelease are the Releases that were an App's first deploy; the
+	// page shows them over the period only.
+	FirstRelease int `json:"-"`
 	Sync         int `json:"sync"`
 	FirstSeen    int `json:"first_seen"`
 }
@@ -567,7 +568,7 @@ type LeadTimes struct {
 	Human Spread `json:"human"`
 	// LowerBound are Human's PRs placed by a stretch whose start was a lower
 	// bound: they may have gone out earlier, their time reads long.
-	LowerBound int `json:"lower_bound"`
+	LowerBound int `json:"-"`
 	// Unmeasured reached the environment by the end too, but have no start
 	// (no pushed commit, no opening: opened before Bitbucket reported, or in
 	// a lost silence): in no time. Human.N + Unmeasured are the PRs traced
@@ -610,13 +611,13 @@ func leadTime(humans []dataset.PR, env string, cutoff time.Time) LeadTimes {
 
 // Delivery is the DORA section.
 type Delivery struct {
-	ProductionStage string `json:"production_stage"`
-	// PreEnvironment is the stage before production the lead-time breakdown
-	// names, else the product's most deployed one; null when there is none.
-	PreEnvironment *string         `json:"pre_environment"`
-	Frequency      DeployFrequency `json:"frequency"`
-	LeadTime       LeadTimes       `json:"lead_time"`
-	LeadTimePre    *LeadTimes      `json:"lead_time_pre"`
+	ProductionStage string          `json:"production_stage"`
+	Frequency       DeployFrequency `json:"frequency"`
+	LeadTime        LeadTimes       `json:"lead_time"`
+	// LeadTimePre is to the stage before production the lead-time breakdown
+	// names, else to the product's most deployed one; null when there is
+	// none.
+	LeadTimePre *LeadTimes `json:"lead_time_pre"`
 }
 
 func delivery(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter, ch rawChain) Delivery {
@@ -632,7 +633,6 @@ func delivery(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter, ch r
 	}
 	d := Delivery{
 		ProductionStage: prod,
-		PreEnvironment:  pre,
 		Frequency:       deployFrequency(ds, p, f, prod),
 		LeadTime:        leadTime(humans, prod, p.To),
 	}
@@ -878,8 +878,6 @@ type Chain struct {
 	// MinPRs is the fewest PRs a stage needs for its histogram; fewer are
 	// LowSample.
 	MinPRs int `json:"min_prs"`
-	// BeforeProd is the sum of the medians before the last stage.
-	BeforeProd float64 `json:"before_prod"`
 	// ReachesProd: some PR has a production wait. Without one, no stage has
 	// a share or is hot: the medians would add up to the time to merge, and
 	// coding read as most of a time to production nothing reached (a product
@@ -921,13 +919,7 @@ func leadChain(c rawChain) Chain {
 	hot := -1
 	for i := range out.Stages {
 		s := &out.Stages[i]
-		if s.P50 == nil {
-			continue
-		}
-		if i < len(out.Stages)-1 {
-			out.BeforeProd += *s.P50
-		}
-		if !out.ReachesProd {
+		if s.P50 == nil || !out.ReachesProd {
 			continue
 		}
 		if total > 0 {
@@ -969,38 +961,27 @@ func cycleTimes(prs []dataset.PR) []float64 {
 	return out
 }
 
-// MixWeek is one week's merged PRs by branch prefix; every other prefix and
-// none fold into other.
-type MixWeek struct {
+// MixCounts are merged PRs by branch prefix; every other prefix and none
+// fold into other.
+type MixCounts struct {
 	Feature int `json:"feature"`
 	Bugfix  int `json:"bugfix"`
 	Hotfix  int `json:"hotfix"`
 	Other   int `json:"other"`
 }
 
-func changeMix(prs []dataset.PR, p Period) []MixWeek {
-	out := make([]MixWeek, len(p.Weeks))
+func changeMix(prs []dataset.PR) MixCounts {
+	var out MixCounts
 	for _, pr := range prs {
-		if pr.MergedAt == nil {
-			continue
-		}
-		i := p.WeekIndex(*pr.MergedAt)
-		if i < 0 {
-			continue
-		}
-		t := ""
-		if pr.ChangeType != nil {
-			t = *pr.ChangeType
-		}
-		switch t {
+		switch deref(pr.ChangeType) {
 		case "feature":
-			out[i].Feature++
+			out.Feature++
 		case "bugfix":
-			out[i].Bugfix++
+			out.Bugfix++
 		case "hotfix":
-			out[i].Hotfix++
+			out.Hotfix++
 		default:
-			out[i].Other++
+			out.Other++
 		}
 	}
 	return out
@@ -1031,12 +1012,11 @@ type Review struct {
 	CycleHistogram Histograms `json:"cycle_histogram"`
 	// WithinDay are the human PRs merged within a day of opening, of those
 	// in Cycle.
-	WithinDay Share     `json:"within_day"`
-	ChangeMix []MixWeek `json:"change_mix"`
-	// MixTotal is ChangeMix over the period, MixShare each prefix's part of
-	// it: the mix reads off the whole period, a week of few PRs swings.
-	MixTotal MixWeek  `json:"mix_total"`
-	MixShare MixShare `json:"mix_share"`
+	WithinDay Share `json:"within_day"`
+	// MixTotal is Merged by branch prefix, MixShare each prefix's part of
+	// it: over the whole period, a week of few PRs swings.
+	MixTotal MixCounts `json:"mix_total"`
+	MixShare MixShare  `json:"mix_share"`
 }
 
 // Share is count of n; Rate null when n is 0.
@@ -1060,7 +1040,7 @@ const Day = 86400.0
 
 // review is the section over the human PRs merged in the period, from
 // mergedPRs.
-func review(humans []dataset.PR, p Period, ch rawChain) Review {
+func review(humans []dataset.PR, ch rawChain) Review {
 	untracked := 0
 	for _, pr := range humans {
 		if len(pr.JiraKeys) == 0 {
@@ -1074,15 +1054,7 @@ func review(humans []dataset.PR, p Period, ch rawChain) Review {
 			within++
 		}
 	}
-	mix := changeMix(humans, p)
-	var total MixWeek
-	for _, w := range mix {
-		total.Feature += w.Feature
-		total.Bugfix += w.Bugfix
-		total.Hotfix += w.Hotfix
-		total.Other += w.Other
-	}
-	all := total.Feature + total.Bugfix + total.Hotfix + total.Other
+	mix, all := changeMix(humans), len(humans)
 	return Review{
 		Cycle:                spread(cycle),
 		Review:               spread(ch.waits[StageReview]),
@@ -1094,11 +1066,10 @@ func review(humans []dataset.PR, p Period, ch rawChain) Review {
 		UntrackedRate:        ratio(untracked, len(humans)),
 		CycleHistogram:       Histograms{UpperBoundsS: CycleBuckets, Human: histogram(cycle)},
 		WithinDay:            Share{Count: within, N: len(cycle), Rate: ratio(within, len(cycle))},
-		ChangeMix:            mix,
-		MixTotal:             total,
+		MixTotal:             mix,
 		MixShare: MixShare{
-			Feature: ratio(total.Feature, all), Bugfix: ratio(total.Bugfix, all),
-			Hotfix: ratio(total.Hotfix, all), Other: ratio(total.Other, all),
+			Feature: ratio(mix.Feature, all), Bugfix: ratio(mix.Bugfix, all),
+			Hotfix: ratio(mix.Hotfix, all), Other: ratio(mix.Other, all),
 		},
 	}
 }
@@ -1141,9 +1112,9 @@ type Throughput struct {
 	BatchSize Spread `json:"batch_size"`
 	// BatchFiles is the changed files per PR, over the same PRs.
 	BatchFiles Spread `json:"batch_files"`
-	// Weeks are both per week: a week of few PRs swings, so each carries
-	// its counts.
-	Weeks []ThroughputWeek `json:"weeks"`
+	// Weeks are both per week, for Trends: a week of few PRs swings, so each
+	// carries its counts.
+	Weeks []ThroughputWeek `json:"-"`
 }
 
 // PRCoverage is, of the people's merged PRs (Count of N each), those a
@@ -1167,11 +1138,11 @@ func share(count, n int) Share { return Share{Count: count, N: n, Rate: ratio(co
 
 // ThroughputWeek is one week's merged PRs and their size.
 type ThroughputWeek struct {
-	Merged int `json:"merged"`
+	Merged int
 	// Sized are the week's PRs with a size, BatchP50 their median changed
-	// lines; null without one.
-	Sized    int      `json:"sized"`
-	BatchP50 *float64 `json:"batch_p50"`
+	// lines; nil without one.
+	Sized    int
+	BatchP50 *float64
 }
 
 // prSize is a merged PR's changed lines and files as noergler's final

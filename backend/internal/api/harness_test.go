@@ -135,7 +135,7 @@ func (m *memStore) Dataset(_ context.Context, p dataset.Params) (*dataset.Datase
 		return m.dataset, nil
 	}
 	return &dataset.Dataset{
-		Meta:     dataset.Meta{Team: p.Team, From: p.From, To: p.To, GeneratedAt: p.Now, ProductionStage: p.ProductionStage},
+		Meta:     dataset.Meta{Team: p.Team, From: p.From, To: p.To, ProductionStage: p.ProductionStage},
 		Products: []dataset.Product{}, PRs: []dataset.PR{}, Deploys: []dataset.Deploy{},
 		Runs: []dataset.Run{}, Reviews: []dataset.Review{},
 	}, nil
