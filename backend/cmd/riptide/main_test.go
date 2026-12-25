@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -248,6 +249,49 @@ func TestMigrateAndServeLogTheirLife(t *testing.T) {
 	ls := logs.lines(t)
 	if len(find(ls, "started")) != 1 || len(find(ls, "stopped")) != 1 || ls[len(ls)-1]["message"] != "stopped" {
 		t.Errorf("lines = %v", ls)
+	}
+}
+
+// A SIGTERM during the model call ends the row as failed: left running, the
+// page would refuse the view for half an hour.
+func TestAnalyseInterruptedEndsItsRow(t *testing.T) {
+	s := testSettings(t)
+	log, logs := testLog(t)
+	if err := migrate(s, log); err != nil {
+		t.Fatal(err)
+	}
+	asked, over := make(chan struct{}, 1), make(chan struct{})
+	model := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked <- struct{}{}
+		<-over
+	}))
+	defer model.Close()
+	defer close(over)
+	s.AnalysisModel = "mimo-v2.6-pro"
+	env := map[string]string{"LLMWIRE_LITELLM_MODELS": s.AnalysisModel, "LLMWIRE_LITELLM_BASE_URL": model.URL,
+		"LLMWIRE_LITELLM_API_KEY": "test"}
+	s.Lookup = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	done := make(chan error, 1)
+	go func() { done <- analyse(s, log, []string{"-team", "checkout"}, io.Discard) }()
+	select {
+	case <-asked:
+	case err := <-done:
+		t.Fatalf("analyse ended before the model was asked: %v", err)
+	case <-waittest.Context(t).Done():
+		t.Fatal("the model was never asked")
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.Recv(t, "analyse stopped", done); err == nil {
+		t.Error("an interrupted run reported no error")
+	}
+	var status string
+	if err := testdb.Pool(t, s.DBURL).QueryRow(context.Background(), `SELECT status FROM team_analyses`).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" {
+		t.Errorf("row = %s, want failed: %v", status, logs.lines(t))
 	}
 }
 
