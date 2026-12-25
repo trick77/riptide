@@ -607,3 +607,44 @@ func TestConfigWaitingForKeysReportsOnce(t *testing.T) {
 		t.Errorf("config failures = %d", logs.cfgFailures())
 	}
 }
+
+// A config waiting for its team's keys does not hold back a key rotation, nor
+// keys that drop a configured team an unrelated config change.
+func TestReloadAppliesTheFileThatFitsTheLiveOther(t *testing.T) {
+	withTeamY := strings.Replace(validConfig, `"teams": [`, `"teams": [{"name": "team-y", "group_email": "y@example.com"},`, 1)
+	t.Run("rotated keys", func(t *testing.T) {
+		rt, cfgPath, keysPath, logs := newRuntime(t)
+		write(t, cfgPath, withTeamY)
+		rt.Reload()
+		write(t, keysPath, `{"checkout": {"argocd": "rotated"}, "platform": {"argocd": "p"}}`)
+		rt.Reload()
+		if team, _ := rt.Keys().Lookup("rotated", SourceArgoCD); team != "checkout" {
+			t.Error("rotated key refused")
+		}
+		if team, _ := rt.Keys().Lookup("a", SourceArgoCD); team != "" {
+			t.Error("the old key still works")
+		}
+		if _, ok := rt.Config().Teams["team-y"]; ok || logs.cfgFailures() != 1 || logs.keysFailures() != 0 {
+			t.Errorf("team-y live %v, failures %d/%d; want the config alone rejected, once", ok, logs.cfgFailures(),
+				logs.keysFailures())
+		}
+		write(t, keysPath, `{"checkout": {"argocd": "rotated"}, "platform": {"argocd": "p"}, "team-y": {"argocd": "y"}}`)
+		rt.Reload()
+		if _, ok := rt.Config().Teams["team-y"]; !ok || !rt.Keys().Has("team-y") {
+			t.Error("the waiting config not applied once its keys arrived")
+		}
+	})
+	t.Run("config change", func(t *testing.T) {
+		rt, cfgPath, keysPath, logs := newRuntime(t)
+		write(t, keysPath, `{"checkout": {"argocd": "a"}}`)
+		rt.Reload()
+		write(t, cfgPath, strings.Replace(validConfig, `"automation": {`, `"automation": {"cibot": {"authors": ["cibot-1"]},`, 1))
+		rt.Reload()
+		if len(rt.Config().Automation) != 4 {
+			t.Error("config change refused")
+		}
+		if !rt.Keys().Has("platform") || logs.keysFailures() != 1 || logs.cfgFailures() != 0 {
+			t.Errorf("failures %d/%d, want the keys alone rejected, once", logs.cfgFailures(), logs.keysFailures())
+		}
+	})
+}

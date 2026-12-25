@@ -98,8 +98,11 @@ func (r *Runtime) Run(ctx context.Context, interval time.Duration) {
 // is by content hash, so a same-second rewrite is not missed and a
 // Kubernetes symlink swap that leaves the content alone is a no-op. A file
 // that fails to read, parse or cross-validate against the other keeps the
-// previous version live. Each failure is logged once: the next
-// ticks see the same file state and do nothing until a file changes.
+// previous version live. Both changed and not fitting each other, the one that
+// fits the other's live version still applies: a key rotation must not wait
+// for an unrelated config change whose keys are not mounted yet. Each failure
+// is logged once: the next ticks see the same file state and do nothing until
+// a file changes.
 func (r *Runtime) Reload() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -148,15 +151,36 @@ func (r *Runtime) Reload() {
 		return
 	}
 
-	extra, err := CrossValidate(cfg, keys)
-	if err != nil {
-		if cfgChanged && cfgSum != r.crossCfg {
+	rejectConfig := func(err error) {
+		if cfgSum != r.crossCfg {
 			r.crossCfg = cfgSum
 			r.fail("config_reload_failed", r.configPath, err)
 		}
-		if keysChanged && keysSum != r.crossKeys {
+		cfgChanged = false
+	}
+	rejectKeys := func(err error) {
+		if keysSum != r.crossKeys {
 			r.crossKeys = keysSum
 			r.fail("team_keys_reload_failed", r.keysPath, err)
+		}
+		keysChanged = false
+	}
+	extra, err := CrossValidate(cfg, keys)
+	if err != nil && cfgChanged && keysChanged {
+		if x, liveErr := CrossValidate(r.cfg.Load(), keys); liveErr == nil {
+			rejectConfig(err)
+			extra, err = x, nil
+		} else if x, liveErr := CrossValidate(cfg, r.keys.Load()); liveErr == nil {
+			rejectKeys(err)
+			extra, err = x, nil
+		}
+	}
+	if err != nil {
+		if cfgChanged {
+			rejectConfig(err)
+		}
+		if keysChanged {
+			rejectKeys(err)
 		}
 		return
 	}
