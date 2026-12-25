@@ -363,9 +363,9 @@ report what kind of build a run was (`release`, `hotfix`, `build`, ...); see
 
 **Every `RIPTIDE_*` variable is now `BACKEND_*`**, suffix unchanged, no
 fallback to the old names: `BACKEND_DB_URL`, `BACKEND_CONFIG_PATH`,
-`BACKEND_TEAM_KEYS_PATH`, `BACKEND_LOG_LEVEL`, `BACKEND_ENV`,
-`BACKEND_LISTEN_ADDR`, `BACKEND_CONFIG_RELOAD_SECONDS`, and
-`onboard-bitbucket`'s `BACKEND_TEAM_KEY`. riptide refuses to start while any
+`BACKEND_TEAM_KEYS_PATH`, `BACKEND_LOG_LEVEL`, `BACKEND_ENV` (gone since:
+delete `RIPTIDE_ENV` instead), `BACKEND_LISTEN_ADDR`,
+`BACKEND_CONFIG_RELOAD_SECONDS`, and `onboard-bitbucket`'s `BACKEND_TEAM_KEY`. riptide refuses to start while any
 old name is still set (environment or `./.env`), naming it.
 Senders' own variables (noergler's `RIPTIDE_URL` / `RIPTIDE_TOKEN`, the Jenkins
 `RIPTIDE_TOKEN` credential) are theirs and unchanged.

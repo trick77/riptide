@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,8 +90,12 @@ func CheckLegacy(lookup Lookup, names ...string) error {
 	if len(set) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s set: riptide's RIPTIDE_* variables were renamed to BACKEND_*, suffix unchanged (see docs/change-notes.md)",
-		strings.Join(set, ", "))
+	gone := ""
+	if slices.Contains(set, "RIPTIDE_ENV") {
+		gone = "; RIPTIDE_ENV has no successor, remove it"
+	}
+	return fmt.Errorf("%s set: riptide's RIPTIDE_* variables were renamed to BACKEND_*, suffix unchanged (see docs/change-notes.md)%s",
+		strings.Join(set, ", "), gone)
 }
 
 // Load resolves the settings from lookup. A legacy RIPTIDE_* name is an error.
@@ -124,10 +129,12 @@ func Load(lookup Lookup) (Settings, error) {
 	}
 	raw := get("BACKEND_CONFIG_RELOAD_SECONDS", "30")
 	secs, err := strconv.ParseFloat(raw, 64)
-	if err != nil || secs <= 0 || secs > 86400 {
+	// The lower bound on the interval, not on secs: under a nanosecond it is 0,
+	// which the ticker panics on, and so is NaN's.
+	s.ReloadInterval = time.Duration(secs * float64(time.Second))
+	if err != nil || secs > 86400 || s.ReloadInterval <= 0 {
 		return Settings{}, fmt.Errorf("BACKEND_CONFIG_RELOAD_SECONDS must be a number of seconds in (0, 86400], got %q", raw)
 	}
-	s.ReloadInterval = time.Duration(secs * float64(time.Second))
 	s.AnalysisModel = get("BACKEND_ANALYSIS_MODEL", "")
 	s.AnalysisReasoning = get("BACKEND_ANALYSIS_REASONING", "")
 	tz := get("BACKEND_ANALYSIS_TZ", "Europe/Zurich")

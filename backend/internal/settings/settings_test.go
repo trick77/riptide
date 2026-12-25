@@ -102,7 +102,7 @@ func TestOverrides(t *testing.T) {
 }
 
 func TestReloadSecondsValidated(t *testing.T) {
-	for _, v := range []string{"0", "-1", "abc", "86401"} {
+	for _, v := range []string{"0", "-1", "abc", "86401", "1e-10", "NaN"} {
 		if _, err := Load(lookup(map[string]string{"BACKEND_CONFIG_RELOAD_SECONDS": v})); err == nil {
 			t.Errorf("%q accepted", v)
 		}
@@ -115,6 +115,14 @@ func TestLegacyNamesRefused(t *testing.T) {
 	_, err := Load(lookup(map[string]string{"RIPTIDE_DB_URL": "postgres://prod/r", "BACKEND_LOG_LEVEL": "DEBUG"}))
 	if err == nil || !strings.Contains(err.Error(), "RIPTIDE_DB_URL") || !strings.Contains(err.Error(), "BACKEND_*") {
 		t.Fatalf("err = %v", err)
+	}
+	// The one name without a successor: following the rename would leave a
+	// variable nothing reads.
+	if strings.Contains(err.Error(), "remove it") {
+		t.Errorf("a renamed variable to be removed: %v", err)
+	}
+	if _, err := Load(lookup(map[string]string{"RIPTIDE_ENV": "prod"})); err == nil || !strings.Contains(err.Error(), "RIPTIDE_ENV has no successor, remove it") {
+		t.Errorf("err = %v", err)
 	}
 	// Senders' names were never riptide's, and a blank old name is unset.
 	if _, err := Load(lookup(map[string]string{"RIPTIDE_TOKEN": "t", "RIPTIDE_URL": "u", "RIPTIDE_ENV": " "})); err != nil {
