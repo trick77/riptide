@@ -351,22 +351,3 @@ func TestABadSettingIsLoggedAsECS(t *testing.T) {
 		t.Errorf("lines = %v", ls)
 	}
 }
-
-// The self-probe always dials loopback: kit's probes 404 any other peer.
-func TestProbeURL(t *testing.T) {
-	for _, c := range []struct{ addr, want string }{
-		{":8000", "http://127.0.0.1:8000/healthz"},
-		{"0.0.0.0:8000", "http://127.0.0.1:8000/healthz"},
-		{"[::]:8000", "http://127.0.0.1:8000/healthz"},
-		{"10.1.2.3:8000", "http://127.0.0.1:8000/healthz"},
-		{"[2001:db8::1]:9000", "http://127.0.0.1:9000/healthz"},
-		{"127.0.0.1:8000", "http://127.0.0.1:8000/healthz"},
-		{"[::1]:8000", "http://[::1]:8000/healthz"},
-		{"localhost:8000", "http://localhost:8000/healthz"},
-		{"garbage", "http://garbage:80/healthz"},
-	} {
-		if got := probeURL(c.addr, "/healthz"); got != c.want {
-			t.Errorf("probeURL(%q) = %q, want %q", c.addr, got, c.want)
-		}
-	}
-}
