@@ -15,7 +15,8 @@
 #               BACKEND_DB_URL= in the repo .env, then to the compose default.
 #   -t TABLE    truncate only this table (repeatable; default: all event tables)
 #   -b          take a CSV backup first via scripts/export-tables.sh, and abort
-#               if that export fails
+#               if that export fails, or if rows arrived since it started: they
+#               would go without a copy. Stop the collector for it.
 #   -y          skip the confirmation prompt (for non-interactive use)
 #   -n          dry run: report what would be deleted, change nothing
 #
@@ -39,7 +40,7 @@ BACKUP=0
 ASSUME_YES=0
 DRY_RUN=0
 
-usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 while getopts ":t:bynh" opt; do
   case "$opt" in
@@ -88,6 +89,7 @@ DB_HOST="$("${PSQL[@]}" -Atc "select coalesce(inet_server_addr()::text, 'local')
 
 # --- what would go -----------------------------------------------------------
 PRESENT=()
+UNCHANGED="true"
 TOTAL=0
 echo "database $DB_NAME on $DB_HOST"
 for t in "${TABLES[@]}"; do
@@ -98,6 +100,7 @@ for t in "${TABLES[@]}"; do
   rows="$("${PSQL[@]}" -Atc "select count(*) from public.$t")"
   printf '  %-20s %10s rows\n' "$t" "$rows"
   PRESENT+=("$t")
+  UNCHANGED="$UNCHANGED and (select count(*) from public.$t) = $rows"
   TOTAL=$(( TOTAL + rows ))
 done
 
@@ -135,10 +138,24 @@ if [ "$ASSUME_YES" -ne 1 ]; then
 fi
 
 # --- truncate ----------------------------------------------------------------
-# One statement: all-or-nothing, and RESTART IDENTITY resets the id sequences
+# One transaction: all-or-nothing, and RESTART IDENTITY resets the id sequences
 # so a fresh run starts at 1 instead of continuing past the deleted rows.
+# With a backup only what it holds may go. The tables are append-only and were
+# counted before the export: the same count under the lock means no row came
+# since, so the copy is complete.
 LIST="$(printf 'public.%s, ' "${PRESENT[@]}")"
-"${PSQL[@]}" -c "truncate table ${LIST%, } restart identity"
+LIST="${LIST%, }"
+[ "$BACKUP" -eq 1 ] || UNCHANGED="true"
+"${PSQL[@]}" \
+  -c "begin" \
+  -c "lock table $LIST in access exclusive mode" \
+  -c "do \$\$ begin
+        if not ($UNCHANGED) then
+          raise exception 'rows arrived since the backup started, nothing deleted: stop the collector and run again';
+        end if;
+      end \$\$" \
+  -c "truncate table $LIST restart identity" \
+  -c "commit"
 
 echo "truncated: ${PRESENT[*]}"
 for t in "${PRESENT[@]}"; do
