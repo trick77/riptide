@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"runtime/debug"
+	"slices"
 
 	"github.com/trick77/ship/kit/httpx"
 	"github.com/trick77/ship/kit/logging"
@@ -72,7 +73,7 @@ func bindRequest(next http.Handler) http.Handler {
 // non-GET with a 405 naming GET): such a caller gets the JSON 404 of a path
 // that does not exist, for any method, before the mux.
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
-	if probePaths[r.URL.Path] && !isLocal(r) {
+	if slices.Contains(httpx.DefaultProbePaths(), r.URL.Path) && !isLocal(r) {
 		WriteDetail(w, http.StatusNotFound, http.StatusText(http.StatusNotFound))
 		return
 	}
@@ -94,15 +95,6 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r)
 	}
 }
-
-// probePaths are where httpx.Health mounts the probes.
-var probePaths = func() map[string]bool {
-	m := map[string]bool{}
-	for _, p := range httpx.DefaultProbePaths() {
-		m[p] = true
-	}
-	return m
-}()
 
 // isLocal mirrors kit's probe gate: a loopback peer and no forwarding
 // header (a sidecar proxy connects from loopback too).

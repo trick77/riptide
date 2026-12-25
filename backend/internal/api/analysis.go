@@ -46,20 +46,13 @@ func analysisView(v view) analysis.View {
 // analysisStatus serves a view's assessment over its closed weeks and the
 // analysis that words it, if any.
 func (d Deps) analysisStatus(w http.ResponseWriter, r *http.Request) {
-	if d.Analysis == nil {
-		httpapi.WriteDetail(w, http.StatusNotFound, http.StatusText(http.StatusNotFound))
-		return
-	}
 	v, ok := d.readView(w, r)
 	if !ok {
 		return
 	}
 	st, err := d.Analysis.Status(r.Context(), analysisView(v))
-	if viewerLeft(w, r, err) {
-		return
-	}
 	if err != nil {
-		d.serverError(w, r, "analysis_status_failed", err, "team", v.team)
+		d.failed(w, r, "analysis_status_failed", v.team, err)
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, st)
@@ -71,10 +64,6 @@ func (d Deps) analysisStatus(w http.ResponseWriter, r *http.Request) {
 // product; 500 when the store or loader fails; 499 when the viewer left
 // first.
 func (d Deps) analysisAsk(w http.ResponseWriter, r *http.Request) {
-	if d.Analysis == nil {
-		httpapi.WriteDetail(w, http.StatusNotFound, http.StatusText(http.StatusNotFound))
-		return
-	}
 	// A paid call: only the page asks. A cross-site form or link cannot set
 	// a header of its own without a CORS preflight, which this listener
 	// never answers.
@@ -99,18 +88,13 @@ func (d Deps) analysisAsk(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteDetail(w, http.StatusConflict, "no analysis model configured")
 		return
 	case err != nil:
-		if !viewerLeft(w, r, err) {
-			d.serverError(w, r, "analysis_ask_failed", err, "team", v.team)
-		}
+		d.failed(w, r, "analysis_ask_failed", v.team, err)
 		return
 	}
 	d.Log.InfoContext(r.Context(), "analysis_asked", "team", v.team, "weeks", av.Weeks, "product", av.Product)
 	st, err := d.Analysis.Status(r.Context(), av)
-	if viewerLeft(w, r, err) {
-		return
-	}
 	if err != nil {
-		d.serverError(w, r, "analysis_status_failed", err, "team", v.team)
+		d.failed(w, r, "analysis_status_failed", v.team, err)
 		return
 	}
 	st.Running = true

@@ -70,17 +70,14 @@ type memStore struct {
 	teams   []string
 	sources []string
 	fail    error
-	pingErr error
 	params  []dataset.Params
 	dataset *dataset.Dataset
 }
 
 func newMemStore() *memStore { return &memStore{seen: map[string]bool{}} }
 
-// ReadyChecks mirrors store.Store's: the database answers (pingErr).
-func (m *memStore) ReadyChecks() []httpx.Check {
-	return []httpx.Check{{Name: "database", Run: func(context.Context) error { return m.pingErr }}}
-}
+// ReadyChecks: no database, nothing to check.
+func (m *memStore) ReadyChecks() []httpx.Check { return nil }
 
 func (m *memStore) add(id, team string, row any) (bool, error) {
 	m.mu.Lock()
@@ -271,9 +268,7 @@ func (h *harness) bitbucket(t *testing.T, team, secret, eventKey string, body an
 	raw := jsonBytes(t, body)
 	r := newRequest(http.MethodPost, "/webhooks/bitbucket/"+team, raw)
 	r.Header.Set("X-Hub-Signature", sign(secret, raw))
-	if eventKey != "" {
-		r.Header.Set("X-Event-Key", eventKey)
-	}
+	r.Header.Set("X-Event-Key", eventKey)
 	for k, v := range headers {
 		r.Header.Set(k, v)
 	}

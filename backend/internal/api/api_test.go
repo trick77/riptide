@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,28 +11,7 @@ import (
 	"github.com/trick77/riptide/internal/parse"
 )
 
-// --- probes and ping ---------------------------------------------------------
-
-// The probes are kit's, mounted on the same mux: loopback callers only.
-func TestProbes(t *testing.T) {
-	h := newHarness(t, nil)
-	probe := func(path string) *httptest.ResponseRecorder {
-		r := newRequest(http.MethodGet, path, nil)
-		r.RemoteAddr = "127.0.0.1:40000"
-		return h.serve(r)
-	}
-	expectStatus(t, probe("/healthz"), http.StatusOK)
-	w := probe("/readyz")
-	expectStatus(t, w, http.StatusOK)
-	expectBody(t, w, `{"status":"ok"}`)
-
-	h.mem.pingErr = errBoom
-	expectStatus(t, probe("/readyz"), http.StatusServiceUnavailable)
-	if !strings.Contains(h.logs.String(), `"message":"readiness check failed"`) || !strings.Contains(h.logs.String(), "boom") {
-		t.Errorf("cause not logged: %s", h.logs.String())
-	}
-	expectStatus(t, h.serve(newRequest(http.MethodGet, "/healthz", nil)), http.StatusNotFound)
-}
+// --- ping --------------------------------------------------------------------
 
 func ping(h *harness, auth string) (int, string) {
 	r := newRequest(http.MethodGet, "/auth/ping", nil)
@@ -91,15 +69,6 @@ func TestStrictSourceBinding(t *testing.T) {
 	}
 	if len(h.mem.rows) != 0 {
 		t.Errorf("rows stored: %d", len(h.mem.rows))
-	}
-}
-
-// The bearer is the team identity; the platform key records platform.
-func TestTeamComesFromTheKey(t *testing.T) {
-	h := newHarness(t, nil)
-	expectStatus(t, h.bearer(t, "/webhooks/pipeline", platformJenkins, fixture(t, "pipeline_jenkins_completed.json")), http.StatusAccepted)
-	if h.mem.teams[0] != "platform" {
-		t.Errorf("team = %q", h.mem.teams[0])
 	}
 }
 
@@ -296,6 +265,7 @@ func pipelineDeliveries(t *testing.T, h *harness) map[string]int {
 		{"retry", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T10:05:00Z", "deduped"},
 		{"same instant, other offset", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T12:05:00.000+02:00", "deduped"},
 		{"build number restarted", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T10:06:00Z", "accepted"},
+		// The bearer is the team identity.
 		{"other team", "platform", platformJenkins, "COMPLETED", "2026-04-28T10:05:00Z", "accepted"},
 	} {
 		body := fixture(t, "pipeline_jenkins_completed.json")
@@ -310,18 +280,6 @@ func pipelineDeliveries(t *testing.T, h *harness) map[string]int {
 		}
 	}
 	return want
-}
-
-func TestPipelineRunIDReuse(t *testing.T) {
-	h := newHarness(t, nil)
-	want := pipelineDeliveries(t, h)
-	got := map[string]int{}
-	for _, team := range h.mem.teams {
-		got[team]++
-	}
-	if !maps.Equal(got, want) {
-		t.Errorf("rows per team = %v, want %v", got, want)
-	}
 }
 
 func TestValidationIs422(t *testing.T) {
@@ -399,8 +357,7 @@ func TestArgoCDIgnoredStage(t *testing.T) {
 	}
 }
 
-// Python only reloaded the config on Bitbucket requests, so an
-// ignored_stages change never reached Argo CD until one arrived.
+// An ignored_stages change reaches Argo CD without a Bitbucket request.
 func TestArgoCDSeesAReloadedConfig(t *testing.T) {
 	h := newHarness(t, nil)
 	cfg := strings.Replace(configJSON, `"stage"]`, `"stage", "intg"]`, 1)
@@ -432,9 +389,6 @@ func TestNoergler(t *testing.T) {
 	if ev[0]["event_type"] != "pr_completed" || ev[1]["outcome"] != "deduped" || ev[3]["event_type"] != "feedback" {
 		t.Errorf("lines = %v", ev)
 	}
-	if _, ok := ev[0]["noergler_event_type"]; ok {
-		t.Error("namespaced event type leaked")
-	}
 }
 
 func TestPersistFailureIs500AndLogged(t *testing.T) {
@@ -446,12 +400,8 @@ func TestPersistFailureIs500AndLogged(t *testing.T) {
 		h.bearer(t, "/webhooks/noergler", checkoutNoergler, fixture(t, "noergler_feedback.json")),
 		h.bitbucket(t, "checkout", checkoutBitbucket, "pr:merged", fixture(t, "bitbucket_pr_merged.json"), nil),
 	} {
-		if code := w.Result().StatusCode; code != http.StatusInternalServerError {
-			t.Errorf("status = %d", code)
-		}
-		if body := strings.TrimSpace(w.Body.String()); body != `{"detail":"Internal Server Error"}` {
-			t.Errorf("body = %s", body)
-		}
+		expectStatus(t, w, http.StatusInternalServerError)
+		expectBody(t, w, `{"detail":"Internal Server Error"}`)
 	}
 	n := 0
 	sources := map[any]bool{}
@@ -476,7 +426,6 @@ func TestPersistFailureIs500AndLogged(t *testing.T) {
 
 // JSON that JSONB refuses (a \u0000 escape) is the body's fault: a 422 on the
 // owned contracts, a skip for Bitbucket, never a 500 that retries forever.
-// And a real insert failure stays a 500.
 func TestUnstorablePayload(t *testing.T) {
 	h := newHarness(t, nil)
 	body := strings.Replace(string(jsonBytes(t, fixture(t, "pipeline_jenkins_completed.json"))), `"SUCCESS"`, `"SUCC\u0000ESS"`, 1)

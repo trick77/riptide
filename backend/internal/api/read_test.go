@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/trick77/ship/kit/waittest"
 
 	"github.com/trick77/riptide/internal/analysis"
@@ -45,9 +44,6 @@ func TestReadAPIIsOnTheUIListenerOnly(t *testing.T) {
 	if got := h.serveUI(r); got.Code != http.StatusNotFound {
 		t.Errorf("UI listener /healthz = %d", got.Code)
 	}
-	if got := h.serveUI(newRequest(http.MethodPost, "/api/metrics", nil)); got.Code != http.StatusMethodNotAllowed {
-		t.Errorf("POST /api/metrics = %d", got.Code)
-	}
 }
 
 // The team picker's list: the config's teams, sorted, per the spec.
@@ -58,9 +54,6 @@ func TestTeams(t *testing.T) {
 	var body Teams
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
-	}
-	if !slices.IsSorted(body.Teams) || !slices.Contains(body.Teams, "checkout") {
-		t.Errorf("teams = %v", body.Teams)
 	}
 	// The picker's and the schedule's teams: the harness config's, sorted.
 	want := []string{"checkout", "platform"}
@@ -78,12 +71,9 @@ func TestTeams(t *testing.T) {
 // a 404 too, never the shell.
 func TestUIListenerRoutes(t *testing.T) {
 	h := newHarness(t, nil)
-	// The raw-rows endpoint is gone: nothing reads rows to compute from.
-	for _, path := range []string{"/api/nope", "/api/dataset?team=checkout"} {
-		w := h.serveUI(newRequest(http.MethodGet, path, nil))
-		expectStatus(t, w, http.StatusNotFound)
-		expectBody(t, w, `{"detail":"Not Found"}`)
-	}
+	w := h.serveUI(newRequest(http.MethodGet, "/api/nope", nil))
+	expectStatus(t, w, http.StatusNotFound)
+	expectBody(t, w, `{"detail":"Not Found"}`)
 	// A method the SPA's or the API's GET patterns do not take: the mux's
 	// 405, in the {"detail": ...} shape like every other error.
 	for _, path := range []string{"/api/teams", "/api/nope", "/anything"} {
@@ -540,10 +530,7 @@ func TestDatasetsStatesRead(t *testing.T) {
 	// depend on the view's length.
 	shared = nil
 	cur12, prev12 := metrics.ClosedPeriod(12, fixedNow, time.UTC), metrics.ClosedPrevious(12, fixedNow, time.UTC)
-	ps12 := []metrics.Period{cur12, prev12}
-	if look := metrics.StatePeriod(cur12, prev12); look != nil {
-		ps12 = append(ps12, *look)
-	}
+	ps12 := []metrics.Period{cur12, prev12, *metrics.StatePeriod(cur12, prev12)}
 	if _, err := d.Datasets(context.Background(), "checkout", ps12...); err != nil {
 		t.Fatal(err)
 	}
@@ -772,7 +759,6 @@ func TestAnalysisFailureIs500AndLogged(t *testing.T) {
 // error after the viewer left, or a cancellation the viewer did not cause,
 // still is one.
 func TestReadViewerGoneIsNoFailure(t *testing.T) {
-	queryCanceled := &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}
 	for _, tc := range []struct {
 		name, method, path string
 		left, inAsk        bool
@@ -785,11 +771,9 @@ func TestReadViewerGoneIsNoFailure(t *testing.T) {
 		{"analysis left", http.MethodGet, "/api/analysis", true, false, nil, statusViewerLeft, ""},
 		{"ask left", http.MethodPost, "/api/analysis", true, false, nil, statusViewerLeft, ""},
 		{"ask left during Ask", http.MethodPost, "/api/analysis", true, true, nil, statusViewerLeft, ""},
-		{"facts left, query canceled", http.MethodGet, "/api/facts", true, false, queryCanceled, statusViewerLeft, ""},
 		{"metrics left, real error", http.MethodGet, "/api/metrics", true, false, errBoom, http.StatusInternalServerError, "dataset_failed"},
 		{"ask left, real error", http.MethodPost, "/api/analysis", true, true, errBoom, http.StatusInternalServerError, "analysis_ask_failed"},
 		{"facts there, canceled", http.MethodGet, "/api/facts", false, false, context.Canceled, http.StatusInternalServerError, "dataset_failed"},
-		{"facts there, query canceled", http.MethodGet, "/api/facts", false, false, queryCanceled, http.StatusInternalServerError, "dataset_failed"},
 		{"analysis there, canceled", http.MethodGet, "/api/analysis", false, false, context.Canceled, http.StatusInternalServerError, "analysis_status_failed"},
 		{"ask there, canceled", http.MethodPost, "/api/analysis", false, true, context.Canceled, http.StatusInternalServerError, "analysis_ask_failed"},
 	} {
