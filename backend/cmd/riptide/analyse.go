@@ -9,6 +9,8 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/trick77/ship/kit/run"
+
 	"github.com/trick77/riptide/internal/analysis"
 	"github.com/trick77/riptide/internal/api"
 	"github.com/trick77/riptide/internal/config"
@@ -39,7 +41,10 @@ func analyse(s settings.Settings, log *slog.Logger, args []string, out io.Writer
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
+	// Interrupted, the run ends its row as failed; killed, it would leave it
+	// running, and the page refusing the view, until StaleAfter.
+	ctx, stop := run.Context(context.Background())
+	defer stop()
 	db, err := store.Open(ctx, s.DBURL, log)
 	if err != nil {
 		return err
