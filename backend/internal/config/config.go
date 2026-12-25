@@ -329,15 +329,9 @@ func (c *Config) AutomatedAtRead(author, displayName string) bool {
 	return c.namedAfter([]string{author, displayName}) != ""
 }
 
-// BotBranch reports whether a branch, lowercased, starts with a configured
-// source's branch_prefixes: a bot's branch, whose CI runs are no build of
-// the team's.
-func (c *Config) BotBranch(branch string) bool {
-	return slices.ContainsFunc(c.BotPrefixes(), func(p string) bool { return strings.HasPrefix(branch, p) })
-}
-
 // BotPrefixes are every configured source's non-empty branch_prefixes,
-// lowercased as loaded: the read path's bot branches (dataset.Params).
+// lowercased as loaded: the read path's bot branches (dataset.Params),
+// whose CI runs are no build of the team's.
 func (c *Config) BotPrefixes() []string {
 	out := []string{}
 	for _, src := range c.Automation {

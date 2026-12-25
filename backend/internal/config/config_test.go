@@ -231,16 +231,6 @@ func TestShortSourceNames(t *testing.T) {
 	}
 }
 
-// Bot branches by the configured prefixes, lowercased.
-func TestBotBranch(t *testing.T) {
-	c := mustParse(t, validConfig)
-	for branch, want := range map[string]bool{"renovate/lib-2": true, "feature/renovate": false, "": false} {
-		if got := c.BotBranch(branch); got != want {
-			t.Errorf("%q = %v, want %v", branch, got, want)
-		}
-	}
-}
-
 // --- keys --------------------------------------------------------------------
 
 func TestParseKeys(t *testing.T) {
