@@ -187,10 +187,8 @@ export const de = {
       dominant: "{{repo}} allein bringt {{share}} aller {{cases}} des Teams.",
       far_one: "{{count}} von {{of}} Repos liegt nahe beim typischen Repo",
       far_other: "{{count}} von {{of}} Repos liegen nahe beim typischen Repo",
-      above_one: "{{count}} weit darüber",
-      above_other: "{{count}} weit darüber",
-      below_one: "{{count}} weit darunter",
-      below_other: "{{count}} weit darunter",
+      above: "{{count}} weit darüber",
+      below: "{{count}} weit darunter",
       pooled:
         "Die Zahl des Teams nimmt alle {{cases}} in einen Topf: Repos mit vielen davon bestimmen sie. Das typische Repo liegt bei {{value}}.",
       pooledAdded:
@@ -509,14 +507,10 @@ export const de = {
       limitsLabel: "Was diese Einschätzung einschränkt",
       limit: {
         starts: "{{source}} liefert erst seit dem {{date}} Daten.",
-        silence:
-          "{{source}} lieferte vom {{from}} bis {{to}} keine Daten, obwohl Builds liefen: Ereignisse gingen verloren. Darum bleiben die PR-Zahlen ohne Urteil.",
+        // After page.lost or page.lostOngoing.
+        silence: " Darum bleiben die PR-Zahlen ohne Urteil.",
         silenceProduct:
-          "{{source}} lieferte vom {{from}} bis {{to}} keine Daten, obwohl Builds liefen: Ereignisse gingen verloren. Darum bleiben die PR-Zahlen ohne Urteil, und auch Deploys und Builds: Sie finden ihr Projekt nur über Bitbucket.",
-        silenceOngoing:
-          "{{source}} liefert seit dem {{from}} keine Daten, obwohl Builds laufen: Ereignisse gehen verloren. Darum bleiben die PR-Zahlen ohne Urteil.",
-        silenceOngoingProduct:
-          "{{source}} liefert seit dem {{from}} keine Daten, obwohl Builds laufen: Ereignisse gehen verloren. Darum bleiben die PR-Zahlen ohne Urteil, und auch Deploys und Builds: Sie finden ihr Projekt nur über Bitbucket.",
+          " Darum bleiben die PR-Zahlen ohne Urteil, und auch Deploys und Builds: Sie finden ihr Projekt nur über Bitbucket.",
         silent_end:
           "{{source}} liefert seit dem {{from}} bis zum Ende des Zeitraums keine Daten mehr. Zu diesen Zahlen sagt die Einschätzung nichts.",
       },
@@ -529,16 +523,16 @@ export const de = {
           bitbucket:
             "Nicht messbar: Bitbucket liefert für das Team keine Daten.",
           argocd: "Nicht messbar: Argo CD liefert für das Team keine Daten.",
-          noMerged:
+          no_merged:
             "Nicht messbar: In diesen Wochen wurde kein PR gemerged, der als Arbeit zählt.",
-          noRelease: "In diesen Wochen ging nichts nach {{prod}}.",
-          toProd_one:
+          no_release: "In diesen Wochen ging nichts nach {{prod}}.",
+          to_prod_one:
             "Nicht messbar: {{count, num}} PR wurde in diesen Wochen gemerged und liess sich nicht bis {{prod}} verfolgen.",
-          toProd_other:
+          to_prod_other:
             "Nicht messbar: {{count, num}} PRs wurden in diesen Wochen gemerged, keiner liess sich bis {{prod}} verfolgen.",
-          toProdRolled_one:
+          to_prod_rolled_one:
             "Nicht messbar: {{count, num}} PR aus einem Repo, das ausgerollt wird, wurde in diesen Wochen gemerged und liess sich nicht bis {{prod}} verfolgen.",
-          toProdRolled_other:
+          to_prod_rolled_other:
             "Nicht messbar: {{count, num}} PRs aus Repos, die ausgerollt werden, wurden in diesen Wochen gemerged, keiner liess sich bis {{prod}} verfolgen.",
         },
       },
@@ -610,14 +604,12 @@ export const de = {
           botBranch_one: "{{k}} von {{n}} Bot-Branch",
           botBranch_other: "{{k}} von {{n}} Bot-Branches",
         },
-        more_one: "{{count}} mehr anzeigen",
-        more_other: "{{count}} mehr anzeigen",
+        more: "{{count}} mehr anzeigen",
         less: "weniger zeigen",
         since: "seit dem {{date}}",
         sinceAtLeast: "spätestens seit dem {{date}}",
         asOf: "Stand {{date}}",
-        unjudged_one: "{{n}} {{unit}} mit zu wenig Daten",
-        unjudged_other: "{{n}} {{unit}} mit zu wenig Daten",
+        unjudged: "{{n}} {{unit}} mit zu wenig Daten",
         held: "(knapp unter der Grenze, darum noch genannt)",
         twoSprints: "(seit zwei Sprints oder länger)",
         folded:
@@ -1036,14 +1028,9 @@ export const de = {
       label: {
         silent_days: "Tage ohne Daten",
         open_long: "lange offene PRs",
-        open: "offene PRs",
-        age_p50: "typisches Alter",
         failure_rate: "Builds fehlgeschlagen",
-        wasted: "CI-Zeit in fehlgeschlagenen Builds",
-        runs: "Builds",
         build_p50: "typischer erfolgreicher Build",
         build_wait_p50: "Warten auf einen Build-Agent",
-        build_work_p50: "Bauen",
         deploy_per_week: "Releases nach {{prod}} pro Woche",
         deploy_success: "erfolgreiche Deploys",
         lead_time_p50: "Zeit vom ersten Commit bis {{prod}}",
@@ -1060,36 +1047,6 @@ export const de = {
         cost_per_kloc: "Review-Aufwand pro 1000 Zeilen",
         open_prs: "offene PRs",
         first_touch: "Freigaben ohne Kommentar davor",
-        state_units: "genannt",
-        state_judged: "beurteilt",
-        state_threshold: "Schwelle des Teams",
-        state_no_release: "Tage seit dem letzten Release",
-        state_release_due: "Tage seit dem letzten Release",
-        state_not_on_prod: "Tage seit dem Merge des ältesten PRs",
-        state_slow_to_prod: "typische Tage bis {{prod}}",
-        state_merge_pause: "freigegebene PRs, am Ende der Woche offen",
-        state_approved_waiting: "Arbeitstage, die der älteste PR wartet",
-        state_bot_loop: "fehlgeschlagene Builds in Folge",
-        state_untraced: "PRs nicht zuordenbar",
-        state_unattributed: "Releases ohne Projekt",
-        state_no_prod_stage: "gemeldete Stages",
-        state_deploy_failing: "Arbeitstage ohne erfolgreiches Deploy",
-        state_deploy_failures:
-          "Male, in denen Deploys hintereinander scheiterten",
-        state_first_review_wait: "Arbeitstage ohne erstes Review",
-        state_trunk_failing: "Arbeitstage fehlgeschlagen",
-        state_branch_failing: "fehlgeschlagene Builds in Folge",
-        state_flaky_builds: "unzuverlässige Builds",
-        state_long_builds: "Minuten pro erfolgreichem Build",
-        state_release_failing: "Release-Builds fehlgeschlagen",
-        state_builds_silent: "PRs gemerged ohne gemeldeten Build",
-        state_big_prs: "PRs über der Zeilenschwelle",
-        state_fast_approval: "grosse PRs schnell freigegeben",
-        state_unapproved: "PRs ohne Freigabe",
-        state_late_decline: "PRs nach langer Arbeit abgelehnt",
-        state_branch_life: "Arbeitstage bis der PR bereit ist",
-        state_branch_open: "Tage ohne PR",
-        state_branch_silent: "Branches ohne Bewegung",
       },
       waiting: {
         draft: "Entwurf",
@@ -1184,11 +1141,8 @@ export const de = {
         "{{traced, num}} von {{count, num}} gemergten PR bis {{prod}} verfolgt",
       traced_other:
         "{{traced, num}} von {{count, num}} gemergten PRs bis {{prod}} verfolgt",
-      notYet_one: "{{count, num}} noch nicht auf {{prod}}",
-      notYet_other: "{{count, num}} noch nicht auf {{prod}}",
-      unmeasured_one:
-        "{{count, num}} davon ohne bekannten ersten Commit, nicht in der Zeit eingerechnet",
-      unmeasured_other:
+      notYet: "{{count, num}} noch nicht auf {{prod}}",
+      unmeasured:
         "{{count, num}} davon ohne bekannten ersten Commit, nicht in der Zeit eingerechnet",
     },
     dsucc: {
@@ -1622,8 +1576,7 @@ export const de = {
       "{{count, num}} Builds ohne Repo: Weder ihr Commit noch ihr Pipeline-Name nennt eines. In der Ansicht des ganzen Teams gezählt, in keiner Projektansicht.",
     botRuns_one: "Bot-Builds: {{count, num}} Build, {{h}} CI-Zeit",
     botRuns_other: "Bot-Builds: {{count, num}} Builds, {{h}} CI-Zeit",
-    botRunsFailed_one: ", davon {{count, num}} fehlgeschlagen ({{h}})",
-    botRunsFailed_other: ", davon {{count, num}} fehlgeschlagen ({{h}})",
+    botRunsFailed: ", davon {{count, num}} fehlgeschlagen ({{h}})",
     botRunsRest:
       ". Kosten, kein Befund: in keiner anderen Zahl dieses Abschnitts.",
     noRuns: "Keine abgeschlossenen Builds im Zeitraum.",

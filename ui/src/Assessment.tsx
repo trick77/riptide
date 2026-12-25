@@ -966,15 +966,6 @@ function TallyCount({
   );
 }
 
-// The words for each reason the backend gives a period as not measurable.
-const NOT_MEASURABLE = {
-  bitbucket: "bitbucket",
-  argocd: "argocd",
-  no_merged: "noMerged",
-  no_release: "noRelease",
-  to_prod: "toProd",
-} as const;
-
 // What limits the assessment, one sentence each, in the backend's order of
 // the reasons: no previous period to compare with, the holes in the sources'
 // data with their dates, and why the period could not be measured, as the
@@ -995,7 +986,11 @@ function limitLines(t: TFunction, a: AssessmentData, m: Metrics): string[] {
     );
   // In a product view Bitbucket's lost events leave the deploys and builds
   // uncompared too: they reach a product through its commits.
-  const view = m.product ? "Product" : "";
+  const uncompared = t(
+    m.product
+      ? "overview.assess.limit.silenceProduct"
+      : "overview.assess.limit.silence",
+  );
   for (const l of a.limits) {
     const source = t(`overview.assess.source.${l.source}`, {
       defaultValue: l.source,
@@ -1008,16 +1003,10 @@ function limitLines(t: TFunction, a: AssessmentData, m: Metrics): string[] {
       );
     else if (l.kind === "silence")
       lines.push(
-        l.to == null
-          ? t(`overview.assess.limit.silenceOngoing${view}`, {
-              source,
-              from: day(l.from),
-            })
-          : t(`overview.assess.limit.silence${view}`, {
-              source,
-              from: day(l.from),
-              to: day(l.to),
-            }),
+        (l.to == null
+          ? t("page.lostOngoing", { source, from: day(l.from) })
+          : t("page.lost", { source, from: day(l.from), to: day(l.to) })) +
+          uncompared,
       );
     else
       lines.push(
@@ -1027,10 +1016,10 @@ function limitLines(t: TFunction, a: AssessmentData, m: Metrics): string[] {
   if (a.not_measurable) {
     // The PRs traced are those of repos that are rolled out: with library
     // PRs left out, the sentence says so.
-    const key = NOT_MEASURABLE[a.not_measurable];
+    const why = a.not_measurable;
     lines.push(
       t(
-        `overview.assess.reason.notMeasurable.${key === "toProd" && a.library > 0 ? "toProdRolled" : key}`,
+        `overview.assess.reason.notMeasurable.${why === "to_prod" && a.library > 0 ? "to_prod_rolled" : why}`,
         {
           count: a.coverage.to_prod.n,
           prod: stage(m.delivery.production_stage),

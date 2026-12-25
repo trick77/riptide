@@ -24,7 +24,8 @@ import {
 } from "./repostrip";
 import { num, weekSpan } from "./format";
 import i18n from "./i18n";
-import { analysisStatus, facts, metrics, trends } from "./test/fixtures";
+import { metrics, trends } from "./test/fixtures";
+import { mockFetch } from "./test/page";
 import { TrendChart } from "./trends";
 
 const t = i18n.t.bind(i18n);
@@ -284,7 +285,6 @@ describe("ranking", () => {
     expect(
       within(rank).getByText("obwohl daran gearbeitet wurde"),
     ).toBeInTheDocument();
-    expect(within(rank).queryByText(/beim Projekt des Repos/)).toBeNull();
     // A heading that says all has no sub-line, never a key.
     expect(rank.textContent).not.toMatch(/repos\.groupSub/);
     // How a row writes its releases is the backend's: the count over its
@@ -399,9 +399,6 @@ describe("ranking", () => {
     // Nothing of it on production, said without the breach's red.
     const lying = within(row).getByText("kein PR auf PROD");
     expect(lying.className).not.toMatch(/danger/);
-    expect(
-      within(rank).queryByText(/kein Release des Projekts nach/),
-    ).toBeNull();
   });
 
   // The count over the weeks reads as German counts them, and a rate of
@@ -663,19 +660,7 @@ describe("deep links", () => {
     const into = vi.fn();
     Element.prototype.scrollIntoView = into;
     const m = metrics(12);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (raw: string) => {
-        const url = new URL(raw, "http://riptide.test");
-        if (url.pathname === "/api/teams")
-          return new Response(JSON.stringify({ teams: ["team-a"] }));
-        if (url.pathname === "/api/facts")
-          return new Response(JSON.stringify(facts()));
-        if (url.pathname === "/api/analysis")
-          return new Response(JSON.stringify(analysisStatus()));
-        return new Response(JSON.stringify(m));
-      }),
-    );
+    mockFetch(() => m, ["team-a"]);
     render(<App />);
     await screen.findAllByText(/KW 35–46/);
     // Landed on the section once the numbers were in.

@@ -421,7 +421,6 @@ describe("state wording", () => {
       "PROD",
     );
     expect(title).toContain("Ohne Freigabe gemerged");
-    expect(title).not.toContain("genannt");
   });
   it("shows an unknown code as sent", () => {
     const untraced = card("untraced", {}, { threshold: null });

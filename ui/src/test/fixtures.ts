@@ -29,6 +29,7 @@ import type {
   Trends,
   TrendSeries,
   TrendWeek,
+  WaitingCounts,
   Week,
 } from "../api";
 
@@ -63,7 +64,7 @@ export const spread = (n: number, p50: number, p90 = p50): Spread => ({
 });
 
 // No run reports its agent time: n 0, nulls rather than 0.
-export const noSpread = (): Spread => ({ n: 0, p50: null, p90: null });
+const noSpread = (): Spread => ({ n: 0, p50: null, p90: null });
 
 // The backend's stage histogram edges: 5 min to 28 days, log-spaced.
 export const STAGE_BOUNDS = [
@@ -200,6 +201,16 @@ export function undirected(
 }
 
 const lowSample = change("none", null, "low_sample");
+
+// What open PRs wait on: 0 where not said.
+export const waits = (o: Partial<WaitingCounts>): WaitingCounts => ({
+  draft: 0,
+  first_review: 0,
+  review: 0,
+  changes: 0,
+  merge: 0,
+  ...o,
+});
 
 // The trends over the previous n weeks and these n, then the running week:
 // Bitbucket's first previous week before its data, a lost week in the
@@ -815,21 +826,9 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       inactive: 1,
       unknown: 0,
       age: { n: 3, p50: 9 * 86400, p90: 28 * 86400 },
-      waiting: { draft: 0, first_review: 3, review: 0, changes: 0, merge: 1 },
-      long_waiting: {
-        draft: 0,
-        first_review: 2,
-        review: 0,
-        changes: 0,
-        merge: 1,
-      },
-      jammed_waiting: {
-        draft: 0,
-        first_review: 2,
-        review: 0,
-        changes: 0,
-        merge: 1,
-      },
+      waiting: waits({ first_review: 3, merge: 1 }),
+      long_waiting: waits({ first_review: 2, merge: 1 }),
+      jammed_waiting: waits({ first_review: 2, merge: 1 }),
       repos: [
         {
           repo: "kasse/kasse-api",
@@ -837,20 +836,8 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
           long: 3,
           jammed: true,
           age: { n: 3, p50: 12 * 86400, p90: 28 * 86400 },
-          waiting: {
-            draft: 0,
-            first_review: 2,
-            review: 0,
-            changes: 0,
-            merge: 1,
-          },
-          long_waiting: {
-            draft: 0,
-            first_review: 2,
-            review: 0,
-            changes: 0,
-            merge: 1,
-          },
+          waiting: waits({ first_review: 2, merge: 1 }),
+          long_waiting: waits({ first_review: 2, merge: 1 }),
           inactive: 1,
         },
         {
@@ -859,20 +846,8 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
           long: 0,
           jammed: false,
           age: { n: 1, p50: 2 * 86400, p90: 2 * 86400 },
-          waiting: {
-            draft: 0,
-            first_review: 1,
-            review: 0,
-            changes: 0,
-            merge: 0,
-          },
-          long_waiting: {
-            draft: 0,
-            first_review: 0,
-            review: 0,
-            changes: 0,
-            merge: 0,
-          },
+          waiting: waits({ first_review: 1 }),
+          long_waiting: waits({}),
           inactive: 0,
         },
       ],
@@ -912,32 +887,14 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       open_prs: undirected(3),
       open_jammed: change("same", 1),
       any: true,
-      build: [
-        {
-          kind: "release",
-          success: lowSample,
-          flaky: lowSample,
-          slower: 0,
-          failing_more: 0,
-          compared: 0,
-        },
-        {
-          kind: "main",
-          success: lowSample,
-          flaky: lowSample,
-          slower: 0,
-          failing_more: 0,
-          compared: 0,
-        },
-        {
-          kind: "feature",
-          success: lowSample,
-          flaky: lowSample,
-          slower: 0,
-          failing_more: 0,
-          compared: 0,
-        },
-      ],
+      build: (["release", "main", "feature"] as const).map((kind) => ({
+        kind,
+        success: lowSample,
+        flaky: lowSample,
+        slower: 0,
+        failing_more: 0,
+        compared: 0,
+      })),
     },
     running_week: {
       week: {
@@ -1188,7 +1145,7 @@ export function assessment(): Assessment {
       fact("pr_jam:kasse/kasse-api.open", "open", "count", 7),
       fact("pr_jam:kasse/kasse-api.age", "age_p50", "seconds", 12 * 86400),
     ],
-    waiting: { draft: 0, first_review: 4, review: 0, changes: 1, merge: 0 },
+    waiting: waits({ first_review: 4, changes: 1 }),
   });
   const slow = signal({
     id: "slower_build:feature:kasse/kasse-web",
@@ -1585,6 +1542,8 @@ export function analysedStatus(
   o: Partial<AnalysisStatus> = {},
 ): AnalysisStatus {
   const de = analysisText();
+  const { layout } = analysisStatus();
+  const [merged, resolved, agentWait] = layout.cards;
   return analysisStatus({
     state: "fresh",
     enabled: true,
@@ -1592,36 +1551,17 @@ export function analysedStatus(
     // As the backend lays out analysisText(): what it words, the agent wait
     // spotted without words.
     layout: {
-      blocks: [],
-      focus: [
-        { repo: "kasse/kasse-api", lever: "walk_prs", tab: "prs" },
-        { repo: "kasse/kasse-web", lever: "inspect_build_log", tab: "runs" },
-      ],
+      ...layout,
       cards: [
-        {
-          signal: "change:merged_per_week",
-          column: "good",
-          lever: "name_what_helped",
-        },
+        merged,
         {
           signal: "change:review_time",
           column: "bad",
           lever: "find_what_changed",
         },
-        {
-          signal: "resolved:failing_more:feature:kasse/policy",
-          column: "done",
-          lever: "",
-        },
+        resolved,
       ],
-      also: [
-        {
-          signal: "agent_wait:feature",
-          column: "bad",
-          lever: "platform_agents",
-        },
-      ],
-      tally: { good: 1, done: 1, bad: 4, hint: 0, limit: 0, talk: 1 },
+      also: [agentWait],
     },
     analysis: {
       id: 7,

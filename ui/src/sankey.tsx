@@ -155,69 +155,46 @@ export function Sankey({
             onMouseLeave={() => setHover(null)}
           />
         ))}
-        {geo.L.map((p) => (
-          <g key={p.node.key}>
-            <rect
-              x={X0}
-              y={p.y}
-              width={NW}
-              height={Math.max(2, p.h)}
-              rx="3"
-              fill={p.node.color}
-            />
-            <text
-              x={X0 - 8}
-              y={p.labelY}
-              textAnchor="end"
-              fontSize="12"
-              fill="var(--color-ink-dim)"
-            >
-              {p.node.label}
-            </text>
-            <text
-              x={X0 - 8}
-              y={p.labelY + 14}
-              textAnchor="end"
-              fontSize="10.5"
-              fill="var(--color-muted)"
-            >
-              {p.node.value}
-            </text>
-          </g>
-        ))}
-        {geo.R.map((p) => (
-          <g key={p.node.key}>
-            <rect
-              x={X1}
-              y={p.y}
-              width={NW}
-              height={Math.max(2, p.h)}
-              rx="3"
-              fill={p.node.hatch ? `url(#${uid}-hatch)` : p.node.color}
-              stroke={p.node.hatch ? p.node.color : undefined}
-            />
-            <text
-              x={X1 + NW + 8}
-              y={p.labelY}
-              fontSize="12"
-              fill={
-                p.node.danger
-                  ? "var(--color-danger-ink)"
-                  : "var(--color-ink-dim)"
-              }
-            >
-              {p.node.label}
-            </text>
-            <text
-              x={X1 + NW + 8}
-              y={p.labelY + 14}
-              fontSize="10.5"
-              fill="var(--color-muted)"
-            >
-              {p.node.value}
-            </text>
-          </g>
-        ))}
+        {[
+          { slots: geo.L, x: X0, textX: X0 - 8, anchor: "end" as const },
+          { slots: geo.R, x: X1, textX: X1 + NW + 8, anchor: undefined },
+        ].map(({ slots, x, textX, anchor }) =>
+          slots.map((p) => (
+            <g key={p.node.key}>
+              <rect
+                x={x}
+                y={p.y}
+                width={NW}
+                height={Math.max(2, p.h)}
+                rx="3"
+                fill={p.node.hatch ? `url(#${uid}-hatch)` : p.node.color}
+                stroke={p.node.hatch ? p.node.color : undefined}
+              />
+              <text
+                x={textX}
+                y={p.labelY}
+                textAnchor={anchor}
+                fontSize="12"
+                fill={
+                  p.node.danger
+                    ? "var(--color-danger-ink)"
+                    : "var(--color-ink-dim)"
+                }
+              >
+                {p.node.label}
+              </text>
+              <text
+                x={textX}
+                y={p.labelY + 14}
+                textAnchor={anchor}
+                fontSize="10.5"
+                fill="var(--color-muted)"
+              >
+                {p.node.value}
+              </text>
+            </g>
+          )),
+        )}
       </svg>
       {shown && (
         <div

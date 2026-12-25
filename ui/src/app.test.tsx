@@ -11,11 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type {
   AnalysisStatus,
-  Facts,
+  Assessment,
   FlowOutcome,
   Metrics,
   RunKind,
   Signal,
+  WaitingCounts,
 } from "./api";
 import { Build } from "./Build";
 import { DayCalendar } from "./calendar";
@@ -23,7 +24,6 @@ import { Costs } from "./Costs";
 import { ciHours, dur, fullDate, num } from "./format";
 import { Flow } from "./Flow";
 import { FoldsContext } from "./folds";
-import { stepLook } from "./heatmap";
 import { initialLanguage } from "./i18n";
 import { keepLabels } from "./marimekko";
 import { parseState, stateQuery } from "./state";
@@ -39,97 +39,18 @@ import {
   deployFact,
   facts,
   metrics,
-  noSpread,
   prFact,
   STAGE_BOUNDS,
   spread,
   undirected,
+  waits,
 } from "./test/fixtures";
-
-type Answer = Metrics | Facts | AnalysisStatus | Response;
-
-// The sample team's answers: per product and search as the backend
-// would compute them.
-function sample(url: URL): Answer {
-  const weeks = Number(url.searchParams.get("weeks") ?? 4);
-  const product = url.searchParams.get("product");
-  if (url.pathname === "/api/facts") {
-    const q = url.searchParams.get("q");
-    if (q === "portal")
-      return facts({
-        prs: { count: 1, rows: [facts().prs.rows[2]] },
-        deploys: { count: 0, rows: [] },
-        runs: { count: 0, rows: [] },
-      });
-    if (q === "kasse-api:1.1")
-      return facts({
-        deploys: { count: 5, rows: facts().deploys.rows },
-      });
-    return facts();
-  }
-  const m = metrics(weeks);
-  if (product === "portal") {
-    const empty = metrics(weeks);
-    return {
-      ...m,
-      product: "portal",
-      delivery: {
-        ...m.delivery,
-        frequency: {
-          ...m.delivery.frequency,
-          releases: 0,
-          syncs: 0,
-          first_seen: 0,
-          resyncs: 0,
-          per_week: 0,
-          succeeded: 0,
-          failed: 0,
-          finished: 0,
-          success_rate: null,
-        },
-      },
-      build: { ...empty.build, kinds: [] },
-      costs: { ...empty.costs, rows: [] },
-    };
-  }
-  return m;
-}
-
-function mockFetch(
-  answer: (url: URL, init?: RequestInit) => Answer = sample,
-  teams = ["team-a", "team-b"],
-) {
-  const calls: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (raw: string, init?: RequestInit) => {
-      calls.push(init?.method === "POST" ? `POST ${raw}` : raw);
-      const url = new URL(raw, "http://riptide.test");
-      if (url.pathname === "/api/teams")
-        return new Response(JSON.stringify({ teams }));
-      let a = answer(url, init);
-      // The assessment answers on its own unless the test says otherwise:
-      // most answers send the metrics for every path but the facts.
-      if (
-        url.pathname === "/api/analysis" &&
-        !(a instanceof Response) &&
-        !("assessment" in a)
-      )
-        a = analysisStatus();
-      return a instanceof Response ? a : new Response(JSON.stringify(a));
-    }),
-  );
-  return calls;
-}
+import { fold, mockAnalysis, mockFetch, refused, sample } from "./test/page";
 
 const metricsCalls = (calls: string[]) =>
   calls.filter((c) => c.startsWith("/api/metrics"));
 const factsCalls = (calls: string[]) =>
   calls.filter((c) => c.startsWith("/api/facts"));
-
-// A block's fold, open or closed.
-const fold = (block: string) =>
-  document.querySelector<HTMLDetailsElement>(`details[data-fold="${block}"]`)!;
 
 // A page with every fold open, around a section rendered alone.
 function Unfolded({ children }: { children: ReactNode }) {
@@ -321,7 +242,6 @@ describe("App", () => {
     ])
       expect(why.getByText(text)).toBeInTheDocument();
     expect(screen.queryByText(/operation_phase|\.md|argocd_events/)).toBeNull();
-    expect(screen.queryByText("Hebel")).toBeNull();
     for (const name of [
       "Zeit vom ersten Commit bis PROD",
       "Erfolgreiche Deploys",
@@ -372,8 +292,7 @@ describe("App", () => {
   // The lead time's base next to the traced PRs: those without a start are
   // said, never dropped silently ("aus 1 PR" beside "3 von 3 verfolgt").
   it("says which traced PRs the lead time leaves out", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -437,11 +356,7 @@ describe("App", () => {
   });
 
   it("words the assessment with the model's text", async () => {
-    const calls = mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") return analysedStatus();
-      return metrics();
-    });
+    const calls = mockAnalysis(() => analysedStatus());
     render(<App />);
     const panel = await screen.findByTestId("assessment");
     const p = within(panel);
@@ -453,13 +368,11 @@ describe("App", () => {
     // Who worded it is nobody's business (user): no model, no LLM badge.
     expect(panel.textContent).not.toMatch(/LLM|mimo|USD/);
     // Whose it is, the weeks, the stamp and the next scheduled run, in one
-    // line; no "without the running week" aside: the whole page reads
-    // closed weeks.
+    // line.
     const stampLine = p.getByText(/^Team team-a, /);
     expect(stampLine.textContent).toMatch(
       /^Team team-a, alle Projekte, KW \d+–\d+ \(\d\d\.\d\d\.–\d\d\.\d\d\.\)\. Einschätzung vom .*, automatisch\. Nächste: .*\.$/,
     );
-    expect(p.queryByTitle("ohne die laufende Woche")).toBeNull();
     // The gate once, as a limit with its date in the weeks' zone.
     const limits = p.getByRole("note", {
       name: "Was diese Einschätzung einschränkt",
@@ -584,17 +497,13 @@ describe("App", () => {
 
   it("asks for an assessment and shows it running", async () => {
     let asked = false;
-    const calls = mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST") asked = true;
-        return analysisStatus({
-          state: "none",
-          enabled: true,
-          running: asked,
-        });
-      }
-      return metrics();
+    const calls = mockAnalysis((init) => {
+      if (init?.method === "POST") asked = true;
+      return analysisStatus({
+        state: "none",
+        enabled: true,
+        running: asked,
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -606,36 +515,45 @@ describe("App", () => {
     ]);
   });
 
-  it("drops an ask's answer for a view left meanwhile", async () => {
-    const calls = mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return analysisStatus({ state: "none", enabled: true });
-      return metrics();
-    });
-    // The POST answers only when the test says so: after the switch.
+  // The 4-week POST hangs until released; the 12-week one fails at once.
+  function holdAsk(): (r: Response) => void {
     const inner = globalThis.fetch;
     let release: (r: Response) => void = () => {};
     vi.stubGlobal(
       "fetch",
-      vi.fn((raw: string, init?: RequestInit) =>
-        init?.method === "POST"
-          ? new Promise<Response>((r) => {
-              release = r;
-            })
-          : inner(raw, init),
-      ),
+      vi.fn((raw: string, init?: RequestInit) => {
+        if (init?.method !== "POST") return inner(raw, init);
+        if (/weeks=12/.test(raw))
+          return Promise.resolve(refused(429, "cooling down"));
+        return new Promise<Response>((r) => {
+          release = r;
+        });
+      }),
     );
-    render(<App />);
-    const p = within(await screen.findByTestId("assessment"));
-    fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
+    return (r) => release(r);
+  }
+
+  // Switches to the 12-week view and returns its panel, not the skeleton
+  // before it.
+  async function to12Weeks(calls: string[]) {
     fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
       ).toBe(true),
     );
-    await screen.findByTestId("assessment");
+    return within(await screen.findByTestId("assessment"));
+  }
+
+  it("drops an ask's answer for a view left meanwhile", async () => {
+    const calls = mockAnalysis(() =>
+      analysisStatus({ state: "none", enabled: true }),
+    );
+    const release = holdAsk();
+    render(<App />);
+    const p = within(await screen.findByTestId("assessment"));
+    fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
+    await to12Weeks(calls);
     await act(async () =>
       release(
         new Response(
@@ -655,16 +573,9 @@ describe("App", () => {
   });
 
   it("says an ask failed for its view only", async () => {
-    const calls = mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST")
-          return new Response(JSON.stringify({ detail: "cooling down" }), {
-            status: 429,
-          });
-        return analysisStatus({ state: "none", enabled: true });
-      }
-      return metrics();
+    const calls = mockAnalysis((init) => {
+      if (init?.method === "POST") return refused(429, "cooling down");
+      return analysisStatus({ state: "none", enabled: true });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -672,61 +583,24 @@ describe("App", () => {
     expect(
       await p.findByText(/Einschätzung nicht gestartet: .*cooling down/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
-      ).toBe(true),
-    );
-    // The 12-week panel itself, not the skeleton before it.
-    await screen.findByTestId("assessment");
+    await to12Weeks(calls);
     expect(
       screen.queryByText(/Einschätzung nicht gestartet/),
     ).not.toBeInTheDocument();
   });
 
   it("keeps a view's ask failure past a late one of another view", async () => {
-    const calls = mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return analysisStatus({ state: "none", enabled: true });
-      return metrics();
-    });
-    // The 4-week POST hangs until released; the 12-week one fails at once.
-    const inner = globalThis.fetch;
-    let release: (r: Response) => void = () => {};
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((raw: string, init?: RequestInit) => {
-        if (init?.method !== "POST") return inner(raw, init);
-        if (/weeks=12/.test(raw))
-          return Promise.resolve(
-            new Response(JSON.stringify({ detail: "cooling down" }), {
-              status: 429,
-            }),
-          );
-        return new Promise<Response>((r) => {
-          release = r;
-        });
-      }),
+    const calls = mockAnalysis(() =>
+      analysisStatus({ state: "none", enabled: true }),
     );
+    const release = holdAsk();
     render(<App />);
     let p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
-    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
-      ).toBe(true),
-    );
-    p = within(await screen.findByTestId("assessment"));
+    p = await to12Weeks(calls);
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
     await p.findByText(/Einschätzung nicht gestartet: .*cooling down/);
-    await act(async () =>
-      release(
-        new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
-      ),
-    );
+    await act(async () => release(refused(500, "boom")));
     expect(
       p.getByText(/Einschätzung nicht gestartet: .*cooling down/),
     ).toBeInTheDocument();
@@ -734,17 +608,10 @@ describe("App", () => {
 
   it("drops an ask failure once its view's status reloads", async () => {
     let gets = 0;
-    const calls = mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST")
-          return new Response(JSON.stringify({ detail: "already running" }), {
-            status: 409,
-          });
-        gets++;
-        return analysisStatus({ state: "none", enabled: true });
-      }
-      return metrics();
+    const calls = mockAnalysis((init) => {
+      if (init?.method === "POST") return refused(409, "already running");
+      gets++;
+      return analysisStatus({ state: "none", enabled: true });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -752,13 +619,7 @@ describe("App", () => {
     expect(
       await p.findByText(/Einschätzung nicht gestartet: .*already running/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
-      ).toBe(true),
-    );
-    await screen.findByTestId("assessment");
+    await to12Weeks(calls);
     const before = gets;
     fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // Back on the 4-week view with its status loaded anew.
@@ -771,20 +632,14 @@ describe("App", () => {
 
   it("asks once on a double click", async () => {
     let posts = 0;
-    const calls = mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST" && ++posts > 1)
-          return new Response(JSON.stringify({ detail: "already running" }), {
-            status: 409,
-          });
-        return analysisStatus({
-          state: "none",
-          enabled: true,
-          running: posts > 0,
-        });
-      }
-      return metrics();
+    const calls = mockAnalysis((init) => {
+      if (init?.method === "POST" && ++posts > 1)
+        return refused(409, "already running");
+      return analysisStatus({
+        state: "none",
+        enabled: true,
+        running: posts > 0,
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -826,23 +681,17 @@ describe("App", () => {
 
   it("reloads the status after an ask that found a run going", async () => {
     let started = false;
-    mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        // Someone else's run started meanwhile: the POST finds it going.
-        if (init?.method === "POST") {
-          started = true;
-          return new Response(JSON.stringify({ detail: "already running" }), {
-            status: 409,
-          });
-        }
-        return analysisStatus({
-          state: "none",
-          enabled: true,
-          running: started,
-        });
+    mockAnalysis((init) => {
+      // Someone else's run started meanwhile: the POST finds it going.
+      if (init?.method === "POST") {
+        started = true;
+        return refused(409, "already running");
       }
-      return metrics();
+      return analysisStatus({
+        state: "none",
+        enabled: true,
+        running: started,
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -856,16 +705,9 @@ describe("App", () => {
   });
 
   it("keeps an ask failure past a status sent before it", async () => {
-    mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST")
-          return new Response(JSON.stringify({ detail: "already running" }), {
-            status: 409,
-          });
-        return analysisStatus({ state: "none", enabled: true });
-      }
-      return metrics();
+    mockAnalysis((init) => {
+      if (init?.method === "POST") return refused(409, "already running");
+      return analysisStatus({ state: "none", enabled: true });
     });
     render(<App />);
     await screen.findByTestId("assessment");
@@ -887,13 +729,9 @@ describe("App", () => {
 
   it("keeps an ask's run past a status sent before it", async () => {
     let asked = false;
-    mockFetch((url, init) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        if (init?.method === "POST") asked = true;
-        return analysisStatus({ state: "none", enabled: true, running: asked });
-      }
-      return metrics();
+    mockAnalysis((init) => {
+      if (init?.method === "POST") asked = true;
+      return analysisStatus({ state: "none", enabled: true, running: asked });
     });
     render(<App />);
     await screen.findByTestId("assessment");
@@ -914,40 +752,14 @@ describe("App", () => {
   });
 
   it("shows a view's late ask failure past another view's", async () => {
-    const calls = mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return analysisStatus({ state: "none", enabled: true });
-      return metrics();
-    });
-    // The 4-week POST hangs until released; the 12-week one fails at once.
-    const inner = globalThis.fetch;
-    let release: (r: Response) => void = () => {};
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((raw: string, init?: RequestInit) => {
-        if (init?.method !== "POST") return inner(raw, init);
-        if (/weeks=12/.test(raw))
-          return Promise.resolve(
-            new Response(JSON.stringify({ detail: "cooling down" }), {
-              status: 429,
-            }),
-          );
-        return new Promise<Response>((r) => {
-          release = r;
-        });
-      }),
+    const calls = mockAnalysis(() =>
+      analysisStatus({ state: "none", enabled: true }),
     );
+    const release = holdAsk();
     render(<App />);
     let p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
-    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
-      ).toBe(true),
-    );
-    p = within(await screen.findByTestId("assessment"));
+    p = await to12Weeks(calls);
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
     await p.findByText(/Einschätzung nicht gestartet: .*cooling down/);
     fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
@@ -960,11 +772,7 @@ describe("App", () => {
       ).toHaveLength(2),
     );
     p = within(await screen.findByTestId("assessment"));
-    await act(async () =>
-      release(
-        new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
-      ),
-    );
+    await act(async () => release(refused(500, "boom")));
     expect(
       p.getByText(/Einschätzung nicht gestartet: .*boom/),
     ).toBeInTheDocument();
@@ -974,21 +782,17 @@ describe("App", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let polls = 0;
-      mockFetch((url) => {
-        if (url.pathname === "/api/facts") return facts();
-        if (url.pathname === "/api/analysis") {
-          polls++;
-          if (polls === 1)
-            return analysisStatus({
-              state: "none",
-              enabled: true,
-              running: true,
-            });
-          // A gateway hiccup mid-run, then the finished analysis.
-          if (polls === 2) return new Response("bad gateway", { status: 502 });
-          return analysedStatus();
-        }
-        return metrics();
+      mockAnalysis(() => {
+        polls++;
+        if (polls === 1)
+          return analysisStatus({
+            state: "none",
+            enabled: true,
+            running: true,
+          });
+        // A gateway hiccup mid-run, then the finished analysis.
+        if (polls === 2) return new Response("bad gateway", { status: 502 });
+        return analysedStatus();
       });
       render(<App />);
       const p = within(await screen.findByTestId("assessment"));
@@ -1141,35 +945,33 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  // The focus with counts in the jam's waits.
+  const withWaiting = (
+    focus: Assessment["focus"],
+    counts: Partial<WaitingCounts>,
+  ) =>
+    focus.map((f) =>
+      f.waiting ? { ...f, waiting: { ...f.waiting, ...counts } } : f,
+    );
+
   it("says what all wait on", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        const l = analysisStatus().layout;
-        return analysisStatus({
-          enabled: true,
-          // Without an earlier assessment nothing can be resolved.
-          layout: {
-            ...l,
-            cards: l.cards.filter((c) => c.column !== "done"),
-            tally: { ...l.tally, done: 0 },
-          },
-          assessment: {
-            ...a,
-            compared: false,
-            focus: a.focus.map((f) =>
-              f.waiting
-                ? {
-                    ...f,
-                    waiting: { ...f.waiting, first_review: 0, changes: 3 },
-                  }
-                : f,
-            ),
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const a = assessment();
+      const l = analysisStatus().layout;
+      return analysisStatus({
+        enabled: true,
+        // Without an earlier assessment nothing can be resolved.
+        layout: {
+          ...l,
+          cards: l.cards.filter((c) => c.column !== "done"),
+          tally: { ...l.tally, done: 0 },
+        },
+        assessment: {
+          ...a,
+          compared: false,
+          focus: withWaiting(a.focus, { first_review: 0, changes: 3 }),
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1190,32 +992,26 @@ describe("App", () => {
   ])(
     "says nothing runs without evidence of what runs, with %s",
     async (_, worded) => {
-      mockFetch((url) => {
-        if (url.pathname === "/api/facts") return facts();
-        if (url.pathname === "/api/analysis") {
-          const a = assessment();
-          const base = worded ? analysedStatus() : analysisStatus();
-          const keep = (s: { tone: string }) => s.tone !== "good";
-          return {
-            ...base,
-            assessment: {
-              ...a,
-              signals: a.signals.filter(keep),
-              limits: [],
-              quiet_reasons: worded
-                ? ["findings"]
-                : ["no_baseline", "findings"],
-              limited: !worded,
-            },
-            layout: {
-              ...base.layout,
-              cards: base.layout.cards.filter((c) => c.column === "bad"),
-              // The backend's tally: its gains it never had.
-              tally: { good: 0, done: 0, bad: 4, hint: 0, limit: 0, talk: 1 },
-            },
-          };
-        }
-        return metrics();
+      mockAnalysis(() => {
+        const a = assessment();
+        const base = worded ? analysedStatus() : analysisStatus();
+        const keep = (s: { tone: string }) => s.tone !== "good";
+        return {
+          ...base,
+          assessment: {
+            ...a,
+            signals: a.signals.filter(keep),
+            limits: [],
+            quiet_reasons: worded ? ["findings"] : ["no_baseline", "findings"],
+            limited: !worded,
+          },
+          layout: {
+            ...base.layout,
+            cards: base.layout.cards.filter((c) => c.column === "bad"),
+            // The backend's tally: its gains it never had.
+            tally: { good: 0, done: 0, bad: 4, hint: 0, limit: 0, talk: 1 },
+          },
+        };
       });
       render(<App />);
       const p = within(await screen.findByTestId("assessment"));
@@ -1324,140 +1120,136 @@ describe("App", () => {
         drivers: [],
         state: st,
       }) as unknown as Signal;
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const base = analysisStatus();
-        const signals = [
-          state(
-            "state:no_release",
-            "attention",
-            card(
-              "no_release",
-              "project",
-              [
-                unit("kasse", 41, { query: "kasse-prod" }),
-                unit("lager", 31, { names: ["lager-prod"] }),
-                unit("portal", 29, { count: 1, names: ["portal-prod"] }),
-              ],
-              [unit("tools", 29.5, { names: ["tools-prod"] })],
-              { key: "release_breach_days", value: 28, unit: "days" },
-            ),
-            "state",
-            // The team's release rate got notably worse: the backend folds
-            // it onto the card that speaks for it.
+    mockAnalysis(() => {
+      const base = analysisStatus();
+      const signals = [
+        state(
+          "state:no_release",
+          "attention",
+          card(
+            "no_release",
+            "project",
             [
-              fact("change:deploy_frequency.value", {
-                label: "deploy_per_week",
-                unit: "per_week",
-                value: 0.5,
-                prev: 2,
-                verdict: "worse",
-                magnitude: "notable",
+              unit("kasse", 41, { query: "kasse-prod" }),
+              unit("lager", 31, { names: ["lager-prod"] }),
+              unit("portal", 29, { count: 1, names: ["portal-prod"] }),
+            ],
+            [unit("tools", 29.5, { names: ["tools-prod"] })],
+            { key: "release_breach_days", value: 28, unit: "days" },
+          ),
+          "state",
+          // The team's release rate got notably worse: the backend folds
+          // it onto the card that speaks for it.
+          [
+            fact("change:deploy_frequency.value", {
+              label: "deploy_per_week",
+              unit: "per_week",
+              value: 0.5,
+              prev: 2,
+              verdict: "worse",
+              magnitude: "notable",
+            }),
+          ],
+        ),
+        state(
+          "state:bot_loop",
+          "hint",
+          card(
+            "bot_loop",
+            "branch",
+            [
+              unit("kasse/kasse-api:renovate/lib-2.x", 23, {
+                ci_seconds: 7200,
+                names: [],
+                query: "kasse-api/renovate%2Flib-2.x",
               }),
             ],
+            [],
+            { key: "bot_loop_failures", value: 10, unit: "count" },
+            "runs",
+            "count",
           ),
-          state(
-            "state:bot_loop",
-            "hint",
-            card(
-              "bot_loop",
-              "branch",
-              [
-                unit("kasse/kasse-api:renovate/lib-2.x", 23, {
-                  ci_seconds: 7200,
-                  names: [],
-                  query: "kasse-api/renovate%2Flib-2.x",
-                }),
-              ],
-              [],
-              { key: "bot_loop_failures", value: 10, unit: "count" },
-              "runs",
-              "count",
-            ),
-          ),
-          state(
-            "state:untraced",
-            "limit",
-            card(
-              "untraced",
-              "repo",
-              [
-                unit("kasse/kasse-web", 2, {
-                  of: 9,
-                  reason: "in_silence",
-                  names: [],
-                  query: "kasse/kasse-web",
-                }),
-              ],
-              [],
-              null,
-              "prs",
-              "count",
-            ),
-          ),
-          state("future:thing", "hint", null, "future_kind"),
-          // A unit kind the page does not know yet.
-          state(
-            "state:long_builds",
-            "hint",
-            card(
-              "long_builds",
-              "pipeline",
-              [unit("kasse-api/main", 24, { names: [] })],
-              [],
-              { key: "build_minutes", value: 15, unit: "minutes" },
-              "runs",
-              "count",
-            ),
-          ),
-          // A state resolved: its units clear again.
-          {
-            ...state("resolved:state:unapproved", "good", null, "resolved"),
-            metric: "state:unapproved",
-            source: "bitbucket",
-          } as Signal,
-        ];
-        return {
-          ...base,
-          assessment: {
-            ...base.assessment,
-            // The period's last day: what the cards were judged as of.
-            period: { ...base.assessment.period, last_day: "2026-11-08" },
-            signals,
-          },
-          layout: {
-            focus: [],
-            cards: [
-              {
-                signal: "state:no_release",
-                column: "bad",
-                lever: "plan_release",
-              },
-              {
-                signal: "state:bot_loop",
-                column: "hint",
-                lever: "stop_bot_loop",
-              },
-              {
-                signal: "state:untraced",
-                column: "limit",
-                lever: "check_source",
-              },
-              { signal: "future:thing", column: "future_column", lever: "" },
-              { signal: "state:long_builds", column: "hint", lever: "" },
-              {
-                signal: "resolved:state:unapproved",
-                column: "done",
-                lever: "",
-              },
+        ),
+        state(
+          "state:untraced",
+          "limit",
+          card(
+            "untraced",
+            "repo",
+            [
+              unit("kasse/kasse-web", 2, {
+                of: 9,
+                reason: "in_silence",
+                names: [],
+                query: "kasse/kasse-web",
+              }),
             ],
-            also: [],
-            tally: { good: 0, done: 0, bad: 1, hint: 2, limit: 1, talk: 0 },
-          },
-        } as unknown as AnalysisStatus;
-      }
-      return metrics();
+            [],
+            null,
+            "prs",
+            "count",
+          ),
+        ),
+        state("future:thing", "hint", null, "future_kind"),
+        // A unit kind the page does not know yet.
+        state(
+          "state:long_builds",
+          "hint",
+          card(
+            "long_builds",
+            "pipeline",
+            [unit("kasse-api/main", 24, { names: [] })],
+            [],
+            { key: "build_minutes", value: 15, unit: "minutes" },
+            "runs",
+            "count",
+          ),
+        ),
+        // A state resolved: its units clear again.
+        {
+          ...state("resolved:state:unapproved", "good", null, "resolved"),
+          metric: "state:unapproved",
+          source: "bitbucket",
+        } as Signal,
+      ];
+      return {
+        ...base,
+        assessment: {
+          ...base.assessment,
+          // The period's last day: what the cards were judged as of.
+          period: { ...base.assessment.period, last_day: "2026-11-08" },
+          signals,
+        },
+        layout: {
+          focus: [],
+          cards: [
+            {
+              signal: "state:no_release",
+              column: "bad",
+              lever: "plan_release",
+            },
+            {
+              signal: "state:bot_loop",
+              column: "hint",
+              lever: "stop_bot_loop",
+            },
+            {
+              signal: "state:untraced",
+              column: "limit",
+              lever: "check_source",
+            },
+            { signal: "future:thing", column: "future_column", lever: "" },
+            { signal: "state:long_builds", column: "hint", lever: "" },
+            {
+              signal: "resolved:state:unapproved",
+              column: "done",
+              lever: "",
+            },
+          ],
+          also: [],
+          tally: { good: 0, done: 0, bad: 1, hint: 2, limit: 1, talk: 0 },
+        },
+      } as unknown as AnalysisStatus;
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1479,14 +1271,14 @@ describe("App", () => {
     expect(
       p.getByRole("heading", { name: "Hinweise" }).nextSibling?.textContent,
     ).toBe("kein Befund, nur zur Kenntnis");
-    const red = within(
-      p.getByText("Lange kein Release nach PROD").closest("article")!,
+    const article = (title: string) => p.getByText(title).closest("article")!;
+    const redCard = article("Lange kein Release nach PROD");
+    const red = within(redCard);
+    const limit = within(
+      article("Nicht messbar, ob gemergte PRs auf PROD sind"),
     );
     // How many it holds for is the card's number, in sight; what that is
     // derived from is behind its disclosure.
-    const redCard = p
-      .getByText("Lange kein Release nach PROD")
-      .closest("article")!;
     expect(red.getByText("4 von 9 Projekten").closest("details")).toBeNull();
     const why = disclosure(redCard, "Herleitung");
     expect(why.getByText(/^letztes Release vor 41 Tagen/)).toBeInTheDocument();
@@ -1494,18 +1286,14 @@ describe("App", () => {
     // The foot: with a lever, with rows to jump to, or not at all.
     expect(red.getByTestId("next-step")).toHaveTextContent(/^Nächster Schritt/);
     expect(
-      within(
-        p
-          .getByText("Nicht messbar, ob gemergte PRs auf PROD sind")
-          .closest("article")!,
-      )
+      limit
         .getByRole("button", { name: /in den Daten ansehen/ })
         .closest("[data-testid=next-step]"),
     ).not.toBeNull();
     expect(
-      within(
-        p.getByText("Ohne Freigabe gemerged: erledigt").closest("article")!,
-      ).queryByTestId("next-step"),
+      within(article("Ohne Freigabe gemerged: erledigt")).queryByTestId(
+        "next-step",
+      ),
     ).toBeNull();
     // Each unit: its name, then its number in the state's words.
     expect(
@@ -1549,9 +1337,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     // A bot's branch, worded as CI time; its unit word is the bot's.
     const hint = within(
-      p
-        .getByText("Bot-Branch verbraucht CI-Zeit mit fehlgeschlagenen Builds")
-        .closest("article")!,
+      article("Bot-Branch verbraucht CI-Zeit mit fehlgeschlagenen Builds"),
     );
     expect(hint.getByText("1 von 9 Bot-Branches")).toBeInTheDocument();
     expect(
@@ -1560,11 +1346,6 @@ describe("App", () => {
     expect(
       hint.getByText("Gemeldet ab 10 fehlgeschlagenen Builds in Folge."),
     ).toBeInTheDocument();
-    const limit = within(
-      p
-        .getByText("Nicht messbar, ob gemergte PRs auf PROD sind")
-        .closest("article")!,
-    );
     // Several not placeable: the reason most of them have.
     expect(
       limit.getByText(
@@ -1600,19 +1381,15 @@ describe("App", () => {
   // the backend's tally, never the cards shown. Once a gain stood as a
   // green chip under "also spotted" while the page said nothing was better.
   it("never calls a period unremarkable with a gain spotted", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const base = analysisStatus();
-        return analysisStatus({
-          layout: {
-            ...base.layout,
-            cards: base.layout.cards.filter((c) => c.column === "bad"),
-            also: base.layout.cards.filter((c) => c.column !== "bad"),
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const base = analysisStatus();
+      return analysisStatus({
+        layout: {
+          ...base.layout,
+          cards: base.layout.cards.filter((c) => c.column === "bad"),
+          also: base.layout.cards.filter((c) => c.column !== "bad"),
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1625,18 +1402,14 @@ describe("App", () => {
   // Stuck, but every finding sits with a focus repo: the heading stays, so
   // the sentence has its subject.
   it("says under its heading where stuck findings without a card are", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const base = analysisStatus();
-        return analysisStatus({
-          layout: {
-            ...base.layout,
-            cards: base.layout.cards.filter((c) => c.column !== "bad"),
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const base = analysisStatus();
+      return analysisStatus({
+        layout: {
+          ...base.layout,
+          cards: base.layout.cards.filter((c) => c.column !== "bad"),
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1644,7 +1417,6 @@ describe("App", () => {
     expect(stuck.parentElement?.nextElementSibling?.textContent).toBe(
       "Ohne eigene Karte: Die Befunde stehen weiter unten.",
     );
-    expect(p.queryByText("Nichts hakt in diesen Wochen.")).toBeNull();
   });
 
   it("says drafts are drafts, and copies with team and product", async () => {
@@ -1653,31 +1425,14 @@ describe("App", () => {
       value: { writeText },
       configurable: true,
     });
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        return analysedStatus({
-          assessment: {
-            ...a,
-            focus: a.focus.map((f) =>
-              f.waiting
-                ? {
-                    ...f,
-                    waiting: {
-                      draft: 2,
-                      first_review: 0,
-                      review: 0,
-                      changes: 0,
-                      merge: 0,
-                    },
-                  }
-                : f,
-            ),
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const a = assessment();
+      return analysedStatus({
+        assessment: {
+          ...a,
+          focus: withWaiting(a.focus, waits({ draft: 2 })),
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1692,31 +1447,20 @@ describe("App", () => {
   });
 
   it("colours a jam's waits as the open PRs chart does", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        return analysedStatus({
-          assessment: {
-            ...a,
-            focus: a.focus.map((f) =>
-              f.waiting
-                ? {
-                    ...f,
-                    waiting: {
-                      draft: 1,
-                      first_review: 4,
-                      review: 2,
-                      changes: 1,
-                      merge: 3,
-                    },
-                  }
-                : f,
-            ),
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const a = assessment();
+      return analysedStatus({
+        assessment: {
+          ...a,
+          focus: withWaiting(a.focus, {
+            draft: 1,
+            first_review: 4,
+            review: 2,
+            changes: 1,
+            merge: 3,
+          }),
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1741,32 +1485,28 @@ describe("App", () => {
   // Only where the backend says the period is quiet: measured, compared,
   // and nothing raised.
   it("says so when nothing stands out", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        return analysisStatus({
-          enabled: true,
-          assessment: {
-            ...a,
-            signals: [],
-            focus: [],
-            question: null,
-            quiet: true,
-            quiet_reasons: [],
-            limited: false,
-            limits: [],
-          },
-          layout: {
-            focus: [],
-            cards: [],
-            also: [],
-            blocks: [],
-            tally: { good: 0, done: 0, bad: 0, hint: 0, limit: 0, talk: 0 },
-          },
-        });
-      }
-      return metrics(4);
+    mockAnalysis(() => {
+      const a = assessment();
+      return analysisStatus({
+        enabled: true,
+        assessment: {
+          ...a,
+          signals: [],
+          focus: [],
+          question: null,
+          quiet: true,
+          quiet_reasons: [],
+          limited: false,
+          limits: [],
+        },
+        layout: {
+          focus: [],
+          cards: [],
+          also: [],
+          blocks: [],
+          tally: { good: 0, done: 0, bad: 0, hint: 0, limit: 0, talk: 0 },
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1778,7 +1518,6 @@ describe("App", () => {
     expect(
       p.getByText("In diesen Wochen fällt nichts auf."),
     ).toBeInTheDocument();
-    expect(p.queryByText("Nichts hakt in diesen Wochen.")).toBeNull();
     expect(p.queryByRole("note")).toBeNull();
     expect(p.queryByText("Im Fokus")).toBeNull();
     expect(p.queryByText("Für die nächste Retro")).toBeNull();
@@ -1788,78 +1527,74 @@ describe("App", () => {
   // (null before Argo CD reported), and a kind's success rate. No line
   // without a week of this period.
   it("draws a card's weeks", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        const base = analysisStatus();
-        const gain = (
-          metric: string,
-          label: string,
-          unit: "per_week" | "share",
-          value: number,
-          prev: number,
-          series: { prev: (number | null)[]; cur: (number | null)[] },
-        ) => ({
-          ...a.signals.find((s) => s.id === "change:merged_per_week")!,
-          id: `change:${metric}`,
-          metric,
-          facts: [
-            {
-              id: `change:${metric}.value`,
-              label,
-              unit,
-              value,
-              prev,
-              verdict: "better" as const,
-              magnitude: "minor" as const,
-            },
-          ],
-          series,
-        });
-        const deploys = gain(
-          "deploy_frequency",
-          "deploy_per_week",
-          "per_week",
-          4.5,
-          3.9,
-          { prev: [null, 3], cur: [4, 5] },
-        );
-        const builds = gain(
-          "build_success:feature",
-          "build_success",
-          "share",
-          0.95,
-          0.9,
-          { prev: [0.8, 0.9], cur: [0.94, 0.96] },
-        );
-        const stale = gain(
-          "build_success:main",
-          "build_success",
-          "share",
-          0.95,
-          0.9,
-          { prev: [0.8, 0.9], cur: [null, null] },
-        );
-        const card = (signal: string) => ({
-          signal,
-          column: "good" as const,
-          lever: "name_what_helped",
-        });
-        return analysisStatus({
-          assessment: { ...a, signals: [...a.signals, deploys, builds, stale] },
-          layout: {
-            ...base.layout,
-            cards: [
-              card(deploys.id),
-              card(builds.id),
-              card(stale.id),
-              ...base.layout.cards,
-            ],
+    mockAnalysis(() => {
+      const a = assessment();
+      const base = analysisStatus();
+      const gain = (
+        metric: string,
+        label: string,
+        unit: "per_week" | "share",
+        value: number,
+        prev: number,
+        series: { prev: (number | null)[]; cur: (number | null)[] },
+      ) => ({
+        ...a.signals.find((s) => s.id === "change:merged_per_week")!,
+        id: `change:${metric}`,
+        metric,
+        facts: [
+          {
+            id: `change:${metric}.value`,
+            label,
+            unit,
+            value,
+            prev,
+            verdict: "better" as const,
+            magnitude: "minor" as const,
           },
-        });
-      }
-      return metrics();
+        ],
+        series,
+      });
+      const deploys = gain(
+        "deploy_frequency",
+        "deploy_per_week",
+        "per_week",
+        4.5,
+        3.9,
+        { prev: [null, 3], cur: [4, 5] },
+      );
+      const builds = gain(
+        "build_success:feature",
+        "build_success",
+        "share",
+        0.95,
+        0.9,
+        { prev: [0.8, 0.9], cur: [0.94, 0.96] },
+      );
+      const stale = gain(
+        "build_success:main",
+        "build_success",
+        "share",
+        0.95,
+        0.9,
+        { prev: [0.8, 0.9], cur: [null, null] },
+      );
+      const card = (signal: string) => ({
+        signal,
+        column: "good" as const,
+        lever: "name_what_helped",
+      });
+      return analysisStatus({
+        assessment: { ...a, signals: [...a.signals, deploys, builds, stale] },
+        layout: {
+          ...base.layout,
+          cards: [
+            card(deploys.id),
+            card(builds.id),
+            card(stale.id),
+            ...base.layout.cards,
+          ],
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -1877,37 +1612,32 @@ describe("App", () => {
   // Findings, nothing stuck: the cards say it, no calm word (only quiet
   // has one). The tally's 0 stands where nothing limits the counts.
   it("shows what runs without a calm word beside it", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const a = assessment();
-        const base = analysedStatus();
-        return analysedStatus({
-          assessment: {
-            ...a,
-            signals: a.signals.filter((s) => s.tone === "good"),
-            focus: [],
-            question: null,
-            quiet_reasons: ["findings"],
-            limited: false,
-            limits: [],
-          },
-          layout: {
-            focus: [],
-            cards: base.layout.cards.filter((c) => c.column !== "bad"),
-            also: [],
-            blocks: [],
-            tally: { good: 1, done: 1, bad: 0, hint: 0, limit: 0, talk: 0 },
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const a = assessment();
+      const base = analysedStatus();
+      return analysedStatus({
+        assessment: {
+          ...a,
+          signals: a.signals.filter((s) => s.tone === "good"),
+          focus: [],
+          question: null,
+          quiet_reasons: ["findings"],
+          limited: false,
+          limits: [],
+        },
+        layout: {
+          focus: [],
+          cards: base.layout.cards.filter((c) => c.column !== "bad"),
+          also: [],
+          blocks: [],
+          tally: { good: 1, done: 1, bad: 0, hint: 0, limit: 0, talk: 0 },
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
     expect(p.getByRole("heading", { name: "Läuft" })).toBeInTheDocument();
     expect(p.getByText("Mehr PRs kommen durch.")).toBeInTheDocument();
-    expect(p.queryByText(/Nichts hakt/)).toBeNull();
     expect(p.queryByText("In diesen Wochen fällt nichts auf.")).toBeNull();
     expect(
       within(p.getByRole("list", { name: "Bilanz" })).getByText("0"),
@@ -2079,8 +1809,7 @@ describe("App", () => {
   });
 
   it("flags the hotspots the backend found", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       m.build.kinds[1] = {
         ...m.build.kinds[1],
@@ -2092,12 +1821,14 @@ describe("App", () => {
       // The circles' base: the rows hold most of the kind's CI time.
       m.build.kinds[0] = { ...m.build.kinds[0], ci_seconds: 60_000 };
       const h = m.build.hotspots;
+      const row = h.kinds[0].repos[0];
       h.kinds[0] = {
         ...h.kinds[0],
         failure_rate: 0.1,
         unplotted: 2,
         repos: [
           {
+            ...row,
             repo: "kasse/flaky-api",
             runs: 20,
             failures: 8,
@@ -2105,20 +1836,17 @@ describe("App", () => {
             failure_change: change("worse", 0.1),
             wasted_seconds: 7200,
             duration: spread(20, 600),
-            waiting: noSpread(),
-            building: noSpread(),
             duration_change: change("same", 600),
             factor: 1,
-            slow: false,
             failing_more: true,
             flaky_runs: 3,
             flaky_seconds: 2700,
             ci_seconds: 12_000,
             compared: true,
             prev_complete: true,
-            plotted: true,
           },
           {
+            ...row,
             repo: "kasse/slow-api",
             runs: 12,
             failures: 0,
@@ -2126,20 +1854,15 @@ describe("App", () => {
             failure_change: change("same", 0),
             wasted_seconds: 0,
             duration: spread(12, 1800, 2400),
-            waiting: noSpread(),
-            building: noSpread(),
             duration_change: change("worse", 600),
             factor: 3,
             slow: true,
-            failing_more: false,
-            flaky_runs: 0,
-            flaky_seconds: 0,
             ci_seconds: 21_600,
             compared: true,
             prev_complete: true,
-            plotted: true,
           },
           {
+            ...row,
             repo: "kasse/new-api",
             runs: 12,
             failures: 0,
@@ -2147,18 +1870,10 @@ describe("App", () => {
             failure_change: change("none", null, "no_value"),
             wasted_seconds: 0,
             duration: spread(12, 300),
-            waiting: noSpread(),
-            building: noSpread(),
             duration_change: change("none", null, "no_value"),
-            factor: null,
-            slow: false,
-            failing_more: false,
-            flaky_runs: 0,
-            flaky_seconds: 0,
             ci_seconds: 3600,
             compared: false,
             prev_complete: false,
-            plotted: true,
           },
         ],
       };
@@ -2359,8 +2074,7 @@ describe("App", () => {
   });
 
   it("says how many repos the build chart cannot draw, even all", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       const k = m.build.hotspots.kinds[0];
       k.repos = [{ ...k.repos[0], plotted: false }];
@@ -2376,8 +2090,7 @@ describe("App", () => {
   });
 
   it("lists the longest builds as the backend picked them", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       const k = m.build.hotspots.kinds[0];
       const row = k.repos[0];
@@ -2426,8 +2139,7 @@ describe("App", () => {
   });
 
   it("paints the failure heatmap as the backend classed it", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics(5);
       const cell = (
         runs: number,
@@ -2520,12 +2232,6 @@ describe("App", () => {
       screen.getByRole("table", { name: /Releases$/ }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
-    // A class past the colours takes the top one and warns once, never
-    // takes the page down.
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(stepLook(5).className).toContain("bg-bad-4");
-    expect(stepLook(6).className).toContain("bg-bad-4");
-    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("asks for the facts of the product the metrics resolved", async () => {
@@ -2545,9 +2251,7 @@ describe("App", () => {
       // ask for it is refused.
       if (!url.searchParams.has("product")) return analysedStatus();
       return init?.method === "POST"
-        ? new Response(JSON.stringify({ detail: "unknown product" }), {
-            status: 422,
-          })
+        ? refused(422, "unknown product")
         : analysisStatus({ state: "none", enabled: true });
     });
     render(<App />);
@@ -2572,9 +2276,7 @@ describe("App", () => {
   it("keeps the assessment with the shown metrics until the new ones are in", async () => {
     const calls = mockFetch((url) => {
       if (url.pathname === "/api/metrics" && url.searchParams.has("product"))
-        return new Response(JSON.stringify({ detail: "boom" }), {
-          status: 500,
-        });
+        return refused(500, "boom");
       return sample(url);
     });
     // The 12-week metrics answer only when the test says so.
@@ -2616,8 +2318,7 @@ describe("App", () => {
   });
 
   it("labels cycle-time buckets it has no words for by their bounds", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2637,12 +2338,7 @@ describe("App", () => {
   });
 
   it("reports a failed load with the server's detail", async () => {
-    mockFetch(
-      () =>
-        new Response(JSON.stringify({ detail: "unknown team" }), {
-          status: 404,
-        }),
-    );
+    mockFetch(() => refused(404, "unknown team"));
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "404: unknown team",
@@ -2675,9 +2371,7 @@ describe("App", () => {
 
   it("reports a failed facts load", async () => {
     mockFetch((url) =>
-      url.pathname === "/api/facts"
-        ? new Response(JSON.stringify({ detail: "boom" }), { status: 500 })
-        : metrics(),
+      url.pathname === "/api/facts" ? refused(500, "boom") : metrics(),
     );
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent("500: boom");
@@ -2723,8 +2417,7 @@ describe("App", () => {
   });
 
   it("says where the feature builds hide when none is recognised", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       const other = {
         ...m.build.kinds[1],
@@ -2776,8 +2469,7 @@ describe("App", () => {
   });
 
   it("shows no hint the backend did not send", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       const other = {
         ...m.build.kinds[1],
@@ -2831,8 +2523,7 @@ describe("App", () => {
   });
 
   it("explains a build section with only unknown runs", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2874,9 +2565,7 @@ describe("App", () => {
     let n = 0;
     mockFetch((url) => {
       if (url.pathname === "/api/metrics" && ++n === 1)
-        return new Response(JSON.stringify({ detail: "boom" }), {
-          status: 500,
-        });
+        return refused(500, "boom");
       return sample(url);
     });
     render(<App />);
@@ -2905,8 +2594,7 @@ describe("App", () => {
   });
 
   it("tells a team Argo CD does not report for from one without deploys", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2931,8 +2619,7 @@ describe("App", () => {
   });
 
   it("notes when Argo CD started inside the window", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2954,8 +2641,7 @@ describe("App", () => {
   });
 
   it("flags a deploy rate on less than a week of data", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2978,8 +2664,7 @@ describe("App", () => {
   });
 
   it("shows the runs without a verdict a kind leaves out", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -2994,8 +2679,7 @@ describe("App", () => {
   });
 
   it("reads a kind's hours under 3 min as < 0.1 h, never 0.0 h", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
+    mockFetch(() => {
       const m = metrics();
       m.build.kinds[0] = {
         ...m.build.kinds[0],
@@ -3558,6 +3242,10 @@ describe("open PRs", () => {
 });
 
 describe("flow", () => {
+  // The hot stage named under the chain; the section's lead goes on after
+  // the name.
+  const HOT = /^Die meiste Zeit liegt in «[^»]*»$/;
+
   it("draws the shares the backend computed, no stage it left out", () => {
     const zero = {
       n: 1,
@@ -3595,8 +3283,8 @@ describe("flow", () => {
     expect(screen.getByText("gemerged → auf PROD")).toBeInTheDocument();
     // Without a stage before PROD the stretch is named from the merge.
     expect(screen.getAllByText("Vom Merge bis PROD").length).toBeGreaterThan(0);
-    // No stage is hot: no lever named.
-    expect(screen.queryByText(/Der Hebel liegt/)).toBeNull();
+    // No stage is hot: none named.
+    expect(screen.queryByText(HOT)).toBeNull();
   });
 
   it("names no share of the time to production when no change reached it", () => {
@@ -3632,7 +3320,7 @@ describe("flow", () => {
       screen.queryByRole("img", { name: /Anteil an der Zeit/ }),
     ).toBeNull();
     expect(screen.queryByText(/% der Zeit$/)).toBeNull();
-    expect(screen.queryByText(/Der Hebel liegt/)).toBeNull();
+    expect(screen.queryByText(HOT)).toBeNull();
   });
 
   it("draws a stage's spread as a curve, a few PRs one by one", () => {
@@ -3917,12 +3605,12 @@ describe("colour", () => {
     m.build.hotspots.kinds.forEach((k) => {
       k.repos[0].failure_change = change("better", 0.3);
     });
-    mockFetch((url) => (url.pathname === "/api/facts" ? facts() : m));
+    mockFetch(() => m);
     render(<App />);
     const pill = await screen.findByText("Verlässlicher geworden");
     expect(pill).toHaveClass("bg-online/15");
     const row = pill.parentElement!.parentElement!;
-    expect(within(row).queryByText("Unauffällig")).toBeNull();
+    expect(within(row).queryByText("Ohne Befund")).toBeNull();
     expect(row.textContent).toMatch(/Vorperiode 30 % → jetzt/);
   });
 });
@@ -4415,41 +4103,40 @@ describe("limits", () => {
     });
   };
 
-  it("names every limit in the backend's order, and nothing calm", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
-          quiet_reasons: ["no_baseline", "source_gap", "not_measurable"],
-          not_measurable: "to_prod",
-          limits: [
-            {
-              source: "pipeline",
-              kind: "starts",
-              from: "2026-10-21T09:00:00Z",
-              to: null,
-            },
-            {
-              source: "bitbucket",
-              kind: "silence",
-              from: "2026-11-05T10:00:00Z",
-              to: "2026-11-09T18:00:00Z",
-            },
-          ],
-          coverage: {
-            to_prod: { count: 0, n: 7, rate: 0 },
-            sized: { count: 7, n: 7, rate: 1 },
-            opened: { count: 7, n: 7, rate: 1 },
-          },
-        });
-      return metrics();
-    });
-    render(<App />);
-    const panel = await screen.findByTestId("assessment");
-    const note = within(panel).getByRole("note", {
+  const limitsNote = (panel: HTMLElement) =>
+    within(panel).getByRole("note", {
       name: "Was diese Einschätzung einschränkt",
     });
-    expect([...note.children].map((c) => c.textContent)).toEqual([
+
+  it("names every limit in the backend's order, and nothing calm", async () => {
+    mockAnalysis(() =>
+      quietless({
+        quiet_reasons: ["no_baseline", "source_gap", "not_measurable"],
+        not_measurable: "to_prod",
+        limits: [
+          {
+            source: "pipeline",
+            kind: "starts",
+            from: "2026-10-21T09:00:00Z",
+            to: null,
+          },
+          {
+            source: "bitbucket",
+            kind: "silence",
+            from: "2026-11-05T10:00:00Z",
+            to: "2026-11-09T18:00:00Z",
+          },
+        ],
+        coverage: {
+          to_prod: { count: 0, n: 7, rate: 0 },
+          sized: { count: 7, n: 7, rate: 1 },
+          opened: { count: 7, n: 7, rate: 1 },
+        },
+      }),
+    );
+    render(<App />);
+    const panel = await screen.findByTestId("assessment");
+    expect([...limitsNote(panel).children].map((c) => c.textContent)).toEqual([
       "Noch kein voller Vergleich mit der Vorperiode: Nicht jede Zahl hat dort einen vergleichbaren Wert.",
       "Die CI liefert erst seit dem 21.10.2026 Daten.",
       "Bitbucket lieferte vom 05.11.2026 bis 09.11.2026 keine Daten, obwohl Builds liefen: Ereignisse gingen verloren. Darum bleiben die PR-Zahlen ohne Urteil.",
@@ -4488,51 +4175,39 @@ describe("limits", () => {
       `Nicht messbar: ${num(1234)} PRs wurden in diesen Wochen gemerged, keiner liess sich bis PROD verfolgen.`,
     ],
   ])("says why it is not measurable: %s", async (reason, want) => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
-          quiet_reasons: ["not_measurable"],
-          not_measurable: reason,
-          limits: [],
-          coverage: {
-            to_prod: { count: 0, n: 1234, rate: 0 },
-            sized: { count: 0, n: 1234, rate: 0 },
-            opened: { count: 0, n: 1234, rate: 0 },
-          },
-        });
-      return metrics();
-    });
+    mockAnalysis(() =>
+      quietless({
+        quiet_reasons: ["not_measurable"],
+        not_measurable: reason,
+        limits: [],
+        coverage: {
+          to_prod: { count: 0, n: 1234, rate: 0 },
+          sized: { count: 0, n: 1234, rate: 0 },
+          opened: { count: 0, n: 1234, rate: 0 },
+        },
+      }),
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
-    expect(
-      within(panel).getByRole("note", {
-        name: "Was diese Einschätzung einschränkt",
-      }).textContent,
-    ).toBe(want);
+    expect(limitsNote(panel).textContent).toBe(want);
   });
 
   // Nothing compared at all, as the backend says: the limit says so, and
   // the head claims no comparison.
   it("says when nothing could be compared, and claims no comparison", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
+    const m = metrics();
+    mockAnalysis(
+      () =>
+        quietless({
           quiet_reasons: ["no_baseline"],
           nothing_compared: true,
           limits: [],
-        });
-      const m = metrics();
-      return { ...m, comparison: { ...m.comparison, any: false } };
-    });
+        }),
+      { ...m, comparison: { ...m.comparison, any: false } },
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
-    expect(
-      within(panel).getByRole("note", {
-        name: "Was diese Einschätzung einschränkt",
-      }).textContent,
-    ).toBe(
+    expect(limitsNote(panel).textContent).toBe(
       "Noch kein Vergleich möglich: Für die Vorperiode gibt es keine vergleichbaren Daten.",
     );
     expect(
@@ -4543,10 +4218,9 @@ describe("limits", () => {
   // In a product view the lost events leave deploys and builds uncompared
   // too, and a hole still running at the read has no end to name.
   it("names in a product what lost events leave uncompared, and a hole still open", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
+    mockAnalysis(
+      () =>
+        quietless({
           quiet_reasons: ["source_gap"],
           limits: [
             {
@@ -4562,15 +4236,12 @@ describe("limits", () => {
               to: null,
             },
           ],
-        });
-      return metrics(4, { product: "kasse" });
-    });
+        }),
+      metrics(4, { product: "kasse" }),
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
-    const note = within(panel).getByRole("note", {
-      name: "Was diese Einschätzung einschränkt",
-    });
-    expect([...note.children].map((c) => c.textContent)).toEqual([
+    expect([...limitsNote(panel).children].map((c) => c.textContent)).toEqual([
       "Bitbucket lieferte vom 05.11.2026 bis 09.11.2026 keine Daten, obwohl Builds liefen: Ereignisse gingen verloren. Darum bleiben die PR-Zahlen ohne Urteil, und auch Deploys und Builds: Sie finden ihr Projekt nur über Bitbucket.",
       "Bitbucket liefert seit dem 12.11.2026 keine Daten, obwohl Builds laufen: Ereignisse gehen verloren. Darum bleiben die PR-Zahlen ohne Urteil, und auch Deploys und Builds: Sie finden ihr Projekt nur über Bitbucket.",
     ]);
@@ -4579,18 +4250,17 @@ describe("limits", () => {
   // A product of libraries only: nothing to roll out, no hole, no limit.
   // Where libraries are left out of the PRs traced, the sentence says so.
   it("says a product holds only libraries, and whose PRs were traced", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
+    mockAnalysis(
+      () =>
+        quietless({
           quiet_reasons: [],
           limited: false,
           libraries_only: true,
           library: 5,
           limits: [],
-        });
-      return metrics(4, { product: "kasse" });
-    });
+        }),
+      metrics(4, { product: "kasse" }),
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
     expect(
@@ -4602,29 +4272,22 @@ describe("limits", () => {
   });
 
   it("names the PRs of repos rolled out when libraries are left out", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
-          quiet_reasons: ["not_measurable"],
-          not_measurable: "to_prod",
-          library: 1,
-          limits: [],
-          coverage: {
-            to_prod: { count: 0, n: 12, rate: 0 },
-            sized: { count: 0, n: 13, rate: 0 },
-            opened: { count: 0, n: 13, rate: 0 },
-          },
-        });
-      return metrics();
-    });
+    mockAnalysis(() =>
+      quietless({
+        quiet_reasons: ["not_measurable"],
+        not_measurable: "to_prod",
+        library: 1,
+        limits: [],
+        coverage: {
+          to_prod: { count: 0, n: 12, rate: 0 },
+          sized: { count: 0, n: 13, rate: 0 },
+          opened: { count: 0, n: 13, rate: 0 },
+        },
+      }),
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
-    expect(
-      within(panel).getByRole("note", {
-        name: "Was diese Einschätzung einschränkt",
-      }).textContent,
-    ).toBe(
+    expect(limitsNote(panel).textContent).toBe(
       "Nicht messbar: 12 PRs aus Repos, die ausgerollt werden, wurden in diesen Wochen gemerged, keiner liess sich bis PROD verfolgen.",
     );
   });
@@ -4632,16 +4295,13 @@ describe("limits", () => {
   // Whether the period is limited is the backend's word, not a reading of
   // its reasons here: limited false shows the 0 stuck even beside a reason.
   it("takes limited from the backend", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return quietless({
-          quiet_reasons: ["no_baseline", "findings"],
-          limited: false,
-          limits: [],
-        });
-      return metrics();
-    });
+    mockAnalysis(() =>
+      quietless({
+        quiet_reasons: ["no_baseline", "findings"],
+        limited: false,
+        limits: [],
+      }),
+    );
     render(<App />);
     const panel = await screen.findByTestId("assessment");
     expect(
@@ -4653,9 +4313,7 @@ describe("limits", () => {
 
   // The agent wait's rule in the backend's numbers, never the page's own.
   it("words the agent-wait rule with the backend's numbers", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") return analysisStatus();
+    mockFetch(() => {
       const m = metrics();
       return {
         ...m,
@@ -4672,12 +4330,9 @@ describe("limits", () => {
   });
 
   it("shows the rules' view beside an outdated analysis, and offers to assess again", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis")
-        return analysisStatus({ state: "none", enabled: true, outdated: true });
-      return metrics();
-    });
+    mockAnalysis(() =>
+      analysisStatus({ state: "none", enabled: true, outdated: true }),
+    );
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
     expect(
@@ -4725,11 +4380,7 @@ describe("limits", () => {
   ] as const)(
     "weighs the ask button by the analysis: %s",
     async (_, status, name, look, notice) => {
-      mockFetch((url) => {
-        if (url.pathname === "/api/facts") return facts();
-        if (url.pathname === "/api/analysis") return status;
-        return metrics();
-      });
+      mockAnalysis(() => status);
       render(<App />);
       const p = within(await screen.findByTestId("assessment"));
       const ask = p.getByRole("button", { name });
@@ -4745,19 +4396,15 @@ describe("limits", () => {
   );
 
   it("asks no question the backend did not raise, whatever a model wrote", async () => {
-    mockFetch((url) => {
-      if (url.pathname === "/api/facts") return facts();
-      if (url.pathname === "/api/analysis") {
-        const base = analysedStatus();
-        return analysedStatus({
-          assessment: { ...assessment(), question: null },
-          layout: {
-            ...base.layout,
-            tally: { ...base.layout.tally, talk: 0 },
-          },
-        });
-      }
-      return metrics();
+    mockAnalysis(() => {
+      const base = analysedStatus();
+      return analysedStatus({
+        assessment: { ...assessment(), question: null },
+        layout: {
+          ...base.layout,
+          tally: { ...base.layout.tally, talk: 0 },
+        },
+      });
     });
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
@@ -5007,12 +4654,11 @@ describe("limits", () => {
     // Counted, how it was merged said; not faded.
     const via = data.getByText("über Sammel-Branch gemerged").closest("tr")!;
     expect(via).not.toHaveAttribute("data-dim");
-    // A library's PR is never rolled out: no "no" in the column to PROD.
+    // A library's PR is never rolled out: the column to PROD says so.
     const lib = data.getByText("kasse/kasse-lib").closest("tr")!;
     expect(
       within(lib).getByText("Library, wird nicht ausgerollt"),
     ).toBeInTheDocument();
-    expect(within(lib).queryByText("Nein")).toBeNull();
     fireEvent.click(data.getByRole("tab", { name: /Deploys/ }));
     const first = (await data.findByText("kasse-neu")).closest("tr")!;
     expect(within(first).getByText("Release")).toBeInTheDocument();

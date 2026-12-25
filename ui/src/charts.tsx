@@ -1,12 +1,9 @@
-// The charts, without a chart library: stacked week bars, a grouped
-// histogram, weekly rate lines and horizontal bar lists. Thin marks, 4px
-// rounded data ends on the baseline side away from it, a 2px panel gap
-// between stacked segments, recessive grid, a tooltip on every mark.
+// The charts, without a chart library: week bars, a histogram, weekly rate
+// lines and horizontal bar lists. Thin marks, 4px rounded data ends on the
+// baseline side away from it, recessive grid, a tooltip on every mark.
 
 import { type ReactNode, useState } from "react";
 import { num } from "./format";
-
-export type Series = { key: string; label: string; className: string };
 
 // A tooltip above its anchor, one of two shapes:
 // - rows of label and value, centred on the anchor, one line per row;
@@ -165,26 +162,23 @@ function niceMax(v: number): number {
 
 const H = 170;
 
-export function WeekStack({
+// A bar per week; valueLabel names the value in the tooltip.
+export function WeekBars({
   labels,
-  series,
   values,
+  valueLabel,
   reference,
   ariaLabel,
 }: {
   labels: string[];
-  // Bottom to top.
-  series: Series[];
-  values: Record<string, number>[];
+  values: number[];
+  valueLabel: string;
   // A dashed rule at a value the backend computed, labelled.
   reference?: { value: number; label: string };
   ariaLabel: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const totals = values.map((v) =>
-    series.reduce((a, s) => a + (v[s.key] ?? 0), 0),
-  );
-  const max = niceMax(Math.max(0, reference?.value ?? 0, ...totals));
+  const max = niceMax(Math.max(0, reference?.value ?? 0, ...values));
   const ticks = [0, Math.round(max / 2), max];
   const every = labelEvery(labels.length);
   const gap = labels.length > 13 ? 3 : labels.length > 6 ? 6 : 14;
@@ -223,43 +217,25 @@ export function WeekStack({
             </div>
           )}
           <div className="absolute inset-0 flex items-end" style={{ gap }}>
-            {values.map((v, i) => {
-              const present = series.filter((s) => (v[s.key] ?? 0) > 0);
-              const top = present[present.length - 1]?.key;
-              return (
-                <div
-                  key={i}
-                  data-testid="week-col"
-                  onMouseEnter={() => setHover(i)}
-                  onMouseLeave={() => setHover(null)}
-                  className="relative flex h-full min-w-0 flex-1 flex-col-reverse"
-                >
-                  {series.map((s) => {
-                    const n = v[s.key] ?? 0;
-                    if (n === 0) return null;
-                    return (
-                      <div
-                        key={s.key}
-                        className={`box-border flex-none ${s.className} ${s.key === top ? "rounded-t" : ""} ${
-                          s.key !== present[0].key
-                            ? "border-b-2 border-panel"
-                            : ""
-                        }`}
-                        style={{ height: (n / max) * H }}
-                      />
-                    );
-                  })}
-                  {hover === i && (
-                    <Tip
-                      title={labels[i]}
-                      rows={[...series]
-                        .reverse()
-                        .map((s) => [s.label, num(v[s.key] ?? 0)])}
-                    />
-                  )}
-                </div>
-              );
-            })}
+            {values.map((v, i) => (
+              <div
+                key={i}
+                data-testid="week-col"
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                className="relative flex h-full min-w-0 flex-1 flex-col-reverse"
+              >
+                {v > 0 && (
+                  <div
+                    className="box-border flex-none rounded-t bg-s1"
+                    style={{ height: (v / max) * H }}
+                  />
+                )}
+                {hover === i && (
+                  <Tip title={labels[i]} rows={[[valueLabel, num(v)]]} />
+                )}
+              </div>
+            ))}
           </div>
         </div>
         <div className="mt-1.5 flex" style={{ gap }}>
@@ -277,27 +253,26 @@ export function WeekStack({
   );
 }
 
-// Side-by-side bars per bucket, one per series; the first series carries
-// its value above the bar.
-export function GroupedBars({
+// A bar per bucket, its value above it; valueLabel names the value in the
+// tooltip.
+export function Histogram({
   labels,
-  series,
   values,
+  valueLabel,
   markAfter,
   markLabel,
   ariaLabel,
 }: {
   labels: string[];
-  series: Series[];
-  // values[series][bucket]
-  values: number[][];
+  values: number[];
+  valueLabel: string;
   // A dashed rule after this bucket, labelled.
   markAfter?: number;
   markLabel?: string;
   ariaLabel: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...values.flat());
+  const max = Math.max(1, ...values);
   return (
     <div role="img" aria-label={ariaLabel}>
       <div className="relative mt-5 flex h-[170px] items-end gap-3.5 border-b border-axis">
@@ -324,24 +299,16 @@ export function GroupedBars({
             onMouseLeave={() => setHover(null)}
             className="relative flex h-full min-w-0 flex-1 items-end justify-center gap-[3px]"
           >
-            {series.map((s, j) => (
-              <div
-                key={s.key}
-                className={`relative max-w-[46px] flex-1 rounded-t ${s.className}`}
-                style={{ height: (values[j][i] / max) * 150 }}
-              >
-                {j === 0 && (
-                  <span className="absolute -top-[18px] left-1/2 -translate-x-1/2 text-[11.5px] text-ink-dim tabular-nums">
-                    {values[j][i]}
-                  </span>
-                )}
-              </div>
-            ))}
+            <div
+              className="relative max-w-[46px] flex-1 rounded-t bg-s1"
+              style={{ height: (values[i] / max) * 150 }}
+            >
+              <span className="absolute -top-[18px] left-1/2 -translate-x-1/2 text-[11.5px] text-ink-dim tabular-nums">
+                {values[i]}
+              </span>
+            </div>
             {hover === i && (
-              <Tip
-                title={l}
-                rows={series.map((s, j) => [s.label, num(values[j][i])])}
-              />
+              <Tip title={l} rows={[[valueLabel, num(values[i])]]} />
             )}
           </div>
         ))}
