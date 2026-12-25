@@ -145,7 +145,10 @@ func links(body string) []link {
 // commits that arrived on it in (From, To]. LowerBound: From is no known
 // old end (the stretch holds at least these; the deploy may have shipped
 // more, or some of these first went out with a deploy riptide could not
-// resolve).
+// resolve). Unseen: it starts at the data's start and an earlier deploy may
+// have gone unseen, before Argo CD reported or unresolved, so when these
+// first went out is unknown. A lower bound at an earlier deploy's time is not
+// Unseen: what landed after that deploy was not in it.
 type Stretch struct {
 	DeployID    int64
 	App         string
@@ -156,6 +159,7 @@ type Stretch struct {
 	From, To    time.Time
 	Route       string
 	LowerBound  bool
+	Unseen      bool
 }
 
 // holds reports whether the stretch shipped a PR that reached branch at at
@@ -514,9 +518,13 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 	envHead := map[string]map[string]map[string]head{}
 	envLast := map[string]map[string]time.Time{}
 	var releases []release
+	// The Apps' environments some deploy before this one went to.
+	ran := map[appEnv]bool{}
 
 	for _, d := range in.deploys {
 		key := appEnv{d.App, d.Environment}
+		// Early: the App may have run this before Argo CD reported.
+		early := !firstRelease(d.At, &in.deploys[0].At)
 		sets := map[string]*imageSet{}
 		for _, ref := range d.Images {
 			ir := imageRepository(ref)
@@ -581,7 +589,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 				continue
 			}
 			var from time.Time
-			lower := false
+			lower, unseen := false, false
 			if c, ok := capped[cut{key, repo, l.old}]; ok {
 				from = c
 			} else if p, ok := reached(l.old, repo); ok {
@@ -589,14 +597,14 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			} else if _, s, ok := firstFrom(l.old, repo); ok {
 				from = justBefore(s.at)
 			} else if s, ok := dataStart(repo, branch); ok {
-				from, lower = s, true
+				from, lower, unseen = s, true, early || ran[key]
 			} else {
 				continue
 			}
 			st := byRepo[repo]
 			if st == nil {
 				byRepo[repo] = &Stretch{DeployID: d.ID, App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
-					Branch: branch, From: from, To: to, Route: RouteCompare, LowerBound: lower}
+					Branch: branch, From: from, To: to, Route: RouteCompare, LowerBound: lower, Unseen: unseen}
 				endSHA[repo] = l.new
 				continue
 			}
@@ -604,9 +612,9 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			// versions): their union, a lower bound when its start is one.
 			switch {
 			case from.Before(st.From):
-				st.From, st.LowerBound = from, lower
+				st.From, st.LowerBound, st.Unseen = from, lower, unseen
 			case from.Equal(st.From):
-				st.LowerBound = st.LowerBound && lower
+				st.LowerBound, st.Unseen = st.LowerBound && lower, st.Unseen && unseen
 			}
 			if to.After(st.To) {
 				st.To, st.Branch = to, branch
@@ -644,7 +652,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 					continue
 				}
 				var from time.Time
-				lower := false
+				lower, unseen := false, false
 				switch {
 				case prevSet != nil:
 					if ph, ok := prevSet.heads[repo]; ok {
@@ -661,18 +669,18 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 					if !ok {
 						continue
 					}
-					from, lower = ds, true
+					from, lower, unseen = ds, true, early
 				}
 				st := &Stretch{DeployID: d.ID, App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
-					Branch: h.branch, From: from, To: h.at, Route: RouteImage, LowerBound: lower}
+					Branch: h.branch, From: from, To: h.at, Route: RouteImage, LowerBound: lower, Unseen: unseen}
 				if o := image[repo]; o != nil {
 					// Two image repositories of one repo: their union, a lower
 					// bound when its start is one.
 					switch {
 					case o.From.Before(st.From):
-						st.From, st.LowerBound = o.From, o.LowerBound
+						st.From, st.LowerBound, st.Unseen = o.From, o.LowerBound, o.Unseen
 					case o.From.Equal(st.From):
-						st.LowerBound = st.LowerBound && o.LowerBound
+						st.LowerBound, st.Unseen = st.LowerBound && o.LowerBound, st.Unseen && o.Unseen
 					}
 					if o.To.After(st.To) {
 						st.To, st.Branch = o.To, o.Branch
@@ -737,6 +745,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			}
 			envLast[d.Environment][ir] = s.at
 		}
+		ran[key] = true
 		if isRelease {
 			releases = append(releases, rel)
 			t.releases = append(t.releases, AppRelease{App: d.App, Environment: d.Environment, At: d.At.UTC(), First: !seen})
@@ -819,7 +828,7 @@ func place(d *Dataset, t *trace) {
 				// The earliest; of two at once the exact one.
 				if !ok || s.At.Before(e.FirstDeployedAt) || (s.At.Equal(e.FirstDeployedAt) && e.LowerBound && !s.LowerBound) {
 					first[s.Environment] = EnvironmentDeploy{Environment: s.Environment, FirstDeployedAt: s.At,
-						Route: s.Route, LowerBound: s.LowerBound}
+						Route: s.Route, LowerBound: s.LowerBound, Unseen: s.Unseen}
 				}
 			}
 			envs = slices.AppendSeq(envs, maps.Values(first))

@@ -245,6 +245,17 @@ describe("repo strip", () => {
     expect(unitValue(t, "per_week", 0)).toBe("0 pro Woche");
   });
 
+  it("never calls PRs on production lying, though their wait is unknown", () => {
+    const m = metrics();
+    const [first, ...rest] = m.repos.rows;
+    expect(first.group).toBe("none");
+    const rows = [{ ...first, shipped: 6 }, ...rest];
+    render(
+      <Ranking m={{ ...m, repos: { ...m.repos, rows } }} onRepo={() => {}} />,
+    );
+    expect(screen.queryByText("kein PR auf PROD")).toBeNull();
+  });
+
   it("writes a finding's days in their own unit, one decimal where it has one", () => {
     expect(fmtFact(t, "working_days", 1.4)).toBe("1.4 Arbeitstage");
     expect(fmtFact(t, "working_days", 1)).toBe("1 Arbeitstag");

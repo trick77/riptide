@@ -867,12 +867,15 @@ type touch struct {
 // EnvironmentDeploy is a PR's first deploy to one environment: the route
 // its stretch was found by (RouteCompare, RouteImage), and whether that
 // stretch's start was a lower bound (Stretch.LowerBound: the PR may have
-// gone out earlier, with a deploy tracing could not resolve).
+// gone out earlier, with a deploy tracing could not resolve). Unseen
+// (Stretch.Unseen): such an earlier deploy was possible, the wait for this
+// one is no more than an upper bound.
 type EnvironmentDeploy struct {
 	Environment     string    `json:"environment"`
 	FirstDeployedAt time.Time `json:"first_deployed_at"`
 	Route           string    `json:"route"`
 	LowerBound      bool      `json:"lower_bound"`
+	Unseen          bool      `json:"-"`
 }
 
 // Deploy is one finished Argo CD sync. Kind is nil on a failed sync

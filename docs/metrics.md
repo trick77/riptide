@@ -1166,9 +1166,10 @@ The states, their conditions and starting values (`thresholds` keys):
   its trace's releases matched to the App releasing then) is neither; an
   oldest PR tracing cannot place makes the repo unjudged. `slow_to_prod`:
   its typical wait from merge to production over the period's PRs that got
-  there, on `not_on_prod_min_prs` (5). A PR whose first deploy is only known
-  as a lower bound (the first one riptide saw of its App) is left out: it may
-  have gone out unseen long before.
+  there, on `not_on_prod_min_prs` (5). A PR an earlier
+  deploy may have shipped unseen is left out: its deploy's start is unknown,
+  and the App deployed before, or first within 14 days of Argo CD's first
+  event.
 - `merge_pause`: a project's week whose merged PRs fell to
   `merge_pause_share` (0.2) of its typical week (median of the
   `merge_pause_weeks` (8) weeks before that Bitbucket covered and the

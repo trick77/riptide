@@ -220,13 +220,17 @@ func TestSlowToProd(t *testing.T) {
 	if x == nil || x.State.Units[0].Value != 18 || *x.State.Units[0].Count != 5 {
 		t.Errorf("slow = %+v, want kasse-api typically 18 days on 5 PRs", x)
 	}
-	// First seen on production by the first deploy riptide knows of: it may
-	// have gone out unseen long before, no wait to judge.
+	// A lower bound alone is a wait known: it landed after the deploy before.
 	ds.PRs[4].Environments[0].LowerBound = true
+	if x := stateSignal(assessStates(t, ds, nil, History{}), StateSlowToProd); x == nil || *x.State.Units[0].Count != 5 {
+		t.Errorf("slow = %+v, want all 5 PRs judged", x)
+	}
+	// An earlier deploy may have gone unseen: no wait to judge.
+	ds.PRs[4].Environments[0].Unseen = true
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateSlowToProd); x != nil {
 		t.Errorf("four known waits and an upper bound judge nothing: %+v", x.State)
 	}
-	ds.PRs[4].Environments[0].LowerBound = false
+	ds.PRs[4].Environments[0].Unseen = false
 	// Four PRs: too few to judge.
 	ds.PRs = ds.PRs[:4]
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateSlowToProd); x != nil {

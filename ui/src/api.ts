@@ -676,6 +676,8 @@ export type RepoRow = {
   release_weeks: (number | null)[];
   to_prod: number | null;
   to_prod_n: number;
+  // PRs of the period on production by its end, their wait known or not.
+  shipped: number;
   to_prod_prev: number | null;
   not_yet: number;
   merged: number;

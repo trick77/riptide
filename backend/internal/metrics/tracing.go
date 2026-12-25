@@ -46,12 +46,14 @@ const (
 
 // placement is where a merged PR stood on production at an instant: its
 // state, the reason when not placeable, and on production the first deploy
-// with its route and whether its stretch was a lower bound.
+// with its route, whether its stretch was a lower bound and whether an
+// earlier deploy may have gone unseen (dataset.EnvironmentDeploy.Unseen).
 type placement struct {
 	state, reason string
 	at            *time.Time
 	route         string
 	lowerBound    bool
+	unseen        bool
 }
 
 // prodPlacement places a merged PR on production as of cutoff, reading only
@@ -62,7 +64,8 @@ func prodPlacement(ds *dataset.Dataset, pr dataset.PR, cutoff time.Time) placeme
 	prod := ds.Meta.ProductionStage
 	for _, e := range pr.Environments {
 		if e.Environment == prod && e.FirstDeployedAt.Before(cutoff) {
-			return placement{state: ProdOnProd, at: ptr(e.FirstDeployedAt), route: e.Route, lowerBound: e.LowerBound}
+			return placement{state: ProdOnProd, at: ptr(e.FirstDeployedAt), route: e.Route, lowerBound: e.LowerBound,
+				unseen: e.Unseen}
 		}
 	}
 	notPlaceable := func(reason string) placement { return placement{state: ProdNotPlaceable, reason: reason} }

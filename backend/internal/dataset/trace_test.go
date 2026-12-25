@@ -2,6 +2,7 @@ package dataset_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -817,5 +818,42 @@ func TestTraceReleasesInASilence(t *testing.T) {
 	rt := d.Traces[shopAPI]
 	if len(rt.Releases) != 2 || rt.Releases[0].Silence || !rt.Releases[1].Silence || rt.Releases[1].Resolved(days(4), "") {
 		t.Errorf("releases = %+v", rt.Releases)
+	}
+}
+
+// A deploy whose start is the data's start: an earlier one may have shipped
+// its PRs unseen when the App deployed before, or first within
+// FirstDeployGrace of Argo CD's first event. A new App's first rollout later
+// than that is the PRs' first, a deploy starting at the one before it too.
+func TestTraceUnseen(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
+	s.push(shopUI, "master", days(1), commit{sha: sha("b"), authored: days(1)})
+	s.merged(shopAPI, 1, strings.Repeat("a1", 20), days(2))
+	s.merged(shopAPI, 2, strings.Repeat("a2", 20), days(6))
+	s.merged(shopUI, 11, strings.Repeat("b1", 20), days(2))
+	unknown := strings.Repeat("0e", 20)
+	// Argo CD's first event; its next release's old end is unknown again.
+	s.release(strings.Repeat("c1", 20), days(4), compare(shopAPI, unknown, strings.Repeat("a1", 20)))
+	s.deploy(team, "shop-prod", "prod", strings.Repeat("c1", 20), "Succeeded", days(5), "reg/shop-api:1.0")
+	s.release(strings.Repeat("c2", 20), days(21), compare(shopAPI, unknown, strings.Repeat("a2", 20)))
+	s.deploy(team, "shop-prod", "prod", strings.Repeat("c2", 20), "Succeeded", days(21.5), "reg/shop-api:1.1")
+	// A new App, 17 days after it.
+	s.release(strings.Repeat("c3", 20), days(21.8), compare(shopUI, unknown, strings.Repeat("b1", 20)))
+	s.deploy(team, "ui-prod", "prod", strings.Repeat("c3", 20), "Succeeded", days(22), "reg/shop-ui:1.0")
+
+	d := load(t, st, t0, days(28))
+	got := map[int64]string{}
+	for _, p := range d.PRs {
+		for _, e := range p.Environments {
+			got[p.PRID] = fmt.Sprintf("%v lower=%v unseen=%v", e.FirstDeployedAt.Sub(t0).Hours()/24, e.LowerBound, e.Unseen)
+		}
+	}
+	want := map[int64]string{1: "5 lower=true unseen=true", 2: "21.5 lower=true unseen=true",
+		11: "22 lower=true unseen=false"}
+	if !maps.Equal(got, want) {
+		t.Errorf("on prod = %v, want %v", got, want)
 	}
 }

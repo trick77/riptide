@@ -1200,7 +1200,7 @@ components:
         holds.
       additionalProperties: false
       required: [repo, project, group, reason, last_release, days_since, since_lower_bound, releases,
-                 releases_per_week, releases_prev, releases_base, releases_form, release_weeks, to_prod, to_prod_n,
+                 releases_per_week, releases_prev, releases_base, releases_form, release_weeks, to_prod, to_prod_n, shipped,
                  to_prod_prev, not_yet, merged, merged_per_week, merged_prev, merged_weeks, batch, sized, batch_prev,
                  pickup, pickup_n, flags]
       properties:
@@ -1270,9 +1270,10 @@ components:
           description: |
             Typical days its PRs merged in the period waited from the trunk to
             production, as the slow_to_prod state judges it, over the PRs
-            whose first production deploy is known (`to_prod_n`); null under
+            no earlier deploy may have shipped unseen (`to_prod_n`); null under
             not_on_prod_min_prs of them.
         to_prod_n: { type: integer, minimum: 0 }
+        shipped: { type: integer, minimum: 0, description: "Its PRs merged in the period that reached production by its end, their wait known (`to_prod_n`) or not." }
         to_prod_prev: { $ref: "#/components/schemas/NullableNumber" }
         not_yet: { type: integer, minimum: 0, description: "Merged PRs not on production at the period's end (`coverage.repos`)." }
         merged: { type: integer, minimum: 0 }
