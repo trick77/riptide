@@ -482,8 +482,9 @@ type Facts struct {
 	Runs            Table[RunFact]    `json:"runs"`
 }
 
-// matcher is a case-insensitive substring search over a row's fields; an
-// empty query matches everything.
+// matcher is a case-insensitive substring search over a row's fields. A
+// comma narrows: every part must be there, so "Releases, Failed" is one
+// kind's failed builds. An empty query matches everything.
 type matcher string
 
 func newMatcher(q string) matcher { return matcher(strings.ToLower(strings.TrimSpace(q))) }
@@ -501,7 +502,13 @@ func (m matcher) match(fields ...*string) bool {
 			b.WriteString(*f)
 		}
 	}
-	return strings.Contains(strings.ToLower(b.String()), string(m))
+	row := strings.ToLower(b.String())
+	for part := range strings.SplitSeq(string(m), ",") {
+		if !strings.Contains(row, strings.TrimSpace(part)) {
+			return false
+		}
+	}
+	return true
 }
 
 func strs(v []string) []*string {

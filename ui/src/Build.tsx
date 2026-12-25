@@ -135,7 +135,9 @@ function LeadCard({
           <Button
             look="go"
             className="mt-1"
-            onClick={() => onFacts("runs", t("facts.runOutcome.failed"))}
+            onClick={() =>
+              onFacts("runs", `${kind}, ${t("facts.runOutcome.failed")}`)
+            }
           >
             {t("build.viewFailed")}
           </Button>
@@ -381,7 +383,9 @@ function Flaky({
           {b.flaky_runs > 0 && (
             <button
               type="button"
-              onClick={() => onFacts("runs", "flaky")}
+              onClick={() =>
+                onFacts("runs", `${t(`build.kind.${b.kind}`)}, flaky`)
+              }
               className="no-print border-0 bg-transparent p-0 text-xs text-accent-strong hover:underline"
             >
               {t("build.viewFlaky")}

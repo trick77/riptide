@@ -779,6 +779,38 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the button again once the cooldown has ended", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const until = Date.now() + 10 * 60_000;
+      let looks = 0;
+      mockAnalysis(() => {
+        looks++;
+        return {
+          ...analysedStatus(),
+          cooldown_until:
+            Date.now() < until ? new Date(until).toISOString() : null,
+        };
+      });
+      render(<App />);
+      const p = within(await screen.findByTestId("assessment"));
+      const again = await p.findByRole("button", { name: "↻ Neu einschätzen" });
+      expect(again).toBeDisabled();
+      // Nothing to ask before it ends.
+      await act(() => vi.advanceTimersByTimeAsync(9 * 60_000));
+      expect(again).toBeDisabled();
+      expect(looks).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+      expect(
+        p.getByRole("button", { name: "↻ Neu einschätzen" }),
+      ).toBeEnabled();
+      // Then it is quiet again.
+      expect(looks).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps polling a run after a failed poll", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -2777,12 +2809,31 @@ describe("App", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Unzuverlässige Builds ansehen/ }),
     );
-    // "flaky" finds the rows in either language: the English mark is
-    // searched too.
-    await waitFor(() => expect(factsCalls(calls).at(-1)).toMatch(/&q=flaky$/));
+    // The kind of the card only. "flaky" finds the rows in either language:
+    // the English mark is searched too.
+    await waitFor(() =>
+      expect(
+        new URLSearchParams(factsCalls(calls).at(-1)!.split("?")[1]).get("q"),
+      ).toBe("Feature- und Bugfix-Builds, flaky"),
+    );
     const runs = (await screen.findByText("#11")).closest("tr")!;
     expect(within(runs).getByText("Unzuverlässig")).toBeInTheDocument();
     expect(within(runs).getByText("eeeeeeee")).toBeInTheDocument();
+  });
+
+  // The old rows stay when the next search fails, under their own name.
+  it("names the search the shown facts answer, not the one that failed", async () => {
+    mockFetch((url) =>
+      url.searchParams.get("q") === "abc" ? refused(500, "boom") : sample(url),
+    );
+    render(<App />);
+    const search = await screen.findByLabelText(/Suche nach/);
+    fireEvent.change(search, { target: { value: "portal" } });
+    await screen.findByText("gefiltert nach «portal»");
+    fireEvent.change(search, { target: { value: "abc" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByText("gefiltert nach «portal»")).toBeInTheDocument();
+    expect(screen.queryByText(/«abc»/)).toBeNull();
   });
 
   it("treats a blank search as none", async () => {

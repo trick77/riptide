@@ -1726,11 +1726,18 @@ export function Assessment({
   const running = current?.running ?? false;
   // Every answer, or a failed poll (a 502 mid-run), schedules the next
   // look while a run is under way: one lost poll must not stop the page.
+  // A cooldown gets one when it ends, or the button would stay shut; the
+  // server's clock may be behind the reader's, so never at once again.
+  const cooldownUntil = current?.cooldown_until ?? null;
   useEffect(() => {
-    if (!running) return;
-    const id = setTimeout(() => setTick((n) => n + 1), POLL_MS);
+    if (!running && cooldownUntil == null) return;
+    const wait =
+      running || cooldownUntil == null
+        ? POLL_MS
+        : Math.max(POLL_MS, Date.parse(cooldownUntil) - Date.now());
+    const id = setTimeout(() => setTick((n) => n + 1), wait);
     return () => clearTimeout(id);
-  }, [running, st, failure]);
+  }, [running, cooldownUntil, st, failure]);
 
   // The answer belongs to the view asked for: once the page shows another
   // view, it must not replace that one's status (nothing would reload it).

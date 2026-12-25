@@ -400,7 +400,8 @@ paths:
           description: |
             Search text, case-insensitive, over a row's names and the words the
             UI shows for it in either language (ui/src/i18n/terms.json); empty
-            matches everything. A search for exactly the words of the running
+            matches everything. A comma narrows: every part must match
+            ("Releases, Failed"). A search for exactly the words of the running
             week's mark, or of a PR's place on production ("auf PROD", "noch
             nicht auf PROD", "nicht zuordenbar" and their English), lists
             exactly those rows: "auf PROD" is part of "noch nicht auf PROD".

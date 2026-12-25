@@ -148,6 +148,10 @@ func TestFactsSearch(t *testing.T) {
 		{"fail", 0, 1, 1},  // the failed sync's phase, the broken run
 		{"BUILD", 0, 0, 4}, // build_type and the Art column's "Default branch builds", case-insensitive
 		{"nothing like it", 0, 0, 0},
+		// A comma narrows: a kind's failed builds, no other kind's.
+		{"Default-Branch-Builds, Fehlgeschlagen", 0, 0, 1},
+		{"feature and bugfix builds, failed", 0, 0, 0},
+		{" , ", 4, 5, 4},
 		// Where a merged PR stands on production, the column's words: no App
 		// is known to deploy kasse-api, portal's PR is on production.
 		{"auf PROD", 1, 0, 0},

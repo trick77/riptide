@@ -173,9 +173,12 @@ export default function App() {
   const factsKey = factsQuery
     ? `${factsQuery.team}|${factsQuery.weeks}|${factsQuery.product ?? ""}|${search}`
     : null;
-  const facts = useLoad(factsKey, (signal) =>
-    fetchFacts(factsQuery!, search, signal),
-  );
+  // With the search they answer: the old ones stay on screen while the next
+  // load runs or has failed.
+  const facts = useLoad(factsKey, async (signal) => ({
+    data: await fetchFacts(factsQuery!, search, signal),
+    q: search,
+  }));
 
   const failure =
     teamsFailure ??
@@ -588,11 +591,11 @@ export default function App() {
                 <Costs m={m} />
                 <Facts
                   m={m}
-                  facts={shownFacts}
+                  facts={shownFacts?.data ?? null}
                   failed={
                     facts.failure != null && facts.failure.key === factsKey
                   }
-                  q={search}
+                  q={shownFacts?.q ?? search}
                   input={state.q}
                   onInput={(q) => set({ q })}
                   tab={state.tab}
