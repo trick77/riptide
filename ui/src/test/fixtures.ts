@@ -1120,6 +1120,7 @@ function signal(o: Partial<Signal> & Pick<Signal, "id" | "kind">): Signal {
     facts: [],
     waiting: null,
     drivers: null,
+    state: null,
     ...o,
   };
 }

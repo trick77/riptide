@@ -934,15 +934,10 @@ export const en = {
       seen_one: "seen {{count}} time before",
       seen_other: "seen {{count}} times before",
       kind: {
-        data_gap: "data gap",
         pr_jam: "PR jam",
         slower_build: "got slower",
         failing_more: "fails more often",
         change: "notable change",
-        agent_wait: "waiting for build agents",
-        resolved: "resolved",
-        question: "question",
-        state: "finding",
       },
       title: {
         data_gap: "{{source}} sends no data",
@@ -953,7 +948,6 @@ export const en = {
         changeBad: "{{label}}: notably worse",
         agent_wait: "{{kind}} wait for build agents",
         resolved: "{{what}}: resolved",
-        question: "{{label}}",
       },
       rule: {
         data_gap:

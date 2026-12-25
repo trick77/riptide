@@ -157,7 +157,7 @@ function ToProd({ p, prod }: { p: PRFact; prod: string }) {
         </span>
       );
   }
-  // A promotion's or an older backend's row: the time where there is one.
+  // A promotion's row: the time where there is one.
   return p.prod_at ? dur(p.to_prod_s) : "–";
 }
 

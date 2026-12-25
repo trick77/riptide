@@ -154,10 +154,12 @@ func TestLeversAndKindsAreThePages(t *testing.T) {
 			}
 		}
 		kindsSrc := block(t, src, "      kind:")
-		for k, g := range kinds {
+		// The page names a kind only as what a resolution was.
+		for _, k := range []string{metrics.SignalPRJam, metrics.SignalFailingMore, metrics.SignalSlower, metrics.SignalChange} {
+			word := pick(kinds[k].word)
 			m := regexp.MustCompile(`\n\s+` + k + `:\s+"([^"]*)"`).FindStringSubmatch(kindsSrc)
-			if m == nil || m[1] != pick(g.word) {
-				t.Errorf("%s kind %s: page %q, glossary %q", lang, k, m, pick(g.word))
+			if m == nil || m[1] != word {
+				t.Errorf("%s kind %s: page %q, glossary %q", lang, k, m, word)
 			}
 		}
 	}
