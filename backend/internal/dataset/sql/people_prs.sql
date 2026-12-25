@@ -33,18 +33,14 @@ WITH non_human_identities AS MATERIALIZED (
 -- lowercased, as branch_name), its opening (pr:opened, else its first event
 -- riptide saw), its close as prs.sql's state reads it (merged, deleted, or
 -- declined and not reopened since; NULL while open), its flag and opener.
-lives AS MATERIALIZED (
+seen AS MATERIALIZED (
   SELECT e.repo_full_name, e.pr_id,
          max(e.branch_name) AS branch,
          min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:opened') AS opened_event_at,
          coalesce(min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:opened'), min(e.occurred_at)) AS opened_at,
-         CASE
-           WHEN bool_or(e.event_type = 'pr:merged') THEN min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:merged')
-           WHEN bool_or(e.event_type = 'pr:deleted') THEN max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:deleted')
-           WHEN max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined')
-                >= coalesce(max(e.occurred_at) FILTER (WHERE e.event_type IN ('pr:opened', 'pr:reopened')), '-infinity')
-             THEN max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined')
-         END AS closed_at,
+         min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:merged') AS merged_at,
+         max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:deleted') AS deleted_at,
+         max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined') AS declined_at,
          /*{{pr_flagged}}*/ AS flagged,
          /*{{pr_opener}}*/ AS author,
          /*{{pr_opener_display_name}}*/ AS display_name
@@ -52,6 +48,23 @@ lives AS MATERIALIZED (
   WHERE e.team = $1 AND e.event_type LIKE 'pr:%'
     AND e.repo_full_name IS NOT NULL AND e.pr_id IS NOT NULL
   GROUP BY e.repo_full_name, e.pr_id
+),
+lives AS MATERIALIZED (
+  SELECT s.*,
+         CASE
+           WHEN s.merged_at IS NOT NULL THEN s.merged_at
+           WHEN s.deleted_at IS NOT NULL THEN s.deleted_at
+           -- Bitbucket sends no event for a reopening: a later event carrying
+           -- the PR open shows it. Payloads read for declined PRs alone.
+           WHEN s.declined_at IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM bitbucket_events r
+                   WHERE r.repo_full_name = s.repo_full_name AND r.pr_id = s.pr_id
+                     AND r.event_type LIKE 'pr:%' AND r.event_type <> 'pr:declined'
+                     AND r.occurred_at > s.declined_at
+                     AND upper(r.payload->'pullRequest'->>'state') = 'OPEN')
+             THEN s.declined_at
+         END AS closed_at
+  FROM seen s
 )
 SELECT t.repo_full_name AS repo,
        coalesce(t.branch, '') AS branch,

@@ -401,8 +401,9 @@ type Approval struct {
 	// last event lies long back is one nobody touches.
 	Activity []time.Time     `db:"activity"`
 	Timeline []approvalEvent `db:"timeline"`
-	// Closes are its declines and deletes, Reopens its reopenings, oldest
-	// first: whether it was closed at an instant (ClosedBy).
+	// Closes are its declines and deletes, Reopens the events after a decline
+	// that carry it open, oldest first: whether it was closed at an instant
+	// (ClosedBy).
 	Closes  []time.Time `db:"closes"`
 	Reopens []time.Time `db:"reopens"`
 }

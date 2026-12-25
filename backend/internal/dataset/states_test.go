@@ -102,10 +102,15 @@ func TestDatasetApprovalSpans(t *testing.T) {
 	ev("pr:reviewer:approved", 5, "dev-ben", 1, nil)
 	ev("pr:reviewer:needs_work", 5, "dev-carl", 2, nil)
 	ev("pr:reviewer:unapproved", 5, "dev-carl", 4, nil)
-	// #6: approved day 1, declined day 2, reopened day 4.
+	// #6: approved day 1, declined day 2, reopened: Bitbucket sends no event
+	// for it, a comment while declined (day 2.5) shows nothing, the push on
+	// day 4 carries it open.
 	ev("pr:reviewer:approved", 6, "dev-ben", 1, map[string]string{"dev-ben": "APPROVED"})
 	ev("pr:declined", 6, "dev-anna", 2, nil)
-	ev("pr:reopened", 6, "dev-anna", 4, nil)
+	s.pr(prEvent{event: "pr:comment:added", repo: kasseAPI, id: 6, author: "dev-ben", prAuthor: "dev-anna",
+		state: "DECLINED", at: days(2.5)})
+	s.pr(prEvent{event: "pr:from_ref_updated", repo: kasseAPI, id: 6, author: "dev-anna", prAuthor: "dev-anna",
+		state: "OPEN", at: days(4)})
 	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
 		Now: days(28), States: true, ApprovalsFrom: t0, Automated: automated(t)})
 	if err != nil {
@@ -150,7 +155,7 @@ func TestDatasetApprovalSpans(t *testing.T) {
 	if a := by[5]; !same(a.NeedsWork, []dataset.ApprovalSpan{span(2, &four)}) || !same(a.Spans, []dataset.ApprovalSpan{span(1, nil)}) {
 		t.Errorf("#5 needs work %+v spans %+v, want Carl's from day 2 to 4, Ben's approval standing", a.NeedsWork, a.Spans)
 	}
-	// #6 declined on day 2, reopened on day 4: closed in between only.
+	// #6 declined on day 2, open again by day 4: closed in between only.
 	if a := by[6]; a.ClosedAt != nil || !a.ClosedBy(days(3)) || a.ClosedBy(days(5)) || a.ClosedBy(days(1.5)) {
 		t.Errorf("#6 closed %v, closes %v reopens %v, want closed on day 3 only", a.ClosedAt, a.Closes, a.Reopens)
 	}
@@ -399,6 +404,56 @@ func TestDatasetBranches(t *testing.T) {
 	}
 	if slices.ContainsFunc(d.Branches, func(b dataset.BranchLife) bool { return b.Branch == "feature/kas-2" }) {
 		t.Errorf("branches %+v, want none pushed only before BranchesFrom", d.Branches)
+	}
+}
+
+// Bitbucket sends no event for a reopening: a declined PR whose next event
+// carries it open is open again on every read, one whose later event still
+// says declined is not. A push without a commit list fails no read.
+func TestDatasetReopenedPR(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	for _, c := range []struct {
+		id    int64
+		state string
+	}{{1, "OPEN"}, {2, "DECLINED"}} {
+		branch := fmt.Sprintf("renovate/lib-%d", c.id)
+		ev := func(event, author, state string, at float64) {
+			s.pr(prEvent{event: event, repo: kasseAPI, id: c.id, author: author, prAuthor: "dev-anna", branch: branch,
+				automation: "renovate", state: state, at: days(at)})
+		}
+		ev("pr:opened", "dev-anna", "OPEN", 1)
+		ev("pr:declined", "dev-anna", "DECLINED", 2)
+		ev("pr:comment:added", "dev-ben", c.state, 3)
+		s.run(run{pipeline: fmt.Sprintf("kasse-api/renovate%%2Flib-%d", c.id), runID: "1", commit: sha(fmt.Sprint(c.id)),
+			status: "SUCCESS", started: days(4)})
+	}
+	// dev-anna is a person: she opens a PR from an ordinary branch too.
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 3, author: "dev-anna", prAuthor: "dev-anna", branch: "feature/kas-3",
+		state: "OPEN", at: days(1)})
+	s.push(kasseAPI, "feature/kas-3", days(1), commit{sha: sha("a"), authored: days(1), author: "Anna"})
+	s.exec(`UPDATE bitbucket_events SET payload = jsonb_set(payload, '{commits}', 'null') WHERE event_type = 'repo:refs_changed'`)
+
+	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
+		Automated: automated(t), BotPrefixes: []string{"renovate/"}, Now: days(28)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[int64]string{}
+	for _, p := range d.PRs {
+		states[p.PRID] = p.State
+	}
+	if states[1] != "open" || states[2] != "declined" {
+		t.Errorf("states = %v, want #1 open again, #2 declined", states)
+	}
+	// The builds of a person's branch are the person's while the PR is open.
+	bots := map[string]bool{}
+	for _, r := range d.Runs {
+		bots[r.PipelineName] = r.Bot
+	}
+	if len(bots) != 2 || bots["kasse-api/renovate%2Flib-1"] || !bots["kasse-api/renovate%2Flib-2"] {
+		t.Errorf("bot builds = %v, want only the declined PR's branch's", bots)
 	}
 }
 

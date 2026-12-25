@@ -30,7 +30,8 @@ approved AS (
     AND pr_id IS NOT NULL AND repo_full_name IS NOT NULL
     AND NOT (repo_full_name = ANY($3::text[]))
 ),
--- Each one's first approval ever: before it, a push resets nothing. And
+-- Each one's first approval ever: before it, a push resets nothing. Its
+-- first decline: only after it can an event show the PR reopened. And
 -- its ingest flag, and whether that is a bot's branch's: flagged and opened
 -- by a person ($4), as prs.sql reads both (sql/fragments/pr_flagged.sql,
 -- pr_opener.sql). A reviewer there is a bot by its account alone.
@@ -39,6 +40,9 @@ firsts AS MATERIALIZED (
          (SELECT min(x.occurred_at) FROM bitbucket_events x
            WHERE x.repo_full_name = a.repo_full_name AND x.pr_id = a.pr_id
              AND x.event_type = 'pr:reviewer:approved') AS first_approved_at,
+         (SELECT min(x.occurred_at) FROM bitbucket_events x
+           WHERE x.repo_full_name = a.repo_full_name AND x.pr_id = a.pr_id
+             AND x.event_type = 'pr:declined') AS first_declined_at,
          f.automated,
          f.automated AND coalesce(lower(f.opener) = ANY($4::text[]), false) AS person_on_bot_branch
   FROM approved a
@@ -51,6 +55,11 @@ ev AS MATERIALIZED (
   SELECT e.id, e.repo_full_name, e.pr_id, e.event_type, e.occurred_at, e.author, e.author_display_name,
          e.is_automated, x.pr->'author'->'user' AS pr_author, x.service, a.automated AS pr_automated,
          a.person_on_bot_branch,
+         -- Declined before, open on this event: reopened. Bitbucket sends no
+         -- event for the reopening itself (as open_prs.sql reads it).
+         CASE WHEN e.occurred_at > a.first_declined_at
+                   AND e.event_type NOT IN ('pr:merged', 'pr:declined', 'pr:deleted')
+              THEN upper(e.payload->'pullRequest'->>'state') = 'OPEN' END AS reopened,
          CASE WHEN jsonb_typeof(x.pr->'reviewers') = 'array' OR jsonb_typeof(x.pr->'participants') = 'array' THEN
            (SELECT coalesce(jsonb_agg(jsonb_build_object(
                      'author', coalesce(r->'user'->>'name', ''),
@@ -94,7 +103,7 @@ prs AS (
          min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:merged') AS merged_at,
          max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined') AS declined_at,
          max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:deleted') AS deleted_at,
-         max(e.occurred_at) FILTER (WHERE e.event_type IN ('pr:opened', 'pr:reopened')) AS last_opened_at,
+         max(e.occurred_at) FILTER (WHERE e.reopened) AS last_reopened_at,
          coalesce(jsonb_agg(jsonb_build_object(
                     'at', e.occurred_at, 'event', e.event_type, 'author', coalesce(e.author, ''),
                     'display_name', coalesce(e.author_display_name, ''),
@@ -108,7 +117,7 @@ prs AS (
          array_agg(e.occurred_at ORDER BY e.occurred_at) AS activity,
          coalesce(array_agg(e.occurred_at ORDER BY e.occurred_at)
                     FILTER (WHERE e.event_type IN ('pr:declined', 'pr:deleted')), '{}') AS closes,
-         coalesce(array_agg(e.occurred_at ORDER BY e.occurred_at) FILTER (WHERE e.event_type = 'pr:reopened'), '{}')
+         coalesce(array_agg(e.occurred_at ORDER BY e.occurred_at) FILTER (WHERE e.reopened), '{}')
            AS reopens
   FROM ev e
   GROUP BY e.repo_full_name, e.pr_id
@@ -126,12 +135,12 @@ SELECT p.repo_full_name AS repo,
        CASE
          WHEN p.merged_at IS NOT NULL THEN NULL
          WHEN p.deleted_at IS NOT NULL THEN p.deleted_at
-         WHEN p.declined_at IS NOT NULL AND p.declined_at >= coalesce(p.last_opened_at, '-infinity') THEN p.declined_at
+         WHEN p.declined_at IS NOT NULL AND p.declined_at >= coalesce(p.last_reopened_at, '-infinity') THEN p.declined_at
        END AS closed_at,
        p.timeline,
        p.activity,
-       -- every decline or delete and every reopen: what an earlier instant
-       -- reads as closed then (dataset.Approval.ClosedBy)
+       -- every decline or delete and every event showing it open after one:
+       -- what an earlier instant reads as closed then (dataset.Approval.ClosedBy)
        p.closes,
        p.reopens
 FROM prs p
