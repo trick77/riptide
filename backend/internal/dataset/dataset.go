@@ -214,6 +214,10 @@ type Dataset struct {
 	// GitOpsRepos are every GitOps repo (sql/gitops.sql), not the window's
 	// only: a run whose commit Bitbucket never saw is matched by name.
 	GitOpsRepos []string `json:"-"`
+	// SharedSlugs are the names, lowercased, that several of the team's
+	// repositories have in different projects, of those a run without a
+	// repository is named after (pipelineRepos): no telling which it is.
+	SharedSlugs map[string]bool `json:"-"`
 	// Apps are the team's Apps as of Params.ClassAt (sql/apps.sql): the
 	// classes its deploys carry. A page classes its period and the previous
 	// one by the period's end (Classified), so an App is no infrastructure
@@ -1348,6 +1352,12 @@ func pipelineRepos(ctx context.Context, tx pgx.Tx, d *Dataset, team string) erro
 			bySlug[s] = map[string]bool{}
 		}
 		bySlug[s][repo] = true
+	}
+	d.SharedSlugs = map[string]bool{}
+	for s, repos := range bySlug {
+		if len(repos) > 1 {
+			d.SharedSlugs[s] = true
+		}
 	}
 	for i := range d.Runs {
 		r := &d.Runs[i]

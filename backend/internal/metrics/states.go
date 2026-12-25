@@ -913,11 +913,12 @@ func newStateInput(a *assessor) *stateInput {
 	in := &stateInput{traces: map[string]dataset.RepoTrace{}, th: a.p.thresholds(), loc: a.p.Period.location(),
 		from: StateLookbackFrom(a.p.Period)}
 	seen, seenAll := map[string]bool{}, map[string]bool{}
-	all := &dataset.Dataset{Meta: a.ds.Meta, Apps: a.ds.Apps, GitOpsRepos: a.ds.GitOpsRepos}
+	all := &dataset.Dataset{Meta: a.ds.Meta, Apps: a.ds.Apps, GitOpsRepos: a.ds.GitOpsRepos, SharedSlugs: map[string]bool{}}
 	for i, ds := range []*dataset.Dataset{a.ds, a.prev, a.earlier} {
 		if ds == nil {
 			continue
 		}
+		maps.Copy(all.SharedSlugs, ds.SharedSlugs)
 		for repo, t := range ds.Traces {
 			in.traces[repo] = t
 		}
@@ -975,7 +976,7 @@ func (in *stateInput) placed(pr dataset.PR, cutoff time.Time) placement {
 // runsIn are the runs read with an instant in p, for the build section's
 // numbers over it (build).
 func (in *stateInput) runsIn(p Period) *dataset.Dataset {
-	ds := &dataset.Dataset{Meta: in.all.Meta, GitOpsRepos: in.all.GitOpsRepos}
+	ds := &dataset.Dataset{Meta: in.all.Meta, GitOpsRepos: in.all.GitOpsRepos, SharedSlugs: in.all.SharedSlugs}
 	for _, r := range in.runs {
 		if p.In(runAt(r)) {
 			ds.Runs = append(ds.Runs, r)
