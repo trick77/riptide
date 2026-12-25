@@ -259,6 +259,7 @@ const row = (o: Partial<RepoRow>): RepoRow => ({
   release_weeks: [null, 0, 1, 0, 1, 1, 1, 1],
   to_prod: 2.5,
   to_prod_n: 6,
+  shipped: 6,
   to_prod_prev: 3,
   not_yet: 0,
   merged: 12,
@@ -289,6 +290,7 @@ export function repoView(): RepoView {
       releases_form: "none",
       to_prod: null,
       to_prod_n: 0,
+      shipped: 0,
       not_yet: 3,
       flags: [{ key: "no_release", tone: "breach", value: 37 }],
     }),
@@ -312,6 +314,7 @@ export function repoView(): RepoView {
       releases_form: null,
       to_prod: null,
       to_prod_n: 0,
+      shipped: 0,
     }),
     row({
       repo: "kasse/kasse-api",

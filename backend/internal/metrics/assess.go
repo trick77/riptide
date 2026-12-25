@@ -32,8 +32,8 @@ const (
 	// reviews and builds too: the same data raises other findings. 6: bots'
 	// PR builds out of the build numbers, excluded projects out of the
 	// states, flaky runs paired by run identity including the start. 7: PRs
-	// never seen turning ready out of merged without approval, waits known
-	// only as an upper bound out of the time to production, working days a
+	// never seen turning ready out of merged without approval, waits an
+	// earlier unseen deploy may have ended out of the time to production, working days a
 	// unit of their own.
 	RulesVersion = 7
 	// FocusMinWeight is the weight a repo's signals need for it to be a

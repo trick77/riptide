@@ -254,10 +254,12 @@ type RepoRow struct {
 	ReleaseWeeks []*int `json:"release_weeks"`
 	// ToProd is the typical days its merged PRs of the period waited from
 	// the trunk to production (typicalToProd, as StateSlowToProd judges
-	// it), over ToProdN of them, those whose first deploy is known; null
-	// under NotOnProdMinPRs. ToProdPrev is the previous period's.
+	// it), over ToProdN of them, those no earlier deploy may have shipped
+	// unseen; null under NotOnProdMinPRs. ToProdPrev is the previous
+	// period's. Shipped are all that got there, their wait known or not.
 	ToProd     *float64 `json:"to_prod"`
 	ToProdN    int      `json:"to_prod_n"`
+	Shipped    int      `json:"shipped"`
 	ToProdPrev *float64 `json:"to_prod_prev"`
 	// NotYet are the period's merged PRs not on production at its end
 	// (Coverage.Repos).
@@ -530,7 +532,13 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 			if !toProdCandidate(pr, traces, infra) {
 				continue
 			}
-			if e := firstDeployBefore(pr, prod, cutoff); e != nil && !e.LowerBound {
+			if e := firstDeployBefore(pr, prod, cutoff); e != nil {
+				if cur {
+					r.row.Shipped++
+				}
+				if e.Unseen {
+					continue
+				}
 				if cur {
 					r.waits = append(r.waits, toProdDays(pr, e.FirstDeployedAt))
 				} else {
@@ -864,7 +872,7 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 				verdict = DotBreach
 			}
 			prod = append(prod, dot(r.ToProd, r.ToProdN, judge(dataset.SourceArgoCD, verdict)))
-		case r.ToProdN > 0:
+		case r.Shipped > 0:
 			prod = append(prod, dot(nil, r.ToProdN, DotThin))
 		case r.Group == RepoGroupNone && r.Merged > 0:
 			// Merged, nothing on production: its work lies there, no wait

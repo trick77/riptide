@@ -194,18 +194,28 @@ func TestRepoViewGroupsAndRanking(t *testing.T) {
 	}
 }
 
-// A wait known only as an upper bound is in no typical time to production.
-func TestRepoViewToProdLowerBound(t *testing.T) {
+// A wait an earlier unseen deploy may have ended is in no typical time to
+// production, but its PR is on production: never drawn as nothing shipped.
+func TestRepoViewToProdUnseen(t *testing.T) {
 	ds := repoData()
-	n := 0
 	for i := range ds.PRs {
-		if ds.PRs[i].Repo == "lager/lager-api" && n < 2 {
-			ds.PRs[i].Environments[0].LowerBound = true
-			n++
+		if ds.PRs[i].Repo == "lager/lager-api" {
+			ds.PRs[i].Environments[0].Unseen = true
+		}
+		// In the ranking's group without a release.
+		if ds.PRs[i].Repo == "post/post-api" {
+			ds.PRs[i].Environments = []dataset.EnvironmentDeploy{{Environment: "prod", FirstDeployedAt: endAgo(4), Unseen: true}}
 		}
 	}
-	if r := rowOf(t, repoViewOf(ds, repoPrev(ds)), "lager/lager-api"); r.ToProd != nil || r.ToProdN != 4 {
-		t.Errorf("lager-api to prod = %v of %d, want none judged on the 4 known waits", r.ToProd, r.ToProdN)
+	v := repoViewOf(ds, repoPrev(ds))
+	if r := rowOf(t, v, "lager/lager-api"); r.ToProd != nil || r.ToProdN != 0 || r.Shipped != 6 {
+		t.Errorf("lager-api to prod = %v of %d, shipped %d; want none judged, 6 shipped", r.ToProd, r.ToProdN, r.Shipped)
+	}
+	if r := rowOf(t, v, "post/post-api"); r.Group != RepoGroupNone || r.Shipped != 1 {
+		t.Errorf("post-api = %+v, want its PR shipped", r)
+	}
+	if s := spreadOf(t, v, SpreadToProd, nil); s.Apart != 0 {
+		t.Errorf("to_prod strip = %+v, want no repo set apart as nothing shipped", s)
 	}
 }
 

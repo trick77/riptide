@@ -276,6 +276,8 @@ export function Ranking({
       };
     else if (r.to_prod_n > 0)
       prodCell = { v: t("repos.thinCell", { count: r.to_prod_n }) };
+    // On production, since when is unknown: neither a wait nor lying work.
+    else if (r.shipped > 0) prodCell = { v: "–" };
     else if (r.group === "none" && r.merged > 0)
       prodCell = { v: t("repos.lying", { prod }), tone: "text-danger-ink" };
     // A project never rolled out: true, but no breach (its waiting work is
