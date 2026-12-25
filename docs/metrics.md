@@ -1166,7 +1166,9 @@ The states, their conditions and starting values (`thresholds` keys):
   its trace's releases matched to the App releasing then) is neither; an
   oldest PR tracing cannot place makes the repo unjudged. `slow_to_prod`:
   its typical wait from merge to production over the period's PRs that got
-  there, on `not_on_prod_min_prs` (5).
+  there, on `not_on_prod_min_prs` (5). A PR whose first deploy is only known
+  as a lower bound (the first one riptide saw of its App) is left out: it may
+  have gone out unseen long before.
 - `merge_pause`: a project's week whose merged PRs fell to
   `merge_pause_share` (0.2) of its typical week (median of the
   `merge_pause_weeks` (8) weeks before that Bitbucket covered and the
@@ -1241,7 +1243,9 @@ The states, their conditions and starting values (`thresholds` keys):
   400, on `big_pr_min` 6), `fast_approval` (`fast_approval_prs` 3 big PRs
   approved within `fast_approval_minutes` 10 of being ready, the first
   touch), `unapproved` (`unapproved_share` 0.2 merged without a person's
-  approval, on `unapproved_min` 10), `late_decline` (`declined_prs` 3 PRs
+  approval, on `unapproved_min` 10; a PR never seen turning ready, opened
+  before Bitbucket reported, is left out: its approvals are not read),
+  `late_decline` (`declined_prs` 3 PRs
   declined in the period after more than `declined_days` 10 working days,
   whenever opened, unless a later PR from the same branch carries the work
   on; team-wide, the repos named): hints until held two sprints.

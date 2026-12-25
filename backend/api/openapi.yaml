@@ -1269,8 +1269,9 @@ components:
           allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
           description: |
             Typical days its PRs merged in the period waited from the trunk to
-            production, as the slow_to_prod state judges it; null under
-            not_on_prod_min_prs PRs (`to_prod_n`).
+            production, as the slow_to_prod state judges it, over the PRs
+            whose first production deploy is known (`to_prod_n`); null under
+            not_on_prod_min_prs of them.
         to_prod_n: { type: integer, minimum: 0 }
         to_prod_prev: { $ref: "#/components/schemas/NullableNumber" }
         not_yet: { type: integer, minimum: 0, description: "Merged PRs not on production at the period's end (`coverage.repos`)." }
@@ -3472,7 +3473,7 @@ components:
         at: { $ref: "#/components/schemas/Instant" }
         was: { type: [string, "null"], description: "The state an `unmeasurable` card was; null otherwise." }
         facts: { type: string, enum: [prs, deploys, runs, ""], description: "The facts table its units are rows of; empty where none holds them (branches without a PR)." }
-        value_unit: { type: string, enum: [days, share, count], description: "What its units' `value` is, for the page to format it." }
+        value_unit: { type: string, enum: [days, working_days, share, count], description: "What its units' `value` is, for the page to format it." }
         names_kind:
           type: string
           enum: [build_kind, stage, ""]
@@ -3540,7 +3541,7 @@ components:
       properties:
         id: { type: string }
         label: { type: string }
-        unit: { type: string, enum: [seconds, share, count, per_week, weeks, usd, days] }
+        unit: { type: string, enum: [seconds, share, count, per_week, weeks, usd, days, working_days] }
         value: { $ref: "#/components/schemas/NullableNumber" }
         prev: { $ref: "#/components/schemas/NullableNumber" }
         verdict: { type: string, enum: [better, worse, same, none] }

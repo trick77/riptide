@@ -82,7 +82,9 @@ export function fmtFact(
     case "usd":
       return money(v);
     case "days":
-      return t("units.days", { n: num(v) });
+      return span(t, "days", v);
+    case "working_days":
+      return span(t, "wd", v);
     default:
       return num(v);
   }

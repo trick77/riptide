@@ -254,8 +254,8 @@ type RepoRow struct {
 	ReleaseWeeks []*int `json:"release_weeks"`
 	// ToProd is the typical days its merged PRs of the period waited from
 	// the trunk to production (typicalToProd, as StateSlowToProd judges
-	// it), over ToProdN of them; null under NotOnProdMinPRs. ToProdPrev is
-	// the previous period's.
+	// it), over ToProdN of them, those whose first deploy is known; null
+	// under NotOnProdMinPRs. ToProdPrev is the previous period's.
 	ToProd     *float64 `json:"to_prod"`
 	ToProdN    int      `json:"to_prod_n"`
 	ToProdPrev *float64 `json:"to_prod_prev"`
@@ -530,7 +530,7 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 			if !toProdCandidate(pr, traces, infra) {
 				continue
 			}
-			if e := firstDeployBefore(pr, prod, cutoff); e != nil {
+			if e := firstDeployBefore(pr, prod, cutoff); e != nil && !e.LowerBound {
 				if cur {
 					r.waits = append(r.waits, toProdDays(pr, e.FirstDeployedAt))
 				} else {

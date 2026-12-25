@@ -31,8 +31,11 @@ const (
 	// told). 5: a person's PR from a bot's branch is the person's, its
 	// reviews and builds too: the same data raises other findings. 6: bots'
 	// PR builds out of the build numbers, excluded projects out of the
-	// states, flaky runs paired by run identity including the start.
-	RulesVersion = 6
+	// states, flaky runs paired by run identity including the start. 7: PRs
+	// never seen turning ready out of merged without approval, waits known
+	// only as an upper bound out of the time to production, working days a
+	// unit of their own.
+	RulesVersion = 7
 	// FocusMinWeight is the weight a repo's signals need for it to be a
 	// focus candidate: one attention signal, or a hint and a notable change.
 	FocusMinWeight = 3

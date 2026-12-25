@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { fmtFact } from "./Assessment";
 import type { RepoSpread } from "./api";
 import { SectionNav, sectionOf, useActiveSection } from "./nav";
 import { Ranking } from "./Ranking";
@@ -242,6 +243,15 @@ describe("repo strip", () => {
     expect(unitValue(t, "share", 0.95)).toBe("95 %");
     expect(unitValue(t, "per_week", 12)).toBe("12 pro Woche");
     expect(unitValue(t, "per_week", 0)).toBe("0 pro Woche");
+  });
+
+  it("writes a finding's days in their own unit, one decimal where it has one", () => {
+    expect(fmtFact(t, "working_days", 1.4)).toBe("1.4 Arbeitstage");
+    expect(fmtFact(t, "working_days", 1)).toBe("1 Arbeitstag");
+    expect(fmtFact(t, "days", 9)).toBe("9 Tage");
+    expect(fmtFact(i18n.getFixedT("en"), "working_days", 2)).toBe(
+      "2 working days",
+    );
   });
 });
 

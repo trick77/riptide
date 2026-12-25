@@ -824,8 +824,10 @@ func (a *assessor) settled(prev stateEval, named map[string]bool, cur stateEval,
 // thresholdFactUnit is a threshold unit as a fact's.
 func thresholdFactUnit(u string) string {
 	switch u {
-	case ThresholdDays, ThresholdWorkingDays:
+	case ThresholdDays:
 		return UnitDays
+	case ThresholdWorkingDays:
+		return UnitWorkingDays
 	case ThresholdShare:
 		return UnitShare
 	}

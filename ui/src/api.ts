@@ -956,7 +956,14 @@ export function fetchMetrics(v: Query, signal?: AbortSignal): Promise<Metrics> {
 // ---- The overview's assessment and its LLM wording (/api/analysis) -------
 
 export type FactUnit =
-  "seconds" | "share" | "count" | "per_week" | "weeks" | "usd" | "days";
+  | "seconds"
+  | "share"
+  | "count"
+  | "per_week"
+  | "weeks"
+  | "usd"
+  | "days"
+  | "working_days";
 
 // One number of a signal, judged by the backend against the previous
 // period; text refers to it as {{id}}.
@@ -1077,7 +1084,7 @@ export type StateCard = {
   facts: "prs" | "deploys" | "runs" | "";
   // What the units' value is, and what their names are where the page
   // words them: the backend's, never decided here.
-  value_unit: "days" | "share" | "count";
+  value_unit: "days" | "working_days" | "share" | "count";
   names_kind: "build_kind" | "stage" | "";
 };
 

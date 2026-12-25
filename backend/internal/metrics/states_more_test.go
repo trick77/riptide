@@ -254,6 +254,25 @@ func TestReviewStates(t *testing.T) {
 	}
 }
 
+// PRs opened before Bitbucket reported are never seen turning ready and
+// their approvals not read: no evidence they were merged without one.
+func TestUnapprovedNeedsReady(t *testing.T) {
+	ds := stateData(func(d *dataset.Dataset) {
+		for i := range 12 {
+			d.PRs = append(d.PRs, merged(int64(i+1), 5, func(p *dataset.PR) { p.ApprovedAt, p.ReadyAt = nil, nil }))
+		}
+	})
+	if x := stateSignal(assessStates(t, ds, nil, History{}), StateUnapproved); x != nil {
+		t.Errorf("unapproved = %+v, want none on PRs whose approvals are not read", x.State)
+	}
+	for i := range ds.PRs {
+		ds.PRs[i].ReadyAt = endAgoP(6)
+	}
+	if x := stateSignal(assessStates(t, ds, nil, History{}), StateUnapproved); x == nil || *x.State.Units[0].Of != 12 {
+		t.Errorf("unapproved = %+v, want 12 of 12 once their turn ready was seen", x)
+	}
+}
+
 func branchLife(name string, first, last float64, mod ...func(*dataset.BranchLife)) dataset.BranchLife {
 	b := dataset.BranchLife{Repo: "kasse/kasse-api", Project: "kasse", Branch: name, FirstAt: endAgo(first), LastAt: endAgo(last),
 		Pushes: 3, PushTimes: []time.Time{endAgo(first), endAgo((first + last) / 2), endAgo(last)}}

@@ -608,8 +608,12 @@ func (a *assessor) buildsSilentState(at stateAt) []stateEval {
 func (a *assessor) reviewStates(at stateAt) []stateEval {
 	th, loc := a.states.th, a.states.loc
 	type acc struct {
-		project                                    string
-		sized, big, fast, merged, unapproved, late int
+		project                        string
+		sized, big, fast, merged, late int
+		// ready: the merged PRs whose turn ready was seen. Approvals are read
+		// from then on: one opened before Bitbucket reported shows none,
+		// approved or not.
+		ready, unapproved int
 	}
 	by := map[string]*acc{}
 	get := func(pr dataset.PR) *acc {
@@ -621,8 +625,11 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 	for _, pr := range mergedPRs(a.states.all, at.period, a.f) {
 		r := get(pr)
 		r.merged++
-		if pr.ApprovedAt == nil {
-			r.unapproved++
+		if pr.ReadyAt != nil {
+			r.ready++
+			if pr.ApprovedAt == nil {
+				r.unapproved++
+			}
 		}
 		lines, _, ok := prSize(pr)
 		if !ok {
@@ -695,12 +702,12 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 		if r.merged > 0 {
 			fast.units = append(fast.units, mk(firesIf(r.fast >= th.FastApprovalPRs), float64(r.fast), r.fast, r.big))
 		}
-		if r.merged >= th.UnapprovedMin {
-			share := float64(r.unapproved) / float64(r.merged)
+		if r.ready >= th.UnapprovedMin {
+			share := float64(r.unapproved) / float64(r.ready)
 			unapproved.units = append(unapproved.units, mk(firesIf(share >= th.UnapprovedShare), share, r.unapproved,
-				r.merged))
+				r.ready))
 		} else if r.merged > 0 {
-			unapproved.units = append(unapproved.units, mk(unitUnjudged, 0, r.unapproved, r.merged))
+			unapproved.units = append(unapproved.units, mk(unitUnjudged, 0, r.unapproved, r.ready))
 		}
 		if r.late > 0 {
 			teamLate += r.late
