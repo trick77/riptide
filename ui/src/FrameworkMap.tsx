@@ -82,48 +82,41 @@ function Td({ cell, t }: { cell: Cell; t: TFunction }) {
 export function FrameworkMap({ prod }: { prod: string }) {
   const { t } = useTranslation();
   return (
-    <section id="frameworks" aria-labelledby="h-frameworks">
-      <Fold
-        block="frameworks"
-        section
-        id="h-frameworks"
-        name={t("nav.frameworks")}
-      >
-        <FoldHead title={t("frameworks.title")} text={t("frameworks.lead")} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] border-separate border-spacing-0 text-[12.5px]">
-            <thead>
-              <tr>
-                {["Riptide", ...COLS].map((c) => (
-                  <th
-                    key={c}
-                    className={`${TABLE_HEAD} pr-3 text-left align-bottom`}
-                  >
-                    {c}
-                  </th>
+    <Fold block="frameworks" section="frameworks" name={t("nav.frameworks")}>
+      <FoldHead title={t("frameworks.title")} text={t("frameworks.lead")} />
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[880px] border-separate border-spacing-0 text-[12.5px]">
+          <thead>
+            <tr>
+              {["Riptide", ...COLS].map((c) => (
+                <th
+                  key={c}
+                  className={`${TABLE_HEAD} pr-3 text-left align-bottom`}
+                >
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ROWS.map(([row, cells]) => (
+              <tr key={row}>
+                <th
+                  scope="row"
+                  className={`border-b border-border-soft py-2 pr-3 text-left align-top text-[13px] font-normal ${
+                    MISSING.includes(row) ? "text-muted" : "text-ink"
+                  }`}
+                >
+                  {t(`frameworks.row.${row}`, { prod })}
+                </th>
+                {cells.map((c, i) => (
+                  <Td key={i} cell={c} t={t} />
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {ROWS.map(([row, cells]) => (
-                <tr key={row}>
-                  <th
-                    scope="row"
-                    className={`border-b border-border-soft py-2 pr-3 text-left align-top text-[13px] font-normal ${
-                      MISSING.includes(row) ? "text-muted" : "text-ink"
-                    }`}
-                  >
-                    {t(`frameworks.row.${row}`, { prod })}
-                  </th>
-                  {cells.map((c, i) => (
-                    <Td key={i} cell={c} t={t} />
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Fold>
-    </section>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Fold>
   );
 }

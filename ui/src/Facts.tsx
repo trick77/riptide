@@ -239,36 +239,33 @@ export function Facts({
 }) {
   const { t } = useTranslation();
   return (
-    <section id="daten" aria-labelledby="h-daten">
-      <Fold
-        block="facts"
-        section
-        id="h-daten"
-        name={t("facts.title")}
-        gist={gistText(m, t, "facts")}
-      >
-        <div className="no-print mb-3 max-w-[480px]">
-          <label htmlFor="search" className="sr-only">
-            {t("facts.searchLabel")}
-          </label>
-          <input
-            id="search"
-            type="search"
-            value={input}
-            onChange={(e) => onInput(e.target.value)}
-            placeholder={t("facts.placeholder")}
-            className="box-border h-9 w-full rounded-ui-sm border border-border bg-bg px-3 text-[13.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent-strong"
-          />
-        </div>
-        {facts ? (
-          <FactsTables facts={facts} q={q} tab={tab} onTab={onTab} />
-        ) : failed ? (
-          <p className="m-0 text-[13.5px] text-muted">{t("facts.failed")}</p>
-        ) : (
-          <div aria-busy="true" className="skeleton h-40 rounded-ui-lg" />
-        )}
-      </Fold>
-    </section>
+    <Fold
+      block="facts"
+      section="daten"
+      name={t("facts.title")}
+      gist={gistText(m, t, "facts")}
+    >
+      <div className="no-print mb-3 max-w-[480px]">
+        <label htmlFor="search" className="sr-only">
+          {t("facts.searchLabel")}
+        </label>
+        <input
+          id="search"
+          type="search"
+          value={input}
+          onChange={(e) => onInput(e.target.value)}
+          placeholder={t("facts.placeholder")}
+          className="box-border h-9 w-full rounded-ui-sm border border-border bg-bg px-3 text-[13.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent-strong"
+        />
+      </div>
+      {facts ? (
+        <FactsTables facts={facts} q={q} tab={tab} onTab={onTab} />
+      ) : failed ? (
+        <p className="m-0 text-[13.5px] text-muted">{t("facts.failed")}</p>
+      ) : (
+        <div aria-busy="true" className="skeleton h-40 rounded-ui-lg" />
+      )}
+    </Fold>
   );
 }
 

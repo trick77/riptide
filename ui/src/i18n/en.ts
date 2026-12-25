@@ -194,10 +194,8 @@ export const en = {
       dominant: "{{repo}} alone brings {{share}} of all the team's {{cases}}.",
       far_one: "{{count}} of {{of}} repos is close to the typical repo",
       far_other: "{{count}} of {{of}} repos are close to the typical repo",
-      above_one: "{{count}} far above",
-      above_other: "{{count}} far above",
-      below_one: "{{count}} far below",
-      below_other: "{{count}} far below",
+      above: "{{count}} far above",
+      below: "{{count}} far below",
       pooled:
         "The team's number puts all {{cases}} in one pot: repos with many of them decide it. The typical repo is at {{value}}.",
       pooledAdded:
@@ -510,14 +508,10 @@ export const en = {
       limitsLabel: "What limits this assessment",
       limit: {
         starts: "{{source}} has only sent data since {{date}}.",
-        silence:
-          "{{source}} sent no data from {{from}} to {{to}} while builds ran: events were lost. So the PR numbers stay without a verdict.",
+        // After page.lost or page.lostOngoing.
+        silence: " So the PR numbers stay without a verdict.",
         silenceProduct:
-          "{{source}} sent no data from {{from}} to {{to}} while builds ran: events were lost. So the PR numbers stay without a verdict, and deploys and builds too: they find their project only through Bitbucket.",
-        silenceOngoing:
-          "{{source}} has sent no data since {{from}} while builds run: events are being lost. So the PR numbers stay without a verdict.",
-        silenceOngoingProduct:
-          "{{source}} has sent no data since {{from}} while builds run: events are being lost. So the PR numbers stay without a verdict, and deploys and builds too: they find their project only through Bitbucket.",
+          " So the PR numbers stay without a verdict, and deploys and builds too: they find their project only through Bitbucket.",
         silent_end:
           "{{source}} has sent no data since {{from}}, up to the end of the period. The assessment says nothing about these numbers.",
       },
@@ -529,16 +523,16 @@ export const en = {
         notMeasurable: {
           bitbucket: "Not measurable: Bitbucket sends no data for the team.",
           argocd: "Not measurable: Argo CD sends no data for the team.",
-          noMerged:
+          no_merged:
             "Not measurable: no PR merged in these weeks counts as work.",
-          noRelease: "Nothing went to {{prod}} in these weeks.",
-          toProd_one:
+          no_release: "Nothing went to {{prod}} in these weeks.",
+          to_prod_one:
             "Not measurable: {{count, num}} PR was merged in these weeks and could not be traced to {{prod}}.",
-          toProd_other:
+          to_prod_other:
             "Not measurable: {{count, num}} PRs were merged in these weeks, none could be traced to {{prod}}.",
-          toProdRolled_one:
+          to_prod_rolled_one:
             "Not measurable: {{count, num}} PR of a repo that is rolled out was merged in these weeks and could not be traced to {{prod}}.",
-          toProdRolled_other:
+          to_prod_rolled_other:
             "Not measurable: of {{count, num}} merged PRs of repos that are rolled out, none could be traced to {{prod}}.",
         },
       },
@@ -606,14 +600,12 @@ export const en = {
           botBranch_one: "{{k}} of {{n}} bot branch",
           botBranch_other: "{{k}} of {{n}} bot branches",
         },
-        more_one: "show {{count}} more",
-        more_other: "show {{count}} more",
+        more: "show {{count}} more",
         less: "show fewer",
         since: "since {{date}}",
         sinceAtLeast: "since {{date}} at the latest",
         asOf: "as of {{date}}",
-        unjudged_one: "{{n}} {{unit}} with too little data",
-        unjudged_other: "{{n}} {{unit}} with too little data",
+        unjudged: "{{n}} {{unit}} with too little data",
         held: "(just under the limit, so still named)",
         twoSprints: "(for two sprints or longer)",
         folded:
@@ -1025,14 +1017,9 @@ export const en = {
       label: {
         silent_days: "days without data",
         open_long: "long-open PRs",
-        open: "open PRs",
-        age_p50: "typical age",
         failure_rate: "builds failed",
-        wasted: "CI time in failed builds",
-        runs: "builds",
         build_p50: "typical successful build",
         build_wait_p50: "waiting for a build agent",
-        build_work_p50: "building",
         deploy_per_week: "releases to {{prod}} per week",
         deploy_success: "successful deploys",
         lead_time_p50: "time from first commit to {{prod}}",
@@ -1049,35 +1036,6 @@ export const en = {
         cost_per_kloc: "review spend per 1000 lines",
         open_prs: "open PRs",
         first_touch: "approvals without a comment before",
-        state_units: "named",
-        state_judged: "judged",
-        state_threshold: "the team's threshold",
-        state_no_release: "days since the last release",
-        state_release_due: "days since the last release",
-        state_not_on_prod: "days since the oldest PR's merge",
-        state_slow_to_prod: "typical days to {{prod}}",
-        state_merge_pause: "approved PRs open at the week's end",
-        state_approved_waiting: "working days the oldest PR waits",
-        state_bot_loop: "failed builds in a row",
-        state_untraced: "PRs not placeable",
-        state_unattributed: "releases without a project",
-        state_no_prod_stage: "stages reported",
-        state_deploy_failing: "working days without a successful deploy",
-        state_deploy_failures: "times deploys failed in a row",
-        state_first_review_wait: "working days without a first review",
-        state_trunk_failing: "working days failing",
-        state_branch_failing: "failed builds in a row",
-        state_flaky_builds: "flaky builds",
-        state_long_builds: "minutes per successful build",
-        state_release_failing: "release builds failed",
-        state_builds_silent: "PRs merged without a build reported",
-        state_big_prs: "PRs above the line threshold",
-        state_fast_approval: "big PRs approved fast",
-        state_unapproved: "PRs without approval",
-        state_late_decline: "PRs declined after long work",
-        state_branch_life: "working days until the PR is ready",
-        state_branch_open: "days without a PR",
-        state_branch_silent: "branches without a push",
       },
       waiting: {
         draft: "draft",
@@ -1169,11 +1127,8 @@ export const en = {
         "{{traced, num}} of {{count, num}} merged PR traced to {{prod}}",
       traced_other:
         "{{traced, num}} of {{count, num}} merged PRs traced to {{prod}}",
-      notYet_one: "{{count, num}} not on {{prod}} yet",
-      notYet_other: "{{count, num}} not on {{prod}} yet",
-      unmeasured_one:
-        "{{count, num}} of them with no known first commit, not counted in the time",
-      unmeasured_other:
+      notYet: "{{count, num}} not on {{prod}} yet",
+      unmeasured:
         "{{count, num}} of them with no known first commit, not counted in the time",
     },
     dsucc: {
@@ -1603,8 +1558,7 @@ export const en = {
       "{{count, num}} builds without a repo: neither their commit nor their pipeline name names one. Counted in the whole team's view, in no project view.",
     botRuns_one: "Bot builds: {{count, num}} build, {{h}} of CI time",
     botRuns_other: "Bot builds: {{count, num}} builds, {{h}} of CI time",
-    botRunsFailed_one: ", {{count, num}} of them failed ({{h}})",
-    botRunsFailed_other: ", {{count, num}} of them failed ({{h}})",
+    botRunsFailed: ", {{count, num}} of them failed ({{h}})",
     botRunsRest: ". A cost, no finding: in no other number of this section.",
     noRuns: "No finished builds in the period.",
     legend:

@@ -69,26 +69,25 @@ export function Disclosure({
 export function Fold({
   block,
   name,
-  id,
   gist,
-  section = false,
+  section,
   className = "",
   children,
 }: {
   block: string;
   name: string;
-  // The heading's id, for a section labelled by it.
-  id?: string;
   gist?: ReactNode;
-  // A whole section in one fold: named in the sections' serif.
-  section?: boolean;
+  // A whole section in one fold: the section's id, labelled by the heading,
+  // which is in the sections' serif.
+  section?: string;
   className?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const folds = useContext(FoldsContext);
   const open = folds.isOpen(block);
-  return (
+  const heading = section && `h-${section}`;
+  const fold = (
     <details
       data-fold={block}
       open={open}
@@ -100,7 +99,7 @@ export function Fold({
     >
       <summary className="grid cursor-pointer list-none grid-cols-[210px_minmax(0,1fr)_auto] items-baseline gap-x-4 rounded-ui-lg px-5 py-3.5 hover:bg-active [&::-webkit-details-marker]:hidden">
         <h4
-          id={id}
+          id={heading}
           className={`m-0 text-ink ${section ? "font-serif text-[19px] leading-tight font-medium" : "text-[15px] font-medium"} ${gist ? "" : "col-span-2"}`}
         >
           {name}
@@ -121,6 +120,12 @@ export function Fold({
       </summary>
       <div className="min-w-0 px-5 pt-2 pb-5">{children}</div>
     </details>
+  );
+  if (!section) return fold;
+  return (
+    <section id={section} aria-labelledby={heading}>
+      {fold}
+    </section>
   );
 }
 

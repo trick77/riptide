@@ -5,7 +5,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Metrics, TraceReason } from "./api";
-import { GroupedBars } from "./charts";
+import { Histogram } from "./charts";
 import { dateTime, dur, durParts, fullDate, num, pct, stage } from "./format";
 import { gistText } from "./gist";
 import { OpenPRs } from "./OpenPRs";
@@ -316,8 +316,6 @@ export function Flow({ m, onFacts }: Props) {
   const rv = durParts(r.review.p50);
   const labels = bucketLabels(t, r.cycle_histogram.upper_bounds_s);
   const day = r.cycle_histogram.upper_bounds_s.indexOf(86400);
-  // People's PRs only: bots never count.
-  const series = [{ key: "h", label: t("flow.people"), className: "bg-s1" }];
 
   const whys: Record<"review" | "touch" | "cycle" | "open", Why> = {
     review: {
@@ -493,10 +491,11 @@ export function Flow({ m, onFacts }: Props) {
                   {day >= 0 && t("flow.histLine")}
                 </div>
               </div>
-              <GroupedBars
+              <Histogram
                 labels={labels}
-                series={series}
-                values={[r.cycle_histogram.human]}
+                // People's PRs only: bots never count.
+                values={r.cycle_histogram.human}
+                valueLabel={t("flow.people")}
                 markAfter={day >= 0 ? day : undefined}
                 markLabel="24 h"
                 ariaLabel={t("flow.histAria", {

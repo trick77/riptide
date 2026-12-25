@@ -50,19 +50,12 @@ const NO_RUNS: Look = {
 // Before the run data starts: the faint hatch the other week charts use.
 const NO_DATA: Look = { className: `${SHAPE} texture-gap` };
 
-let warned = false;
-
-// The look of a class. A step past the tokens (the backend sent more cut
-// points than there are colours) takes the top colour and warns once,
-// rather than taking the page down.
-export function stepLook(step: number): Look {
-  let bg = STEP_BG[step];
-  if (!bg) {
-    if (!warned) console.warn(`heatmap: no colour for step ${step}`);
-    warned = true;
-    bg = STEP_BG[STEP_BG.length - 1];
-  }
-  return { className: `${SHAPE} ${bg}`, style: step > 0 ? SHINE : undefined };
+// The look of a class.
+function stepLook(step: number): Look {
+  return {
+    className: `${SHAPE} ${STEP_BG[step]}`,
+    style: step > 0 ? SHINE : undefined,
+  };
 }
 
 function cellLook(c: HeatCell): Look {

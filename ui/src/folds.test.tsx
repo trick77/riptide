@@ -14,14 +14,11 @@ import i18n from "./i18n";
 import {
   analysedStatus,
   analysisStatus,
-  facts,
   gistFact,
   gists,
   metrics,
 } from "./test/fixtures";
-
-const fold = (block: string) =>
-  document.querySelector<HTMLDetailsElement>(`details[data-fold="${block}"]`)!;
+import { fold, mockFetch, refused } from "./test/page";
 
 const summary = (block: string) =>
   fold(block).querySelector<HTMLElement>(":scope > summary")!;
@@ -32,31 +29,20 @@ const listing = (...blocks: string[]): AnalysisStatus => {
 };
 
 // The page's answers; the assessment's per view.
-function mockFetch({
+function mockPage({
   analysis = () => analysisStatus(),
   m = () => metrics(),
 }: {
   analysis?: (url: URL) => AnalysisStatus | Response | Promise<Response>;
   m?: (url: URL) => Metrics;
 } = {}) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (raw: string) => {
-      const url = new URL(raw, "http://riptide.test");
-      const json = (v: unknown) => new Response(JSON.stringify(v));
-      if (url.pathname === "/api/teams")
-        return json({ teams: ["team-a", "team-b"] });
-      if (url.pathname === "/api/facts") return json(facts());
-      if (url.pathname === "/api/analysis") {
-        const a = await analysis(url);
-        return a instanceof Response ? a : json(a);
-      }
-      // The page shows a team only its own numbers.
-      const data = m(url);
-      const team = url.searchParams.get("team") ?? data.meta.team;
-      return json({ ...data, meta: { ...data.meta, team } });
-    }),
-  );
+  mockFetch((url) => {
+    if (url.pathname === "/api/analysis") return analysis(url);
+    // The page shows a team only its own numbers.
+    const data = m(url);
+    const team = url.searchParams.get("team") ?? data.meta.team;
+    return { ...data, meta: { ...data.meta, team } };
+  });
 }
 
 const scrollIntoView = Element.prototype.scrollIntoView;
@@ -275,7 +261,7 @@ describe("gist", () => {
 
   it("says nothing for a block or a key it does not know", async () => {
     expect(said([{ block: "new", key: "default", facts: [] }], "new")).toBe("");
-    mockFetch({
+    mockPage({
       m: () => ({
         ...metrics(),
         gists: gists({
@@ -304,7 +290,7 @@ describe("gist", () => {
 describe("folds", () => {
   it("open what the assessment points into, once it answers", async () => {
     let answer!: (r: Response) => void;
-    mockFetch({ analysis: () => new Promise<Response>((r) => (answer = r)) });
+    mockPage({ analysis: () => new Promise<Response>((r) => (answer = r)) });
     render(<App />);
     await screen.findByText("Weitere Abschnitte");
     await waitFor(() => expect(answer).toBeDefined());
@@ -325,7 +311,7 @@ describe("folds", () => {
   });
 
   it("keep the reader's toggles over a period, forget them with the team", async () => {
-    mockFetch({
+    mockPage({
       analysis: (url) =>
         url.searchParams.get("team") === "team-b"
           ? listing("mix")
@@ -356,7 +342,7 @@ describe("folds", () => {
 
   it("take no blocks from a view the reader has left", async () => {
     let late!: (r: Response) => void;
-    mockFetch({
+    mockPage({
       analysis: (url) =>
         url.searchParams.get("team") === "team-b"
           ? listing("mix")
@@ -379,12 +365,11 @@ describe("folds", () => {
   });
 
   it("stay open over a return to a view whose load once failed", async () => {
-    const failed = () =>
-      new Response(JSON.stringify({ detail: "boom" }), { status: 502 });
+    const failed = () => refused(502, "boom");
     // The 4-week view's loads: the first fails, the later ones wait.
     let loads = 0;
     let answer!: (r: Response) => void;
-    mockFetch({
+    mockPage({
       analysis: (url) => {
         if (url.searchParams.get("weeks") === "12")
           return listing("review", "deploys");
@@ -434,7 +419,7 @@ describe("folds", () => {
   });
 
   it("show the kind of build their gist is about, until the reader picks", async () => {
-    mockFetch({
+    mockPage({
       analysis: () => listing("build_hotspots"),
       m: (url) => {
         const m = metrics();
@@ -502,7 +487,7 @@ describe("folds", () => {
   });
 
   it("open for the header's links and any link to them", async () => {
-    mockFetch();
+    mockPage();
     render(<App />);
     await screen.findByText("Weitere Abschnitte");
     const nav = screen
@@ -525,7 +510,7 @@ describe("folds", () => {
     const into = vi.fn();
     Element.prototype.scrollIntoView = into;
     window.history.replaceState(null, "", "/#review");
-    mockFetch();
+    mockPage();
     render(<App />);
     await waitFor(() => expect(into).toHaveBeenCalled());
     expect(fold("review")).toHaveAttribute("open");
@@ -536,7 +521,7 @@ describe("folds", () => {
     Element.prototype.scrollIntoView = function (this: Element) {
       if (this.id === "daten") openAt.push(fold("facts").open);
     };
-    mockFetch();
+    mockPage();
     render(<App />);
     await screen.findByText("Weitere Abschnitte");
     expect(fold("facts")).not.toHaveAttribute("open");
@@ -554,7 +539,7 @@ describe("retro box", () => {
       value: { writeText },
       configurable: true,
     });
-    mockFetch({ analysis: () => analysedStatus() });
+    mockPage({ analysis: () => analysedStatus() });
     render(<App />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Als Markdown kopieren" }),
