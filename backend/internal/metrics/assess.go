@@ -642,13 +642,11 @@ func (a *assessor) jamSignals() {
 			more = t.c.Verdict == ChangeWorse && t.c.Magnitude != nil && *t.c.Magnitude == MagnitudeNotable
 		}
 	}
-	// Each repo's merged PRs per week: the jam's weeks of work standing open
-	// (Little's law).
-	perWeek := map[string]float64{}
-	if a.p.Period.Span > 0 {
-		for _, pr := range mergedPRs(a.ds, a.p.Period, a.f) {
-			perWeek[pr.Repo] += 1 / a.p.Period.Span
-		}
+	// Each repo's merged PRs: over the weeks Bitbucket reported, the jam's
+	// weeks of work standing open (Little's law).
+	merged := map[string]int{}
+	for _, pr := range mergedPRs(a.ds, a.p.Period, a.f) {
+		merged[pr.Repo]++
 	}
 	for _, r := range a.m.OpenPRs.Repos {
 		if !r.Jammed {
@@ -656,8 +654,8 @@ func (a *assessor) jamSignals() {
 		}
 		id := "pr_jam:" + r.Repo
 		var wip *float64
-		if perWeek[r.Repo] > 0 {
-			wip = new(float64(r.Open) / perWeek[r.Repo])
+		if rate := perWeek(merged[r.Repo], a.p.Period, a.m.Meta.DataStart.Bitbucket); rate != nil && *rate > 0 {
+			wip = new(float64(r.Open) / *rate)
 		}
 		// A jam makes its repo a focus candidate alone: the pattern the
 		// assessment is there to name.

@@ -331,6 +331,48 @@ func TestMergedPerWeekOnAShortSpan(t *testing.T) {
 	}
 }
 
+// A source that never reported, or only after the closed period, has no rate
+// and no start inside the period.
+func TestRatesOfASourceNotReporting(t *testing.T) {
+	c, p := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
+	for name, start := range map[string]*time.Time{"never": nil, "after the end": new(c.To.Add(30 * time.Hour).UTC())} {
+		none := func(ds *dataset.Dataset) {
+			ds.Meta.DataStart.Bitbucket, ds.Meta.DataStart.ArgoCD, ds.PRs, ds.Deploys = start, start, nil, nil
+		}
+		m := Compute(quietData(c, 0, none), quietData(p, 0, none), nil, Params{Period: c, Previous: p})
+		if th := m.Throughput; th.MergedPerWeek != nil || th.Since != nil {
+			t.Errorf("%s: merged per week %v, since %v", name, show(th.MergedPerWeek), th.Since)
+		}
+		if f := m.Delivery.Frequency; f.Since != nil || f.ArgoReporting || f.PerWeek != 0 {
+			t.Errorf("%s: deploys since %v, reporting %v, per week %v", name, f.Since, f.ArgoReporting, f.PerWeek)
+		}
+	}
+}
+
+// A jam's weeks of open work divide by the rate over the weeks Bitbucket
+// reported, as the team's own number does.
+func TestJamWeeksSinceBitbucketStarted(t *testing.T) {
+	c, p := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
+	ds := quietData(c, 4, func(ds *dataset.Dataset) {
+		ds.Meta.DataStart.Bitbucket = new(c.To.Add(-14 * 24 * time.Hour).UTC())
+		for i := range 4 {
+			at := c.To.Add(-time.Duration(9+i) * 24 * time.Hour).UTC()
+			ds.OpenPRs = append(ds.OpenPRs, openPR(func(o *dataset.OpenPR) {
+				o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(500+i), at, new(at), new(at), c.To.Add(-time.Hour).UTC()
+			}))
+		}
+	})
+	for i := range ds.PRs {
+		ds.PRs[i].Repo = "kasse/kasse-api"
+	}
+	jam := signal(Assess(ds, quietData(p, 0), Params{Period: c, Previous: p}, History{}), "pr_jam:kasse/kasse-api")
+	if jam == nil {
+		t.Fatal("no jam")
+	}
+	i := slices.IndexFunc(jam.Facts, func(f Fact) bool { return f.Label == "wip_weeks" })
+	expectNear(t, "weeks of open work", jam.Facts[i].Value, 2)
+}
+
 // Why a period is not measurable, said by the backend: a missing release is
 // no tracing gap, and a period whose merged PRs are all libraries' had
 // nothing to trace.
