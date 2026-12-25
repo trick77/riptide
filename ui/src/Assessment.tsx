@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { shareLow, Spark } from "./charts";
 import {
+  bare,
   clock,
   dayMonth,
   dur,
@@ -31,6 +32,8 @@ import {
   money,
   num,
   pct,
+  type Span,
+  span,
   stage,
   weekSpan,
 } from "./format";
@@ -502,24 +505,27 @@ const SPARK_STROKE: Record<Column, string> = {
 type StateData = NonNullable<Signal["state"]>;
 type StateUnitData = StateData["units"][number];
 
-function bare(v: number): string {
-  return num(v, Number.isInteger(v) ? 0 : 1);
-}
-
 // A unit's value as the backend says it is: a share, else a count or days,
 // one decimal where it has one (working days).
 function unitValue(c: StateData, v: number): string {
   return c.value_unit === "share" ? pct(v) : bare(v);
 }
 
-// The grammar of a span in a state's words: minutes, working days or
-// days, the dative where the sentence needs it ("nach mehr als 10
-// Arbeitstagen"). Wording only; the span's value and unit are the
-// backend's.
-type Span = "minutes" | "wd" | "wdDat" | "days" | "daysDat";
-
-function span(t: TFunction, kind: Span, v: number): string {
-  return t(`overview.assess.state.span.${kind}`, { count: v, n: bare(v) });
+// A state's number with the noun its catalog gives it, singular for one;
+// the bare number where it gives none.
+function counted(
+  t: TFunction,
+  c: StateData,
+  part: "value" | "of" | "min",
+  v: number | null | undefined,
+): string {
+  if (v == null) return "";
+  const n = bare(v);
+  return t(`overview.assess.state.${c.key}.${part}`, {
+    count: v,
+    n,
+    defaultValue: n,
+  });
 }
 
 // The threshold's span a case must lie in, in its unit (the backend's),
@@ -577,7 +583,9 @@ export function stateUnitText(
     defaultValue: "{{n}}",
     n: unitValue(c, u.value),
     count: u.count ?? 0,
-    of: u.of != null ? num(u.of) : "",
+    valueN: counted(t, c, "value", u.value),
+    ofN: counted(t, c, "of", u.of),
+    minN: counted(t, c, "min", c.threshold?.min),
     typical: u.typical != null ? num(u.typical, 1) : "",
     week: u.week ? u.week.kw : "",
     names: u.names
@@ -593,13 +601,15 @@ export function stateUnitText(
     reason: u.reason
       ? t(`facts.prodReason.${u.reason}`, { defaultValue: u.reason, prod })
       : "",
-    lines: c.threshold?.min != null ? num(c.threshold.min) : "",
     within: withinText(t, c),
     withinDat: withinText(t, c, true),
-    // A unit's value as a span of working days, in the dative ("seit 3
-    // Arbeitstagen") or not ("3 Arbeitstage lang").
-    days: span(t, "wd", u.value),
-    daysDat: span(t, "wdDat", u.value),
+    // The value as the span the state's words read it as, in the dative
+    // ("seit 3 Arbeitstagen") or not ("3 Arbeitstage lang").
+    minutes: span(t, "minutes", u.value),
+    days: span(t, "days", u.value),
+    daysDat: span(t, "daysDat", u.value),
+    wd: span(t, "wd", u.value),
+    wdDat: span(t, "wdDat", u.value),
     prod,
   });
   // Held within the hysteresis, or held two sprints (what turned the card
@@ -626,16 +636,7 @@ export function thresholdText(
     defaultValue: "",
     count: th.value,
     n: th.unit === "share" ? pct(th.value) : bare(th.value),
-    min: th.min != null ? num(th.min) : "",
-    // The second threshold with its noun, singular for one ("ab 1 PR").
-    minN:
-      th.min != null
-        ? t(`overview.assess.state.${c.key}.min`, {
-            count: th.min,
-            n: num(th.min),
-            defaultValue: num(th.min),
-          })
-        : "",
+    minN: counted(t, c, "min", th.min),
     within: withinText(t, c),
     withinDat: withinText(t, c, true),
     prod,
@@ -1596,10 +1597,10 @@ function Panel({
                     t("overview.assess.calmLine", {
                       count: a.active,
                       parts: [
-                        t("overview.assess.calmPart", { count: num(a.calm) }),
+                        t("overview.assess.calmPart", { count: a.calm }),
                         a.unjudged > 0 &&
                           t("overview.assess.unjudgedPart", {
-                            count: num(a.unjudged),
+                            count: a.unjudged,
                           }),
                       ]
                         .filter(Boolean)

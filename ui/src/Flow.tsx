@@ -338,7 +338,7 @@ export function Flow({ m, onFacts }: Props) {
       def: t("flow.touch.def"),
       basis: t("flow.touch.basis", {
         n: r.approved_on_first_touch,
-        total: r.approved,
+        count: r.approved,
       }),
       filters: [
         t("flow.touch.filterComments"),
@@ -359,8 +359,8 @@ export function Flow({ m, onFacts }: Props) {
         p90: dur(r.cycle.p90),
       }),
       basis: t("flow.cycle.basis", {
-        count: r.within_day.count,
-        n: r.within_day.n,
+        n: r.within_day.count,
+        count: r.within_day.n,
       }),
       filters: [
         t("common.withoutGitOps"),
@@ -500,7 +500,7 @@ export function Flow({ m, onFacts }: Props) {
                 markLabel="24 h"
                 ariaLabel={t("flow.histAria", {
                   parts: labels
-                    .map((l, i) => `${l} ${r.cycle_histogram.human[i]}`)
+                    .map((l, i) => `${l} ${num(r.cycle_histogram.human[i])}`)
                     .join(", "),
                 })}
               />

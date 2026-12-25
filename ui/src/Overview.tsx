@@ -126,7 +126,7 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
       lever: t("overview.dsucc.lever"),
       def: t("overview.dsucc.def", { prod }),
       basis: t("overview.dsucc.basis", {
-        finished: freq.finished,
+        count: freq.finished,
         failed: freq.failed,
       }),
       filters: [

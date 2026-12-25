@@ -30,6 +30,26 @@ export function num(x: number, digits = 0): string {
   });
 }
 
+// A number with one decimal only where it has one: 14, 2.5.
+export function bare(x: number): string {
+  return num(x, Number.isInteger(x) ? 0 : 1);
+}
+
+// A count per week as the strips and the ranking write it: once a month is
+// 0.25 a week, a tenth would round it to 0.3. None is 0, not 0.00.
+export function perWeek(x: number): string {
+  return x === 0 ? "0" : num(x, x < 1 ? 2 : x < 10 ? 1 : 0);
+}
+
+// The grammar of a span: minutes, working days or days, singular for one,
+// the dative where the sentence needs it ("nach mehr als 10 Arbeitstagen").
+// Wording only; the span's value and unit are the backend's.
+export type Span = "minutes" | "wd" | "wdDat" | "days" | "daysDat";
+
+export function span(t: TFunction, kind: Span, x: number, n = bare(x)): string {
+  return t(`overview.assess.state.span.${kind}`, { count: x, n });
+}
+
 export function pct(x: number | null): string {
   return x == null ? "–" : `${num(x * 100, 0)} %`;
 }

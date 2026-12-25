@@ -7,7 +7,8 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Metrics, RepoGroupKey, RepoRow, TrendSeries } from "./api";
-import { num, stage, weekSpan } from "./format";
+import { num, perWeek, stage, weekSpan } from "./format";
+import { unitValue } from "./repostrip";
 import { TABLE_HEAD } from "./shared";
 import { TrendChart } from "./trends";
 import { Pill, type Tone } from "./ui";
@@ -55,7 +56,7 @@ function GroupHead({
       <span className="text-[13px] font-medium text-ink-dim">
         {t(`repos.group.${g}`, cuts(m))}
       </span>
-      <span className="font-mono text-[12.5px] text-muted">{count}</span>
+      <span className="font-mono text-[12.5px] text-muted">{num(count)}</span>
       {/* A group its heading says all of has no sub-line. */}
       <span className="text-xs text-faint">
         {t(`repos.groupSub.${g}`, { ...cuts(m), defaultValue: "" })}
@@ -160,7 +161,11 @@ function StandPills({ r, prod }: { r: RepoRow; prod: string }) {
     f.tone === "breach" ? "fail" : "none",
     t(`repos.flag.${f.key}`, {
       count: Math.round(f.value),
-      days: num(f.value, 1),
+      wait: unitValue(
+        t,
+        f.key === "first_review_wait" ? "working_days" : "days",
+        f.value,
+      ),
       prod,
       lower:
         (f.key === "no_release" || f.key === "release_due") &&
@@ -212,10 +217,7 @@ export function Ranking({
   const shown = v.rows.slice(0, open);
   const before = (x: number | null, f: (n: number) => string) =>
     x == null ? undefined : t("compare.before", { v: f(x) });
-  const days = (x: number) => t("units.days", { n: num(x, 1) });
-  // As the strips write it: once a month is 0.25, not 0.3; none is 0.
-  const perWeek = (x: number) =>
-    x === 0 ? "0" : num(x, x < 1 ? 2 : x < 10 ? 1 : 0);
+  const days = (x: number) => unitValue(t, "days", x);
   const body: ReactNode[] = [];
   let group: RepoGroupKey | null = null;
   shown.forEach((r) => {
@@ -351,7 +353,7 @@ export function Ranking({
           <Cell
             v={
               r.batch != null
-                ? t("repos.unit.lines", { n: num(r.batch) })
+                ? unitValue(t, "lines", r.batch)
                 : r.sized > 0
                   ? t("repos.thinCell", { count: r.sized })
                   : "–"

@@ -21,7 +21,7 @@ import { Deploys, Mix } from "./Deploys";
 import { Facts } from "./Facts";
 import { Flow } from "./Flow";
 import { closedFoldAt, FoldsContext, useFolds } from "./folds";
-import { dateTime, fullDate, fullDay, stage, weekSpan } from "./format";
+import { dateTime, fullDate, fullDay, num, stage, weekSpan } from "./format";
 import { FrameworkMap } from "./FrameworkMap";
 import { PAGE_SECTIONS, SectionNav, sectionOf, useActiveSection } from "./nav";
 import { Overview } from "./Overview";
@@ -462,7 +462,7 @@ export default function App() {
                 {
                   key: null as string | null,
                   label: t("page.allProducts"),
-                  count: `${products.length}`,
+                  count: num(products.length),
                 },
               ]
                 .concat(

@@ -18,28 +18,25 @@ import type {
   SpreadKey,
   SpreadUnit,
 } from "./api";
-import { dur, num, pct } from "./format";
+import { dur, num, pct, perWeek, span } from "./format";
 
 // A value of a spread's unit, as the page writes it.
 export function unitValue(t: TFunction, unit: SpreadUnit, v: number): string {
   switch (unit) {
     case "per_week":
-      // Once a month is 0.25 a week: a tenth would round it to 0.3. None
-      // is 0, not 0.00.
-      return t("repos.unit.perWeek", {
-        n: v === 0 ? "0" : num(v, v < 1 ? 2 : v < 10 ? 1 : 0),
-      });
+      return t("repos.unit.perWeek", { n: perWeek(v) });
     // The backend rounds days to a tenth: 0 is under a tenth, not none.
     case "days":
-      return t("units.days", {
-        n: v === 0 ? `< ${num(0.1, 1)}` : num(v, Number.isInteger(v) ? 0 : 1),
-      });
     case "working_days":
-      return t("repos.unit.workingDays", {
-        n: v === 0 ? `< ${num(0.1, 1)}` : num(v, Number.isInteger(v) ? 0 : 1),
-      });
+      return span(
+        t,
+        unit === "days" ? "days" : "wd",
+        v,
+        v === 0 ? `< ${num(0.1, 1)}` : undefined,
+      );
     case "lines":
-      return t("repos.unit.lines", { n: num(v) });
+      // A median may lie between two lines.
+      return t("repos.unit.lines", { count: Math.round(v) });
     case "seconds":
       return dur(v);
     case "share":
@@ -221,7 +218,7 @@ export function RepoStrip({
         height={H}
         className="block max-w-full overflow-visible"
         role="group"
-        aria-label={t("repos.stripAria", { label, n: all.length })}
+        aria-label={t("repos.stripAria", { label, count: all.length })}
       >
         <line
           x1={x0}

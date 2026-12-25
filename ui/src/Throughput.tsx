@@ -4,7 +4,7 @@
 import { useTranslation } from "react-i18next";
 import type { Metrics } from "./api";
 import { fullDate, num } from "./format";
-import { spreadOf, StripBlock } from "./repostrip";
+import { spreadOf, StripBlock, unitValue } from "./repostrip";
 import { TileSpark } from "./trends";
 import { Direction, Tile } from "./ui";
 
@@ -82,10 +82,13 @@ export function BatchTile({ m, onRepo }: TileArgs) {
         b.p50 == null || b.p90 == null
           ? t("throughput.batch.none")
           : t("throughput.batch.note", {
-              p90: num(b.p90),
-              files: num(th.batch_files.p50 ?? 0),
-              n: num(th.coverage.sized.count),
-              total: num(th.coverage.sized.n),
+              p90: unitValue(t, "lines", b.p90),
+              // A median may lie between two files.
+              files: t("throughput.batch.files", {
+                count: Math.round(th.batch_files.p50 ?? 0),
+              }),
+              n: th.coverage.sized.count,
+              count: th.coverage.sized.n,
             })
       }
       direction={

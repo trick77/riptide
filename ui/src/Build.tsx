@@ -214,7 +214,7 @@ function AgentWaits({ stats }: { stats: BuildStats[] }) {
           <div className="text-xs text-muted">
             {t("build.waitingTitle", {
               n: b.waiting.n,
-              total: b.duration.n,
+              count: b.duration.n,
             })}
           </div>
         </li>
@@ -317,7 +317,7 @@ function KindCard({
         {b.no_verdict > 0 && t("build.noVerdict", { n: b.no_verdict })}
         {b.outlier_runs > 0 &&
           t("build.outliers", {
-            n: b.outlier_runs,
+            count: b.outlier_runs,
             h: ciHours(b.outlier_seconds),
           })}
       </div>
@@ -401,7 +401,7 @@ function Prefix({ p }: { p: BranchPrefix }) {
   return (
     <>
       {p.prefix ? <Mono>{p.prefix}</Mono> : t("build.noBranch")}{" "}
-      <span className="text-muted tabular-nums">({p.runs})</span>
+      <span className="text-muted tabular-nums">({num(p.runs)})</span>
     </>
   );
 }
@@ -456,7 +456,7 @@ function RepoChanges({ c }: { c: KindChange }) {
   return (
     <div className="text-[12.5px] text-ink-dim">
       {t("build.repos", {
-        compared: c.compared,
+        count: c.compared,
         slower: c.slower,
         failing: c.failing_more,
       })}
@@ -676,7 +676,7 @@ function SlowestTable({
                   r.waiting.n > 0
                     ? t("build.waitingTitle", {
                         n: r.waiting.n,
-                        total: r.duration.n,
+                        count: r.duration.n,
                       })
                     : t("build.noAgentRepo")
                 }

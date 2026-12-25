@@ -11,7 +11,15 @@ import type {
   PRFact,
   RunFact,
 } from "./api";
-import { ciWord, dateTime, dur, shortImage, shortSha, stage } from "./format";
+import {
+  ciWord,
+  dateTime,
+  dur,
+  num,
+  shortImage,
+  shortSha,
+  stage,
+} from "./format";
 import { gistText } from "./gist";
 import terms from "./i18n/terms.json";
 import { TABLE_HEAD } from "./shared";
@@ -498,7 +506,9 @@ function FactsTables({
               }`}
             >
               {label}{" "}
-              <span className="text-muted tabular-nums">{counts[key]}</span>
+              <span className="text-muted tabular-nums">
+                {num(counts[key])}
+              </span>
             </button>
           ))}
         </div>
