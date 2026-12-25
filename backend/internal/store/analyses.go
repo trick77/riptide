@@ -98,11 +98,6 @@ func (s *Store) endAnalysis(ctx context.Context, id int64, status string, r Anal
 		}
 		return string(m)
 	}
-	// Only a done row names its rules: a failed one may be claimed again by
-	// a binary from before the column, whose finish leaves it as it is.
-	if status != "done" {
-		r.RulesVersion = nil
-	}
 	_, err := s.pool.Exec(ctx, `UPDATE team_analyses SET status = $2, input_hash = $3, assessment = $4::jsonb,
 		output = $5::jsonb, report = $6::jsonb, input_tokens = $7, output_tokens = $8, cost_nano_usd = $9,
 		error = $10, finished_at = $11, rules_version = $12 WHERE id = $1`,

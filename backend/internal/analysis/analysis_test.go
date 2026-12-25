@@ -109,11 +109,7 @@ func (m *memStore) end(id int64, status string, r store.AnalysisResult) error {
 	a := &m.rows[id-1]
 	a.Status, a.InputHash, a.Assessment, a.Output, a.Report = status, r.InputHash, r.Assessment, r.Output, r.Report
 	a.InputTokens, a.OutputTokens, a.CostNanoUSD, a.Error = r.InputTokens, r.OutputTokens, r.CostNanoUSD, r.Error
-	a.FinishedAt = new(r.At)
-	// As the SQL does: only a done row names its rules.
-	if a.RulesVersion = nil; status == "done" {
-		a.RulesVersion = r.RulesVersion
-	}
+	a.FinishedAt, a.RulesVersion = new(r.At), r.RulesVersion
 	return nil
 }
 
