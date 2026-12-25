@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -214,8 +213,7 @@ func parseThresholds(raw json.RawMessage) (Thresholds, error) {
 			return th, fmt.Errorf("`thresholds.%s` is not a known threshold", key)
 		}
 		var n float64
-		dec := json.NewDecoder(bytes.NewReader(val))
-		if err := dec.Decode(&n); err != nil || isNull(val) || n <= 0 || math.IsInf(n, 0) {
+		if err := json.Unmarshal(val, &n); err != nil || n <= 0 {
 			return th, fmt.Errorf("`thresholds.%s` must be a number above 0", key)
 		}
 		limit, bounded := thresholdBounds[key]

@@ -108,13 +108,7 @@ func (d Deps) bearer(w http.ResponseWriter, r *http.Request, source string) (str
 		httpapi.WriteDetail(w, http.StatusUnauthorized, "Missing or malformed Authorization header.")
 		return "", false
 	}
-	keys := d.Runtime.Keys()
-	var team string
-	if source == "" {
-		team, ok = keys.LookupAnySource(token)
-	} else {
-		team, ok = keys.Lookup(token, source)
-	}
+	team, ok := d.Runtime.Keys().Lookup(token, source)
 	if !ok {
 		httpapi.WriteDetail(w, http.StatusUnauthorized, "Invalid credentials.")
 		return "", false

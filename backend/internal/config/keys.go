@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 )
 
 // Sources a team key can be registered under. A leaked secret is scoped to
@@ -71,11 +72,9 @@ func ParseKeys(data []byte) (*Keys, error) {
 }
 
 func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
+	// Never nil: /api/teams encodes it.
+	out := slices.AppendSeq(make([]string, 0, len(m)), maps.Keys(m))
+	slices.Sort(out)
 	return out
 }
 
@@ -95,37 +94,21 @@ func (k *Keys) Secret(team, source string) (string, bool) {
 	return s, ok
 }
 
-// Lookup returns the team whose source secret equals token. Every candidate
-// is compared in constant time and the loop never exits early, so the wall
-// time does not tell which team came closest. Comparison is on bytes: a
-// non-ASCII token is simply a mismatch.
+// Lookup returns the team whose secret for source equals token; with source
+// "" any of the team's secrets does (/auth/ping: the caller proves it holds
+// one of them, whichever). Every candidate is compared in constant time and
+// the loop never exits early, so the wall time does not tell which team came
+// closest. Comparison is on bytes: a non-ASCII token is simply a mismatch.
 func (k *Keys) Lookup(token, source string) (string, bool) {
-	if token == "" || !knownSources[source] {
-		return "", false
-	}
-	match := ""
-	for _, team := range k.names {
-		stored, ok := k.teams[team][source]
-		if !ok {
-			continue
-		}
-		if subtle.ConstantTimeCompare([]byte(token), []byte(stored)) == 1 {
-			match = team
-		}
-	}
-	return match, match != ""
-}
-
-// LookupAnySource returns the team for which token matches any of its
-// secrets. /auth/ping uses it: the caller proves it holds one of its team's
-// secrets, whichever.
-func (k *Keys) LookupAnySource(token string) (string, bool) {
 	if token == "" {
 		return "", false
 	}
 	match := ""
 	for _, team := range k.names {
-		for _, stored := range k.teams[team] {
+		for src, stored := range k.teams[team] {
+			if source != "" && src != source {
+				continue
+			}
 			if subtle.ConstantTimeCompare([]byte(token), []byte(stored)) == 1 {
 				match = team
 			}
