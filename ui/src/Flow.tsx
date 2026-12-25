@@ -171,7 +171,10 @@ function Chain({ m }: { m: Metrics }) {
         </>
       ) : (
         <p className="mt-4 mb-0 text-[13.5px] text-muted">
-          {t("common.noMergedPRs")}
+          {/* PRs merged, but none with a known start of any section. */}
+          {m.coverage.merged > 0 || m.coverage.library > 0
+            ? t("gist.flow.empty")
+            : t("common.noMergedPRs")}
         </p>
       )}
       {/* How many of the merged PRs the last stages read, when there are

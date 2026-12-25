@@ -219,6 +219,7 @@ describe("gist", () => {
           "deploys",
           "mix",
         ].map((b): [string, string, GistFact[]] => [b, "not_reporting", []]),
+        ["deploys", "none_succeeded", []],
         ["costs", "no_merged", [f("total", "usd", 5)]],
       ];
       for (const [block, key, list] of keys) {

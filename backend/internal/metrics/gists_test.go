@@ -290,6 +290,7 @@ func TestDeploysGist(t *testing.T) {
 	}{
 		{"Argo CD not reporting", DeployFrequency{}, "not_reporting"},
 		{"no deploy", DeployFrequency{ArgoReporting: true}, "empty"},
+		{"every deploy failed", DeployFrequency{ArgoReporting: true, Failed: 3, Finished: 3}, "none_succeeded"},
 		{"maybe the product's", DeployFrequency{ArgoReporting: true, MaybeUnattributed: true, Unattributed: 3},
 			"maybe_unattributed unattributed[prod]=3"},
 		{"deploys", DeployFrequency{ArgoReporting: true, Syncs: 31, Releases: 12}, "default deploys[prod]=31 releases=12"},

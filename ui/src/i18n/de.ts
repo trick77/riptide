@@ -455,6 +455,7 @@ export const de = {
       maybe_unattributed:
         "Kein Deploy auf {{unattributed_name}} ist diesem Projekt zugeordnet. Ohne bekanntes Projekt: {{unattributed}}.",
       not_reporting: "Argo CD liefert für das Team keine Daten.",
+      none_succeeded: "Kein Deploy auf {{prod}} war im Zeitraum erfolgreich.",
       empty: "Kein Deploy auf {{prod}} im Zeitraum.",
     },
     mix: {
@@ -1108,6 +1109,7 @@ export const de = {
       note_one: "{{count, num}} Release im Zeitraum",
       note_other: "{{count, num}} Releases im Zeitraum",
       noDeploys: "keine Deploys im Zeitraum",
+      noneSucceeded: "kein erfolgreiches Deploy im Zeitraum",
       notReporting: "Argo CD liefert für das Team noch keine Daten",
       direction: "öfter ist besser",
       directionWhy: "kleinere Releases, weniger Risiko pro Release",

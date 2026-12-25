@@ -1003,7 +1003,7 @@ components:
           type: string
           enum: [default, empty, no_previous, merged_compared, no_size, no_size_no_previous, none_flagged, no_prod,
                  none_long, no_duration, no_slowest, long_wait, no_failed_time, none, not_compared, not_reporting,
-                 maybe_unattributed, no_merged]
+                 maybe_unattributed, none_succeeded, no_merged]
         facts:
           type: array
           description: "In a fixed order per key; only the numbered ones (`repo_1`, `share_1`, …) may be fewer than 3."

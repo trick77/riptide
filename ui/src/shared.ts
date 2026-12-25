@@ -2,13 +2,21 @@
 // of the way's sections, what an open PR waits on, the table classes.
 
 import type { TFunction } from "i18next";
-import type { LeadChain, PRWaiting, StageKey } from "./api";
-import { stage } from "./format";
+import type { LeadChain, Metrics, PRWaiting, StageKey } from "./api";
+import { num, stage } from "./format";
 
 // A middot between parts of a heading or title, an en space either side:
 // plain spaces read cramped (user). A literal U+2002 trips eslint.
 const EN = String.fromCharCode(0x2002);
 export const SEP = `${EN}·${EN}`;
+
+// Releases per week, 0 a value as any other. No value while Argo CD does
+// not report, or while deploys of no known product may be this one's.
+type Frequency = Metrics["delivery"]["frequency"];
+export const hasReleaseRate = (f: Frequency) =>
+  f.argo_reporting && !f.maybe_unattributed;
+export const releaseRate = (f: Frequency) =>
+  hasReleaseRate(f) ? num(f.per_week, 1) : "–";
 
 export function stageNames(
   t: TFunction,

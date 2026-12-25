@@ -2528,6 +2528,7 @@ describe("App", () => {
       const m = metrics();
       return {
         ...m,
+        coverage: { ...m.coverage, merged: 0, library: 0 },
         lead_chain: {
           ...m.lead_chain,
           stages: m.lead_chain.stages.map((s) => ({
@@ -2829,6 +2830,32 @@ describe("costs", () => {
 });
 
 describe("open PRs", () => {
+  // A jam of approved PRs: the one opened today is not what is stuck.
+  it("paints a first review red only where a long-open PR waits for it", () => {
+    const m = metrics();
+    const [jammed, ...rest] = m.open_prs.repos;
+    const pill = (long: number) => {
+      const row = {
+        ...jammed,
+        waiting: waits({ first_review: 7, merge: 4 }),
+        long_waiting: waits({ first_review: long, merge: 4 }),
+      };
+      const { unmount } = render(
+        <Flow
+          onFacts={() => {}}
+          m={{ ...m, open_prs: { ...m.open_prs, repos: [row, ...rest] } }}
+        />,
+      );
+      const red = screen
+        .getByText("Wartet auf Review 7")
+        .classList.contains("text-danger-ink");
+      unmount();
+      return red;
+    };
+    expect(pill(0)).toBe(false);
+    expect(pill(1)).toBe(true);
+  });
+
   it("renders the repos the backend sent, with what they wait on", () => {
     const onFacts = vi.fn();
     render(<Flow onFacts={onFacts} m={metrics()} />);
@@ -3610,6 +3637,98 @@ describe("colour", () => {
     const row = pill.parentElement!.parentElement!;
     expect(within(row).queryByText("Ohne Befund")).toBeNull();
     expect(row.textContent).toMatch(/Vorperiode 30 % → jetzt/);
+  });
+});
+
+// A zero is a value, and a missing value names the reason the data gives.
+describe("nothing to count", () => {
+  // The page with every PROD deploy of the period failed, and the merged
+  // PRs all opened before Bitbucket reported.
+  const poor = (): Metrics => {
+    const m = metrics();
+    return {
+      ...m,
+      delivery: {
+        ...m.delivery,
+        frequency: {
+          ...m.delivery.frequency,
+          releases: 0,
+          syncs: 0,
+          first_seen: 0,
+          resyncs: 0,
+          per_week: 0,
+          succeeded: 0,
+          failed: 3,
+          finished: 3,
+          success_rate: 0,
+        },
+        lead_time: {
+          ...m.delivery.lead_time,
+          human: { n: 0, p50: null, p90: null },
+          unmeasured: 2,
+        },
+      },
+      coverage: { ...m.coverage, merged: 5, on_prod: 2 },
+    };
+  };
+
+  it("writes a release rate of 0, not a missing one", () => {
+    const m = poor();
+    render(
+      <Strip
+        m={{
+          ...m,
+          comparison: {
+            ...m.comparison,
+            deploy_frequency: change("worse", 2, null, -1),
+          },
+        }}
+      />,
+      { wrapper: Unfolded },
+    );
+    const row = screen.getAllByTestId("strip-row")[0];
+    expect(within(row).getAllByText("0.0")[0]).toBeInTheDocument();
+    expect(within(row).queryByText("–")).toBeNull();
+  });
+
+  it("says no deploy succeeded, and that PRs were traced", async () => {
+    mockFetch((url) =>
+      url.pathname === "/api/metrics" ? poor() : sample(url),
+    );
+    render(<App />);
+    expect(
+      await screen.findByText("kein erfolgreiches Deploy im Zeitraum"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("keine Deploys im Zeitraum")).toBeNull();
+    expect(
+      screen.getAllByText(/^2 von 5 gemergten PRs bis PROD verfolgt/)[0],
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/kein gemergter PR bis PROD verfolgt/),
+    ).toBeNull();
+  });
+
+  it("says no section has data where PRs were merged", () => {
+    const m = poor();
+    const stages = m.lead_chain.stages.map((s) => ({
+      ...s,
+      n: 0,
+      p50: null,
+      p90: null,
+      hot: false,
+    }));
+    render(
+      <Flow
+        onFacts={() => {}}
+        m={{ ...m, lead_chain: { ...m.lead_chain, stages } }}
+      />,
+    );
+    expect(
+      screen.getByText("Für keinen Abschnitt gibt es im Zeitraum Daten."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Im Zeitraum wurde kein PR gemerged."),
+    ).toBeNull();
   });
 });
 

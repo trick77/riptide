@@ -8,6 +8,7 @@ import { DayCalendar } from "./calendar";
 import { WeekBars } from "./charts";
 import { fullDate, num, pct, stage } from "./format";
 import { gistText } from "./gist";
+import { hasReleaseRate, releaseRate } from "./shared";
 import {
   CardHead,
   Compare,
@@ -84,8 +85,10 @@ export function Deploys({ m }: { m: Metrics }) {
               <>
                 <HeadNumber
                   label={t("overview.freq.label", { prod })}
-                  value={freq.syncs ? num(freq.per_week, 1) : "–"}
-                  unit={freq.syncs ? t("overview.freq.unit") : undefined}
+                  value={releaseRate(freq)}
+                  unit={
+                    hasReleaseRate(freq) ? t("overview.freq.unit") : undefined
+                  }
                   change={m.comparison.deploy_frequency}
                   format={(v) => num(v, 1)}
                 />
