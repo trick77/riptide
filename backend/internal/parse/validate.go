@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,17 +37,27 @@ func (e *ValidationError) Error() string {
 	return "validation failed: " + strings.Join(parts, "; ")
 }
 
-// jsonbSafe reports whether Postgres JSONB accepts every string escape in
-// raw, which must already be valid JSON. JSON allows two escapes JSONB
-// refuses: \u0000, and a UTF-16 surrogate that is not half of a pair. Go's
-// decoder accepts both (it substitutes U+FFFD), so without this check the
-// body would parse and then fail at insert, as a 500 on every retry.
+// jsonbSafe reports whether Postgres JSONB accepts every string escape and
+// number in raw, which must already be valid JSON. JSON allows two escapes
+// JSONB refuses: \u0000, and a UTF-16 surrogate that is not half of a pair;
+// and numbers NUMERIC cannot hold (numericFits). Go's decoder accepts all of
+// them in a field nobody reads, so without this check the body would parse and
+// then fail at insert, as a 500 on every retry.
 func jsonbSafe(raw []byte) bool {
 	inString := false
 	for i := 0; i < len(raw); i++ {
 		c := raw[i]
 		if !inString {
 			inString = c == '"'
+			if c == '-' || (c >= '0' && c <= '9') {
+				start := i
+				for i+1 < len(raw) && strings.IndexByte("0123456789+-.eE", raw[i+1]) >= 0 {
+					i++
+				}
+				if !numericFits(string(raw[start : i+1])) {
+					return false
+				}
+			}
 			continue
 		}
 		switch c {
@@ -80,6 +91,32 @@ func jsonbSafe(raw []byte) bool {
 		}
 	}
 	return true
+}
+
+// Postgres NUMERIC, which JSONB keeps numbers in: the digits before and after
+// the decimal point it stores.
+const (
+	numericIntDigits  = 131072
+	numericFracDigits = 16383
+)
+
+// numericFits reports whether a JSON number fits NUMERIC. Postgres counts the
+// decimals as written: 10e-16384 is refused, although 1e-16383 is stored.
+func numericFits(num string) bool {
+	mantissa, exponent, scientific := strings.Cut(strings.ToLower(num), "e")
+	exp := 0
+	if scientific {
+		var err error
+		if exp, err = strconv.Atoi(exponent); err != nil || exp > math.MaxInt32/2 || exp < -math.MaxInt32/2 {
+			return false
+		}
+	}
+	whole, frac, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
+	if len(frac)-exp > numericFracDigits {
+		return false
+	}
+	digits := strings.TrimLeft(whole+frac, "0")
+	return digits == "" || len(digits)-len(frac)+exp <= numericIntDigits
 }
 
 func hex4(raw []byte, at int) (int, bool) {
@@ -118,7 +155,7 @@ func decodeObject(raw []byte) (*object, error) {
 		return nil, notObject
 	}
 	if !jsonbSafe(raw) {
-		return nil, invalid("JSON contains \\u0000 or an unpaired surrogate escape, which Postgres JSONB cannot store")
+		return nil, invalid("JSON contains \\u0000, an unpaired surrogate escape or a number out of range, which Postgres JSONB cannot store")
 	}
 	return &object{fields: fields}, nil
 }
@@ -357,13 +394,24 @@ func (o *object) integer(field string, minimum int64) int64 {
 	return v
 }
 
+// decimalRE is a plain decimal number, an exponent allowed. big.Rat alone
+// also reads "4/2" and "0x10".
+var decimalRE = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+func parseDecimal(s string) (*big.Rat, bool) {
+	if !decimalRE.MatchString(s) {
+		return nil, false
+	}
+	return new(big.Rat).SetString(s)
+}
+
 // parseInt accepts "12", "12.0", "1.2e1"; rejects fractions and anything
 // outside int64.
 func parseInt(s string) (int64, bool) {
 	if v, err := strconv.ParseInt(s, 10, 64); err == nil {
 		return v, true
 	}
-	r, ok := new(big.Rat).SetString(s)
+	r, ok := parseDecimal(s)
 	if !ok || !r.IsInt() || !r.Num().IsInt64() {
 		return 0, false
 	}
@@ -394,7 +442,7 @@ func (o *object) optionalDecimal(field string) *string {
 	if text == "" {
 		return nil
 	}
-	r, ok := new(big.Rat).SetString(text)
+	r, ok := parseDecimal(text)
 	if !ok {
 		o.fail(field, "decimal_parsing", "Input should be a valid decimal")
 		return nil

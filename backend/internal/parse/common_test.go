@@ -2,6 +2,7 @@ package parse
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -206,9 +207,19 @@ func TestJSONBSafe(t *testing.T) {
 		{`{"a": "\ud800\\"}`, false},
 		{`{"a": "\u12"}`, false},     // truncated (invalid JSON anyway)
 		{`{"key \u0000": 1}`, false}, // keys count too
+		{`{"a": [1, -2.5, 1E+3, 1e131071, 9.9e131071, 0.0001e131075], "b": 1e-16383}`, true},
+		{`{"a": 0e200000}`, true},
+		{`{"a": "1e200000"}`, true}, // text, no number
+		{`{"a": 1e131072}`, false},
+		{`{"a": [-10e131071]}`, false},
+		{`{"a": 1` + strings.Repeat("0", 131072) + `}`, false},
+		{`{"a": 1e-16384}`, false},
+		{`{"a": 10e-16384}`, false},
+		{`{"a": 0e99999999999}`, false},
+		{`{"a": 1e99999999999999999999}`, false},
 	} {
 		if got := jsonbSafe([]byte(c.raw)); got != c.want {
-			t.Errorf("jsonbSafe(%s) = %v, want %v", c.raw, got, c.want)
+			t.Errorf("jsonbSafe(%.60s) = %v, want %v", c.raw, got, c.want)
 		}
 	}
 }
