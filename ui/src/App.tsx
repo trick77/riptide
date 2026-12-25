@@ -24,7 +24,7 @@ import {
   type Tab,
   type ViewState,
 } from "./state";
-import { Eyebrow, LanguageSwitch, Mono } from "./ui";
+import { Button, Disclosure, LanguageSwitch, Mono } from "./ui";
 
 const SOURCES: [keyof Metrics["meta"]["data_end"], string][] = [
   ["bitbucket", "Bitbucket"],
@@ -87,7 +87,6 @@ export default function App() {
   );
   const [teams, setTeams] = useState<string[] | null>(null);
   const [teamsFailure, setTeamsFailure] = useState<string | null>(null);
-  const [why, setWhy] = useState<string | null>(null);
 
   const set = (patch: Partial<ViewState>) =>
     setState((s) => ({ ...s, ...patch }));
@@ -190,10 +189,6 @@ export default function App() {
     facts.loaded && team && facts.loaded.key.startsWith(`${team}|`)
       ? facts.loaded.data
       : null;
-  const onWhy = useCallback(
-    (k: string) => setWhy((w) => (w === k ? null : k)),
-    [],
-  );
   // A link from a finding or a hotspot: the facts behind it, searched.
   const onFacts = useCallback((tab: Tab, q: string) => {
     setState((s) => ({ ...s, tab, q }));
@@ -264,11 +259,7 @@ export default function App() {
             ))}
           </select>
           <LanguageSwitch />
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="no-print inline-flex h-8 items-center gap-2 rounded-ui-sm border border-border bg-panel px-3 text-[13.5px] text-ink-dim hover:bg-active"
-          >
+          <Button look="quiet" onClick={() => window.print()}>
             <svg
               aria-hidden="true"
               width="15"
@@ -285,106 +276,52 @@ export default function App() {
               <path d="M7 14h10v7H7z" />
             </svg>
             {t("page.print")}
-          </button>
+          </Button>
         </div>
       </header>
 
       <main
         aria-busy={loading && m != null}
-        className="mx-auto box-border w-full max-w-[1400px] px-4 pt-7 pb-16 sm:px-10"
+        className="mx-auto box-border w-full max-w-[1240px] px-4 pt-9 pb-24 sm:px-10"
       >
+        {/* The product stands in the title too: on paper the tabs that
+            name it are gone. */}
         <h2 className="m-0 font-serif text-[28px] leading-tight font-medium tracking-[-0.01em] text-ink">
-          {t("page.title")}
+          {m ? (
+            <>
+              {m.product
+                ? t("page.teamProduct", {
+                    team: m.meta.team,
+                    product: m.product,
+                  })
+                : t("page.teamAll", { team: m.meta.team })}{" "}
+              <span className="text-muted">
+                {t("page.inWeeks", {
+                  span: weekSpan(t, weeks[0], weeks[weeks.length - 1]),
+                })}
+              </span>
+            </>
+          ) : (
+            t("page.title")
+          )}
         </h2>
         {m && (
-          <>
-            <p className="mt-1.5 mb-0 max-w-[75ch] text-[14.5px] text-muted">
-              {/* Nothing compared (the backend's `any`): the head claims
-                  no comparison. */}
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-[18px] gap-y-1 text-[13.5px] text-muted">
+            {/* Nothing compared (the backend's `any`): the head claims no
+                comparison. */}
+            <p className="m-0">
               {t(m.comparison.any ? "page.scope" : "page.scopeAlone", {
-                team: m.meta.team,
-                product: m.product
-                  ? t("page.oneProduct", { product: m.product })
-                  : t("page.allProductsLower"),
-                span: weekSpan(t, weeks[0], weeks[weeks.length - 1]),
                 start: fullDate(new Date(m.period.from)),
                 end: fullDay(m.period.last_day),
                 weeks: weeks.length,
-                prevStart: fullDate(new Date(m.comparison.from)),
-                prevEnd: fullDay(m.comparison.last_day),
               })}
             </p>
-            <p className="mt-1 mb-0 text-[13px] text-muted">
-              {t("page.running", {
-                kw: m.running_week.week.kw,
-                releases: t("page.runningReleases", {
-                  count: m.running_week.releases,
-                }),
-                merged: t("page.runningMerged", {
-                  count: m.running_week.merged,
-                }),
-                runs: t("page.runningRuns", { count: m.running_week.runs }),
-              })}{" "}
-              <button
-                type="button"
-                onClick={() => onFacts(state.tab, t("facts.running"))}
-                className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
-              >
-                {t("page.runningView")}
-              </button>
-            </p>
-            {/* Per source since when and until when it reports; the
-                reviewer's start per repo on hover (it is set up repo by
-                repo). Then the silences in which events were lost (the
-                backend's `lost`): a silence without that evidence is a team
-                that did not push, build or deploy for two days, no gap in
-                the data, so not named. */}
-            <p className="mt-1 mb-0 text-[12.5px] text-faint">
-              {t("page.dataAsOf")}{" "}
-              {SOURCES.map(([k, label], i) => {
-                const since = m.meta.data_start[k];
-                const at = m.meta.data_end[k];
-                const text =
-                  since && at
-                    ? t("page.source", {
-                        source: label,
-                        since: fullDate(new Date(since)),
-                        at: dateTime(at),
-                      })
-                    : t("page.sourceNone", { source: label });
-                const starts =
-                  k === "noergler" && m.meta.repo_starts.length
-                    ? m.meta.repo_starts
-                        .map((r) =>
-                          r.noergler
-                            ? t("page.repoStart", {
-                                repo: r.repo,
-                                date: fullDate(new Date(r.noergler)),
-                              })
-                            : t("page.repoNever", { repo: r.repo }),
-                        )
-                        .join("\n")
-                    : undefined;
-                return (
-                  <span key={k}>
-                    {i > 0 && " · "}
-                    <span
-                      title={starts}
-                      className={
-                        starts ? "underline decoration-dotted" : undefined
-                      }
-                    >
-                      {text}
-                    </span>
-                  </span>
-                );
-              })}
-            </p>
+            {/* The silences in which events were lost (the backend's
+                `lost`): a silence without that evidence is a team that did
+                not push, build or deploy for two days, no gap in the data,
+                so not named. */}
             {m.meta.lost.map((s) => (
-              <p
-                key={`${s.source}${s.from}`}
-                className="mt-1 mb-0 text-[12.5px] text-ochre"
-              >
+              <p key={`${s.source}${s.from}`} className="m-0 text-ochre">
                 {/* Still silent: no end to name. */}
                 {t(s.ongoing ? "page.lostOngoing" : "page.lost", {
                   source: SOURCES.find(([k]) => k === s.source)?.[1],
@@ -393,62 +330,126 @@ export default function App() {
                 })}
               </p>
             ))}
-          </>
+            <Disclosure summary={t("page.dataHead")}>
+              <p className="m-0">
+                {t("page.running", {
+                  kw: m.running_week.week.kw,
+                  releases: t("page.runningReleases", {
+                    count: m.running_week.releases,
+                  }),
+                  merged: t("page.runningMerged", {
+                    count: m.running_week.merged,
+                  }),
+                  runs: t("page.runningRuns", { count: m.running_week.runs }),
+                })}{" "}
+                <button
+                  type="button"
+                  onClick={() => onFacts(state.tab, t("facts.running"))}
+                  className="no-print border-0 bg-transparent p-0 text-accent-strong hover:underline"
+                >
+                  {t("page.runningView")}
+                </button>
+              </p>
+              {m.comparison.any && (
+                <p className="m-0">
+                  <b>{t("page.compared")}</b>{" "}
+                  {t("page.scopeAlone", {
+                    start: fullDate(new Date(m.comparison.from)),
+                    end: fullDay(m.comparison.last_day),
+                  })}
+                </p>
+              )}
+              {/* Per source since when and until when it reports. */}
+              {SOURCES.map(([k, label]) => {
+                const since = m.meta.data_start[k];
+                const at = m.meta.data_end[k];
+                return (
+                  <p key={k} className="m-0">
+                    <b>{label}</b>{" "}
+                    {since && at
+                      ? t("page.source", {
+                          since: fullDate(new Date(since)),
+                          at: dateTime(at),
+                        })
+                      : t("page.sourceNone")}
+                  </p>
+                );
+              })}
+              {/* The reviewer is set up repo by repo: its start for each. */}
+              {m.meta.repo_starts.length > 0 && (
+                <ul
+                  aria-label={t("page.repoStarts")}
+                  className="m-0 flex list-none flex-wrap gap-x-[18px] gap-y-1 p-0 pl-3"
+                >
+                  {m.meta.repo_starts.map((r) => (
+                    <li key={r.repo}>
+                      {r.noergler
+                        ? t("page.repoStart", {
+                            repo: r.repo,
+                            date: fullDate(new Date(r.noergler)),
+                          })
+                        : t("page.repoNever", { repo: r.repo })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Disclosure>
+          </div>
         )}
 
         <section
           id="ansicht"
           aria-label={t("page.filter")}
-          className="no-print mt-5 flex flex-col gap-3 rounded-ui-lg border border-border bg-panel px-4 py-3.5"
+          className="no-print mt-[18px]"
         >
-          {/* The product is the frame of the whole page: tabs, not one
-              chip among the filters (user, 2026-11-16). */}
-          <div
-            role="group"
-            aria-label={t("page.product")}
-            className="-mx-4 -mt-3.5 flex flex-wrap gap-x-1 border-b border-border px-2"
-          >
-            {[
-              {
-                key: null as string | null,
-                label: t("page.allProducts"),
-                count: `${products.length}`,
-              },
-            ]
-              .concat(
-                products.map((p) => ({
-                  key: p.key,
-                  label: p.key,
-                  count: t("page.repos", { count: p.repos.length }),
-                })),
-              )
-              .map((c) => {
-                const on = product === c.key;
-                return (
-                  <button
-                    key={c.key ?? "*"}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set({ product: c.key })}
-                    className={`-mb-px inline-flex items-baseline gap-1.5 border-0 border-b-2 bg-transparent px-3.5 pt-3 pb-2.5 text-[14px] ${
-                      on
-                        ? "border-accent text-ink"
-                        : "border-transparent text-muted hover:text-ink"
-                    }`}
-                  >
-                    <span>{c.label}</span>
-                    <span className="font-mono text-[11px] text-faint">
-                      {c.count}
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2.5">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-border">
+            {/* The product is the frame of the whole page: tabs, not one
+                chip among the filters (user, 2026-11-16). */}
+            <div
+              role="group"
+              aria-label={t("page.product")}
+              className="flex flex-wrap gap-x-1"
+            >
+              {[
+                {
+                  key: null as string | null,
+                  label: t("page.allProducts"),
+                  count: `${products.length}`,
+                },
+              ]
+                .concat(
+                  products.map((p) => ({
+                    key: p.key,
+                    label: p.key,
+                    count: t("page.repos", { count: p.repos.length }),
+                  })),
+                )
+                .map((c) => {
+                  const on = product === c.key;
+                  return (
+                    <button
+                      key={c.key ?? "*"}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => set({ product: c.key })}
+                      className={`-mb-px inline-flex items-baseline gap-1.5 border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[14px] ${
+                        on
+                          ? "border-ink-dim text-ink"
+                          : "border-transparent text-muted hover:text-ink"
+                      }`}
+                    >
+                      <span>{c.label}</span>
+                      <span className="font-mono text-[11px] text-faint">
+                        {c.count}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
             <div
               role="group"
               aria-label={t("page.period")}
-              className="inline-flex rounded-ui-sm border border-border bg-bg p-0.5"
+              className="mb-2 ml-auto inline-flex rounded-ui-sm border border-border bg-bg p-0.5"
             >
               {WINDOWS.map((w) => (
                 <button
@@ -468,26 +469,30 @@ export default function App() {
             </div>
           </div>
           {sel && (
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 border-t border-border-soft pt-2.5 text-[12.5px] text-muted">
-              <Eyebrow>{t("page.reposHead")}</Eyebrow>
-              {sel.repos.map((r) => (
-                <Mono
-                  key={r}
-                  className="rounded-md border border-elevated-border px-[7px] text-ink-dim"
+            <Disclosure
+              className="mt-2.5"
+              summary={t("page.holds", { product: sel.key })}
+            >
+              {[
+                [t("page.reposHead"), sel.repos] as const,
+                [t("page.appsHead"), sel.apps] as const,
+              ].map(([head, names]) => (
+                <div
+                  key={head}
+                  className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5"
                 >
-                  {r}
-                </Mono>
+                  <b>{head}</b>
+                  {(names.length ? names : [t("page.none")]).map((n) => (
+                    <Mono
+                      key={n}
+                      className="rounded-md border border-elevated-border px-[7px] text-ink-dim"
+                    >
+                      {n}
+                    </Mono>
+                  ))}
+                </div>
               ))}
-              <Eyebrow className="ml-2">{t("page.appsHead")}</Eyebrow>
-              {(sel.apps.length ? sel.apps : [t("page.none")]).map((a) => (
-                <Mono
-                  key={a}
-                  className="rounded-md border border-elevated-border px-[7px] text-ink-dim"
-                >
-                  {a}
-                </Mono>
-              ))}
-            </div>
+            </Disclosure>
           )}
         </section>
 
@@ -514,14 +519,8 @@ export default function App() {
         )}
         {shown && m && (
           <>
-            <Overview
-              m={m}
-              query={shown.view}
-              why={why}
-              onWhy={onWhy}
-              onFacts={onFacts}
-            />
-            <Flow m={m} why={why} onWhy={onWhy} onFacts={onFacts} />
+            <Overview m={m} query={shown.view} onFacts={onFacts} />
+            <Flow m={m} onFacts={onFacts} />
             <Build m={m} onFacts={onFacts} />
             <Deploys m={m} />
             <Mix m={m} />

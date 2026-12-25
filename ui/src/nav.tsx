@@ -86,6 +86,9 @@ export function useActiveSection(
 const LINK =
   "rounded-ui-sm px-2.5 py-1.5 text-[13.5px] whitespace-nowrap no-underline outline-none focus-visible:ring-2 focus-visible:ring-accent-strong";
 
+const ACTIVE =
+  "bg-active text-ink after:absolute after:inset-x-2.5 after:-bottom-[9px] after:h-0.5 after:rounded-sm after:bg-ink-dim";
+
 export function SectionNav({ active }: { active: string }) {
   const { t } = useTranslation();
   const more = useRef<HTMLDetailsElement>(null);
@@ -119,9 +122,7 @@ export function SectionNav({ active }: { active: string }) {
           href={`#${id}`}
           aria-current={active === id ? "location" : undefined}
           className={`${LINK} relative ${
-            active === id
-              ? "bg-active text-ink after:absolute after:inset-x-2.5 after:-bottom-[9px] after:h-0.5 after:rounded-sm after:bg-accent"
-              : "text-muted hover:bg-active hover:text-ink"
+            active === id ? ACTIVE : "text-muted hover:bg-active hover:text-ink"
           }`}
         >
           {t(`nav.${id}`)}
@@ -131,9 +132,7 @@ export function SectionNav({ active }: { active: string }) {
         <summary
           aria-current={inMore ? "location" : undefined}
           className={`${LINK} relative cursor-pointer list-none [&::-webkit-details-marker]:hidden ${
-            inMore
-              ? "bg-active text-ink after:absolute after:inset-x-2.5 after:-bottom-[9px] after:h-0.5 after:rounded-sm after:bg-accent"
-              : "text-muted hover:bg-active hover:text-ink"
+            inMore ? ACTIVE : "text-muted hover:bg-active hover:text-ink"
           }`}
         >
           {inMore ? t(`nav.${active as (typeof MORE)[number]}`) : t("nav.more")}{" "}

@@ -253,9 +253,13 @@ export const en = {
     team: "Team",
     print: "Print / PDF",
     title: "Engineering metrics",
-    scope:
-      "Team {{team}}, {{product}} · {{span}} · {{start}} to {{end}} · compared with the {{weeks}} weeks before, {{prevStart}} to {{prevEnd}}",
-    scopeAlone: "Team {{team}}, {{product}} · {{span}} · {{start}} to {{end}}",
+    teamAll: "Team {{team}}",
+    teamProduct: "Team {{team}}, project {{product}}",
+    inWeeks: "in {{span}}",
+    scope: "{{start}} to {{end}}, compared with the {{weeks}} weeks before",
+    scopeAlone: "{{start}} to {{end}}",
+    dataHead: "Data as of, and this week so far",
+    compared: "Compared period",
     running:
       "This week, CW {{kw}}, so far: {{releases}}, {{merged}}, {{runs}}. It counts in no number on this page; only the open PRs show the state of now.",
     runningReleases_one: "{{count}} release",
@@ -265,11 +269,9 @@ export const en = {
     runningRuns_one: "{{count}} build",
     runningRuns_other: "{{count}} builds",
     runningView: "View →",
-    oneProduct: "project {{product}}",
-    allProductsLower: "all projects",
-    dataAsOf: "Data as of:",
-    source: "{{source}} since {{since}}, latest {{at}}",
-    sourceNone: "{{source}}: no data",
+    source: "since {{since}}, latest {{at}}",
+    sourceNone: "no data",
+    repoStarts: "noergler per repo",
     repoStart: "{{repo}}: since {{date}}",
     repoNever: "{{repo}}: no data",
     lost: "{{source}} sent no data from {{from}} to {{to}} while builds ran: events were lost.",
@@ -277,9 +279,10 @@ export const en = {
       "{{source}} has sent no data since {{from}} while builds run: events are being lost.",
     filter: "Filter",
     period: "Period",
-    weeks: "{{n}} W",
+    weeks: "{{n}} weeks",
     product: "Project",
     allProducts: "All projects",
+    holds: "Repos and apps of {{product}}",
     repos_one: "{{count}} repo",
     repos_other: "{{count}} repos",
     reposHead: "Repos",
@@ -326,12 +329,15 @@ export const en = {
     },
     buildSuccess: "Successful builds, {{kind}}",
   },
+  tile: {
+    details: "Details and derivation",
+  },
   why: {
-    button: "What does this mean?",
-    means: "What does this mean? · {{title}}",
+    means: "What does this mean?",
     watch: "Look closer when",
     def: "How it is counted",
     basis: "Data basis",
+    filters: "Limited to",
     coverage: "Completeness",
   },
   frameworksLabel: "Classification",
@@ -339,7 +345,6 @@ export const en = {
     noData: "no reliable data",
   },
   overview: {
-    eyebrow: "Overview",
     title: "Assessment",
     intro: "What the last {{weeks}} whole weeks show, and where most moves.",
     assess: {
@@ -352,9 +357,14 @@ export const en = {
         scheduled: "scheduled",
         manual: "on request",
       },
-      next: "next: {{date}}",
-      older_one: "as of {{count}} week ago",
-      older_other: "as of {{count}} weeks ago",
+      next: "Next: {{date}}",
+      older_one:
+        "This assessment is of {{date}}. {{count}} week has been added since.",
+      older_other:
+        "This assessment is of {{date}}. {{count}} weeks have been added since.",
+      nextStep: "Next step",
+      derivation: "Derivation",
+      restHead: "Repos without a finding or a verdict",
       runningNote:
         "The assessment of {{weeks}} is running, usually under a minute.",
       failed: "The last assessment failed: {{detail}}",
@@ -410,8 +420,8 @@ export const en = {
       },
       focus: "In focus",
       focusBy: "by weight of the findings",
-      scopeAll: "Team, all projects",
-      scopeProduct: "Project {{product}}",
+      scopeAll: "Team {{team}}, all projects",
+      scopeProduct: "Team {{team}}, project {{product}}",
       col: {
         good: "Running well",
         bad: "Stuck",
@@ -1051,14 +1061,8 @@ export const en = {
       coverage:
         "Only deploys Argo CD reported; deploys of infrastructure apps do not count.",
     },
-    instability: {
-      label: "Trouble after a rollout",
-      dora: "DORA · Change fail rate · Deployment rework rate · Failed deployment recovery time",
-      question:
-        "How often does a release cause trouble, and how fast is it fixed?",
-      value: "not measured",
-      text: "For that riptide would need to know which release caused an incident. That source is still missing.",
-    },
+    instability:
+      "Trouble after a rollout is not measured (DORA: Change fail rate, Deployment rework rate, Failed deployment recovery time): a source that says which release caused an incident is missing.",
   },
   flow: {
     stage: {
@@ -1139,7 +1143,6 @@ export const en = {
       note: "The far left also counts shorter waits, the far right longer ones.",
     },
     people: "People",
-    eyebrow: "From first commit to {{prod}} · only repos that are rolled out",
     title: "Where does a change wait?",
     lead: "The time to the user, split into sections.",
     fwLeadTime: "Change lead time, broken down",
@@ -1300,7 +1303,6 @@ export const en = {
     },
   },
   deploys: {
-    eyebrow: "Rollout",
     title: "How evenly does code reach {{prod}}?",
     fwSpeed: "Speed, secondary",
     cardTitle: "Releases to {{prod}} per week",
@@ -1345,7 +1347,6 @@ export const en = {
     bugfix: "Bugfix",
     hotfix: "Hotfix",
     other: "Other / no prefix",
-    eyebrow: "Work mix",
     title: "What is the team working on?",
     lead: "By the branch's prefix, as a share of the PRs, not of time.",
     fwImpact: "Impact, proxy for “time on new work”",
@@ -1457,7 +1458,6 @@ export const en = {
     colWaiting: "Waiting",
     colFactor: "× typical",
     noAgent: "The build does not report when it got a build agent",
-    eyebrow: "CI · Jenkins · Tekton · each kind of build on its own",
     title: "How fast and reliable is the feedback?",
     fwEffectiveness: "Effectiveness, driver",
     dataFrom: "Build data from {{date}}; the weeks before are empty.",
@@ -1547,7 +1547,6 @@ export const en = {
       "{{count}} repos of this kind are not drawn: past the list, without a build with a result, or without a typical duration.",
   },
   costs: {
-    eyebrow: "FinOps · noergler",
     title: "What do the AI reviews cost?",
     lead: "Spend on the automatic reviews in the period.",
     spend: "Spend",
@@ -1569,7 +1568,6 @@ export const en = {
     reviewedRepos: "Only repos noergler reviews: {{n}} in the period.",
   },
   facts: {
-    eyebrow: "The single facts behind every number",
     title: "Data",
     searchLabel: "Search by repo, app, PR or Jira key",
     placeholder: "Repo, app, PR, Jira key …",
@@ -1618,7 +1616,6 @@ export const en = {
     ...terms.en,
   },
   frameworks: {
-    eyebrow: "Classification",
     title: "Which frameworks riptide covers",
     lead: "Measurable without a survey: two of the five DORA metrics, DX Core 4 in part.",
     row: {

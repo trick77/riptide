@@ -22,7 +22,6 @@ import {
   SectionHead,
   Tile,
   type Why,
-  WhyPanel,
 } from "./ui";
 
 export function stageNames(
@@ -70,8 +69,6 @@ function bucketLabels(t: TFunction, bounds: number[]): string[] {
 
 type Props = {
   m: Metrics;
-  why: string | null;
-  onWhy: (key: string) => void;
   onFacts: (tab: Tab, q: string) => void;
 };
 
@@ -334,7 +331,7 @@ function RepoCoverage({ m, prod }: { m: Metrics; prod: string }) {
   );
 }
 
-export function Flow({ m, why, onWhy, onFacts }: Props) {
+export function Flow({ m, onFacts }: Props) {
   const { t } = useTranslation();
   const prod = stage(m.delivery.production_stage);
   const r = m.review;
@@ -345,9 +342,8 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
   // People's PRs only: bots never count.
   const series = [{ key: "h", label: t("flow.people"), className: "bg-s1" }];
 
-  const whys: Record<string, Why> = {
+  const whys: Record<"review" | "touch" | "cycle" | "open", Why> = {
     review: {
-      title: t("flow.review.label"),
       means: t("flow.review.means"),
       watch: t("flow.review.watch"),
       lever: t("flow.review.lever"),
@@ -361,7 +357,6 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
       coverage: t("flow.review.coverage"),
     },
     touch: {
-      title: t("flow.touch.label"),
       means: t("flow.touch.means"),
       watch: t("flow.touch.watch"),
       lever: t("flow.touch.lever"),
@@ -378,7 +373,6 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
       coverage: t("flow.touch.coverage"),
     },
     cycle: {
-      title: t("flow.cycle.label"),
       means: t("flow.cycle.means"),
       // The histogram's last bound, the backend's: past it a PR stays long.
       watch: t("flow.cycle.watch", {
@@ -404,7 +398,6 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
       }),
     },
     open: {
-      title: t("open.jammed.label"),
       means: t("open.why.means"),
       watch: t("open.why.watch"),
       lever: t("open.why.lever"),
@@ -422,13 +415,11 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
       }),
     },
   };
-  const open = why && whys[why] ? whys[why] : null;
 
   return (
     <section id="fluss" aria-labelledby="h-fluss" className="mt-10">
       <SectionHead
         id="h-fluss"
-        eyebrow={t("flow.eyebrow", { prod })}
         title={t("flow.title")}
         lead={t("flow.lead")}
         frameworks={[
@@ -469,8 +460,7 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
                 change: c.review_time,
                 format: dur,
               }}
-              open={why === "review"}
-              onWhy={() => onWhy("review")}
+              why={whys.review}
             />
             <Tile
               label={t("flow.touch.label")}
@@ -490,8 +480,7 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
                 change: c.first_touch,
                 format: pct,
               }}
-              open={why === "touch"}
-              onWhy={() => onWhy("touch")}
+              why={whys.touch}
             />
           </div>
           <div className="mt-5 grid grid-cols-[minmax(240px,1fr)_2fr] gap-5 max-md:grid-cols-1">
@@ -514,8 +503,7 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
                 change: c.within_day,
                 format: pct,
               }}
-              open={why === "cycle"}
-              onWhy={() => onWhy("cycle")}
+              why={whys.cycle}
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -547,15 +535,8 @@ export function Flow({ m, why, onWhy, onFacts }: Props) {
           </div>
         </Card>
       </div>
-      {open && why !== "open" && <WhyPanel why={open} />}
 
-      <OpenPRs
-        m={m}
-        open={why === "open"}
-        onWhy={() => onWhy("open")}
-        onFacts={onFacts}
-      />
-      {open && why === "open" && <WhyPanel why={open} />}
+      <OpenPRs m={m} why={whys.open} onFacts={onFacts} />
     </section>
   );
 }

@@ -160,6 +160,27 @@ body {
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+
+  /* One focus ring for every control without its own. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent-strong;
+  }
+}
+
+/* The chevron of a disclosure (ui.tsx). Child selectors, not a group
+   variant: one inside another turns on its own. */
+details.more > summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details.more[open] > summary::before {
+  transform: rotate(45deg);
 }
 
 @supports not (scrollbar-width: thin) {
@@ -219,6 +240,13 @@ svg.chart {
   section {
     break-inside: avoid;
   }
+  /* Paper has nothing to open: every disclosure prints its content. */
+  main details::details-content {
+    content-visibility: visible;
+  }
+  details.more > summary::before {
+    display: none;
+  }
   /* On paper the header is the first page's only. */
   .sticky-head {
     position: static !important;
@@ -265,5 +293,8 @@ svg.chart {
   .skeleton,
   .spinner {
     animation: none;
+  }
+  details.more > summary::before {
+    transition: none;
   }
 }

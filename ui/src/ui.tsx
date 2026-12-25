@@ -2,7 +2,7 @@
 // only, through the generated utilities.
 
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Change } from "./api";
 import { dateTime, fullDate } from "./format";
@@ -24,18 +24,69 @@ export function Eyebrow({
   );
 }
 
+// The three looks of an action. The accent means "you can act here" and
+// nothing else: primary is the one thing to do in its place, go jumps to the
+// facts behind a finding, quiet is everything secondary.
+export type ButtonLook = "primary" | "go" | "quiet";
+
+const BUTTON: Record<ButtonLook, string> = {
+  primary:
+    "min-h-9 border-transparent bg-accent-fill px-4 text-[14px] font-medium text-ink not-disabled:hover:bg-accent-strong",
+  go: "min-h-9 border-accent bg-transparent px-4 text-[14px] font-medium text-accent-strong not-disabled:hover:bg-accent-dim not-disabled:hover:text-ink",
+  quiet:
+    "min-h-8 border-border bg-panel px-3 text-[13.5px] text-ink-dim not-disabled:hover:bg-active",
+};
+
+// Not printed: on paper there is nothing to press.
+export function Button({
+  look,
+  className = "",
+  ...rest
+}: ComponentProps<"button"> & { look: ButtonLook }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      data-look={look}
+      className={`no-print inline-flex items-center gap-2 rounded-ui-sm border py-1 text-left leading-snug disabled:opacity-60 ${BUTTON[look]} ${className}`}
+    />
+  );
+}
+
+// The one form for what stands behind a number: closed on screen, open on
+// paper (index.css). The content is always in the page, so the browser's
+// search finds it.
+export function Disclosure({
+  summary,
+  children,
+  className = "",
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <details className={`more min-w-0 ${className}`}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-sm py-0.5 text-[13px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        {summary}
+      </summary>
+      <div className="mt-2 grid min-w-0 gap-1.5 border-l-2 border-border py-2 pl-3 text-[13px] text-muted [&_b]:font-medium [&_b]:text-ink-dim">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 // A framework a section maps to, and the metric of it.
 export type Framework = [name: string, metric: string];
 
 export function SectionHead({
   id,
-  eyebrow,
   title,
   lead,
   frameworks,
 }: {
   id: string;
-  eyebrow: ReactNode;
   title: string;
   // One sentence on what the section answers and how to read it.
   lead?: ReactNode;
@@ -43,23 +94,22 @@ export function SectionHead({
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <h3
-        id={id}
-        className="mt-0.5 mb-3.5 font-serif text-[21px] font-medium text-ink"
-      >
-        {title}
-      </h3>
-      {lead && (
-        <p className="-mt-1.5 mb-3 max-w-[80ch] text-[14px] text-ink-dim">
-          {lead}
-        </p>
-      )}
+    <div className="mb-[18px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5">
+        <h3
+          id={id}
+          className="m-0 font-serif text-[26px] leading-tight font-medium tracking-[-0.01em] text-ink"
+        >
+          {title}
+        </h3>
+        {lead && (
+          <p className="m-0 max-w-[62ch] text-[14px] text-muted">{lead}</p>
+        )}
+      </div>
       {frameworks && (
         <ul
           aria-label={t("frameworksLabel")}
-          className="m-0 mb-3.5 flex list-none flex-wrap gap-1.5 p-0"
+          className="m-0 mt-3 flex list-none flex-wrap gap-1.5 p-0"
         >
           {frameworks.map(([name, metric]) => (
             <li key={name + metric}>
@@ -74,7 +124,7 @@ export function SectionHead({
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
 
@@ -301,29 +351,49 @@ export function WarnLine({ children }: { children: ReactNode }) {
   );
 }
 
+// A tile shows its question, the number, the verdict and what qualifies the
+// number (warn); the rest is behind its disclosure.
 export type TileProps = {
+  // The number's name: the tile's accessible name, and the first line
+  // behind the disclosure.
   label: string;
   value: string;
   unit?: string;
   note?: ReactNode;
   warn?: ReactNode;
-  // The DORA name, or that it is none, in small print under the label.
+  // The DORA name, or that it is none.
   dora?: string;
-  // The question the number answers, in plain words.
+  // The question the number answers, in plain words; the tile's head. The
+  // label stands in where there is none.
   question?: string;
   // Which way is better, and why; or that there is no better way.
   direction?: ReactNode;
-  // The number against the previous period: its change under the number,
-  // the verdict at the foot.
+  // The number against the previous period.
   compare?: CompareProps;
-  // When set, the tile has a "Was heisst das?" toggle.
-  open?: boolean;
-  onWhy?: () => void;
+  // What the number means and where it comes from.
+  why?: Why;
   // A small trend line beside the number, and what follows the note: the
   // number per repo.
   spark?: ReactNode;
   extra?: ReactNode;
 };
+
+// A tile's verdict: the pill and the previous value, or why there is no
+// comparison. A number without a better way shows its previous value alone.
+function Verdict({ change, format }: CompareProps) {
+  const { t } = useTranslation();
+  if (change.prev == null)
+    return change.reason === "undirected" ? null : (
+      <p className="m-0 text-[13px] text-muted">{noCompare(t, change)}</p>
+    );
+  const v = change.verdict;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {v !== "none" && <Pill tone={VERDICT_TONE[v]}>{t(`compare.${v}`)}</Pill>}
+      <Delta change={change} format={format} />
+    </div>
+  );
+}
 
 export function Tile({
   label,
@@ -335,50 +405,50 @@ export function Tile({
   question,
   direction,
   compare,
-  open,
-  onWhy,
+  why,
   spark,
   extra,
 }: TileProps) {
   const { t } = useTranslation();
+  // Without a number the note says why: in sight, not behind a click.
+  const empty = value === "–";
   return (
     <div
-      className={`flex flex-col gap-1 rounded-ui border px-3.5 py-3 ${open ? "border-accent-fill bg-active" : "border-border bg-panel"}`}
+      role="group"
+      aria-label={label}
+      className="flex min-w-0 flex-col gap-2.5 rounded-ui-lg border border-border bg-panel px-5 pt-[18px] pb-3.5"
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-medium tracking-[.12em] text-muted uppercase">
-          {label}
-        </span>
-        {onWhy && (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={onWhy}
-            className="no-print rounded-md border-0 bg-transparent px-[7px] py-px text-xs whitespace-nowrap text-muted hover:bg-active hover:text-ink"
-          >
-            {t("why.button")}
-          </button>
-        )}
+      <p className="m-0 text-[14.5px] text-ink-dim">{question ?? label}</p>
+      <div className="flex items-center justify-between gap-x-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="font-serif text-[40px] leading-none text-ink tabular-nums">
+            {value}
+          </span>
+          {unit && <span className="text-[13.5px] text-muted">{unit}</span>}
+        </div>
+        {spark}
       </div>
-      {dora && <div className="-mt-1 text-[11px] text-faint">{dora}</div>}
-      {question && <div className="text-[13px] text-ink-dim">{question}</div>}
-      <div className="flex flex-wrap items-baseline gap-x-1.5">
-        <span className="text-[26px] font-medium text-ink tabular-nums">
-          {value}
-        </span>
-        {unit && <span className="text-[13px] text-muted">{unit}</span>}
-        {spark && <span className="ml-auto self-center">{spark}</span>}
-      </div>
-      {compare?.change.prev != null && (
-        <div>
-          <Delta change={compare.change} format={compare.format} />
+      {empty && note && <div className="text-[13px] text-muted">{note}</div>}
+      {compare && <Verdict {...compare} />}
+      {warn && (
+        <div className="-mt-2">
+          <WarnLine>{warn}</WarnLine>
         </div>
       )}
-      {note && <div className="text-xs text-muted">{note}</div>}
-      {extra}
-      {direction && <div className="text-xs text-muted">{direction}</div>}
-      {warn && <WarnLine>{warn}</WarnLine>}
-      {compare && <Compare change={compare.change} />}
+      <Disclosure summary={t("tile.details")}>
+        <div>
+          <b className="block">{label}</b>
+          {dora && <span>{dora}</span>}
+        </div>
+        {!empty && note && <div>{note}</div>}
+        {extra}
+        {direction && <div>{direction}</div>}
+        {compare?.change.prev != null &&
+          compare.change.reason === "undirected" && (
+            <div>{t("compare.undirected")}</div>
+          )}
+        {why && <WhyText why={why} />}
+      </Disclosure>
     </div>
   );
 }
@@ -410,7 +480,6 @@ export function Direction({
 // filters in words, and how complete the data behind it is. No query, table
 // or file name: the reader is a team, not riptide's developers.
 export type Why = {
-  title: string;
   means?: ReactNode;
   watch?: ReactNode;
   lever?: ReactNode;
@@ -420,52 +489,25 @@ export type Why = {
   coverage: ReactNode;
 };
 
-export function WhyPanel({ why }: { why: Why }) {
+function WhyText({ why }: { why: Why }) {
   const { t } = useTranslation();
-  const title = t("why.means", { title: why.title });
-  const reading: [string, ReactNode][] = (
-    [
-      [title, why.means],
-      [t("why.watch"), why.watch],
-      [t("common.lever"), why.lever],
-    ] as [string, ReactNode][]
-  ).filter(([, v]) => v != null);
-  return (
-    <div
-      role="region"
-      aria-label={title}
-      className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-7 gap-y-4 rounded-ui-lg border border-elevated-border bg-active px-[18px] py-4"
-    >
-      {reading.map(([head, text]) => (
-        <div key={head}>
-          <Eyebrow>{head}</Eyebrow>
-          <p className="mt-1.5 mb-0 text-[13.5px] text-ink-dim">{text}</p>
-        </div>
-      ))}
-      <div>
-        <Eyebrow>{t("why.def")}</Eyebrow>
-        <p className="mt-1.5 mb-0 text-[13.5px] text-ink-dim">{why.def}</p>
+  const rows: [string, ReactNode][] = [
+    [t("why.means"), why.means],
+    [t("why.watch"), why.watch],
+    [t("common.lever"), why.lever],
+    [t("why.def"), why.def],
+    [t("why.basis"), why.basis],
+    [t("why.filters"), why.filters.join(", ")],
+    [t("why.coverage"), why.coverage],
+  ];
+  return rows
+    .filter(([, text]) => text != null)
+    .map(([head, text]) => (
+      <div key={head}>
+        <b className="block">{head}</b>
+        <span>{text}</span>
       </div>
-      <div>
-        <Eyebrow>{t("why.basis")}</Eyebrow>
-        <p className="mt-1.5 mb-0 text-[13.5px] text-ink-dim">{why.basis}</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {why.filters.map((f) => (
-            <span
-              key={f}
-              className="rounded-md border border-accent-dim bg-accent/10 px-[7px] py-px text-[11.5px] text-accent-strong"
-            >
-              {f}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div>
-        <Eyebrow>{t("why.coverage")}</Eyebrow>
-        <p className="mt-1.5 mb-0 text-[13.5px] text-ink-dim">{why.coverage}</p>
-      </div>
-    </div>
-  );
+    ));
 }
 
 export type Tone = "ok" | "warn" | "fail" | "none";

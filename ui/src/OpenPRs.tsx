@@ -16,7 +16,7 @@ import {
 } from "./marimekko";
 import { TABLE_CELL as CELL, TABLE_HEAD as HEAD, WAITS } from "./shared";
 import type { Tab } from "./state";
-import { Card, CardHead, Direction, Mono, Pill, Tile } from "./ui";
+import { Card, CardHead, Direction, Mono, Pill, Tile, type Why } from "./ui";
 
 // stuck: the PRs counted are long open or jammed, so waiting for a first
 // review is what is stuck (red); a fresh PR waiting for one is not.
@@ -37,13 +37,12 @@ function Waits({ w, stuck }: { w: WaitingCounts; stuck: boolean }) {
 
 export function OpenPRs({
   m,
-  open,
-  onWhy,
+  why,
   onFacts,
 }: {
   m: Metrics;
-  open: boolean;
-  onWhy: () => void;
+  // What the jammed repos' number means.
+  why: Why;
   onFacts: (tab: Tab, q: string) => void;
 }) {
   const { t } = useTranslation();
@@ -85,8 +84,7 @@ export function OpenPRs({
             change: c.open_jammed,
             format: (v) => num(v),
           }}
-          open={open}
-          onWhy={onWhy}
+          why={why}
         />
         <Tile
           label={t("open.all.label")}

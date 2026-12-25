@@ -247,9 +247,13 @@ export const de = {
     team: "Team",
     print: "Drucken / PDF",
     title: "Engineering-Metriken",
-    scope:
-      "Team {{team}}, {{product}} · {{span}} · {{start}} bis {{end}} · verglichen mit den {{weeks}} Wochen davor, {{prevStart}} bis {{prevEnd}}",
-    scopeAlone: "Team {{team}}, {{product}} · {{span}} · {{start}} bis {{end}}",
+    teamAll: "Team {{team}}",
+    teamProduct: "Team {{team}}, Projekt {{product}}",
+    inWeeks: "in {{span}}",
+    scope: "{{start}} bis {{end}}, verglichen mit den {{weeks}} Wochen davor",
+    scopeAlone: "{{start}} bis {{end}}",
+    dataHead: "Datenstand und laufende Woche",
+    compared: "Vergleichszeitraum",
     running:
       "Laufende Woche, KW {{kw}}, bis jetzt: {{releases}}, {{merged}}, {{runs}}. Sie zählt in keiner Zahl dieser Seite mit; nur die offenen PRs zeigen den Stand von jetzt.",
     runningReleases_one: "{{count}} Release",
@@ -259,11 +263,9 @@ export const de = {
     runningRuns_one: "{{count}} Build",
     runningRuns_other: "{{count}} Builds",
     runningView: "Ansehen →",
-    oneProduct: "Projekt {{product}}",
-    allProductsLower: "alle Projekte",
-    dataAsOf: "Datenstand:",
-    source: "{{source}} seit {{since}}, zuletzt {{at}}",
-    sourceNone: "{{source}}: keine Daten",
+    source: "seit {{since}}, zuletzt {{at}}",
+    sourceNone: "keine Daten",
+    repoStarts: "noergler pro Repo",
     repoStart: "{{repo}}: seit {{date}}",
     repoNever: "{{repo}}: keine Daten",
     lost: "{{source}} lieferte vom {{from}} bis {{to}} keine Daten, obwohl Builds liefen: Ereignisse gingen verloren.",
@@ -271,9 +273,10 @@ export const de = {
       "{{source}} liefert seit dem {{from}} keine Daten, obwohl Builds laufen: Ereignisse gehen verloren.",
     filter: "Filter",
     period: "Zeitraum",
-    weeks: "{{n}} W",
+    weeks: "{{n}} Wochen",
     product: "Projekt",
     allProducts: "Alle Projekte",
+    holds: "Repos und Apps von {{product}}",
     repos_one: "{{count}} Repo",
     repos_other: "{{count}} Repos",
     reposHead: "Repos",
@@ -323,12 +326,15 @@ export const de = {
     },
     buildSuccess: "Erfolgreiche Builds, {{kind}}",
   },
+  tile: {
+    details: "Details und Herleitung",
+  },
   why: {
-    button: "Was heisst das?",
-    means: "Was heisst das? · {{title}}",
+    means: "Was heisst das?",
     watch: "Genauer hinschauen, wenn",
     def: "Wie gezählt",
     basis: "Datenbasis",
+    filters: "Eingrenzung",
     coverage: "Vollständigkeit",
   },
   frameworksLabel: "Einordnung",
@@ -336,7 +342,6 @@ export const de = {
     noData: "keine verlässlichen Daten",
   },
   overview: {
-    eyebrow: "Überblick",
     title: "Einschätzung",
     intro:
       "Was die letzten {{weeks}} ganzen Wochen zeigen, und wo sich am meisten bewegt.",
@@ -350,9 +355,14 @@ export const de = {
         scheduled: "automatisch",
         manual: "auf Knopfdruck",
       },
-      next: "nächste: {{date}}",
-      older_one: "Stand vor {{count}} Woche",
-      older_other: "Stand vor {{count}} Wochen",
+      next: "Nächste: {{date}}",
+      older_one:
+        "Diese Einschätzung ist vom {{date}}. Seither ist {{count}} Woche dazugekommen.",
+      older_other:
+        "Diese Einschätzung ist vom {{date}}. Seither sind {{count}} Wochen dazugekommen.",
+      nextStep: "Nächster Schritt",
+      derivation: "Herleitung",
+      restHead: "Repos ohne Befund oder ohne Urteil",
       runningNote:
         "Die Einschätzung für {{weeks}} läuft, meist unter einer Minute.",
       failed: "Die letzte Einschätzung ist fehlgeschlagen: {{detail}}",
@@ -409,8 +419,8 @@ export const de = {
       },
       focus: "Im Fokus",
       focusBy: "nach Gewicht der Befunde",
-      scopeAll: "Team, alle Projekte",
-      scopeProduct: "Projekt {{product}}",
+      scopeAll: "Team {{team}}, alle Projekte",
+      scopeProduct: "Team {{team}}, Projekt {{product}}",
       col: {
         good: "Läuft",
         bad: "Hakt",
@@ -1066,14 +1076,8 @@ export const de = {
       coverage:
         "Nur Deploys, die Argo CD gemeldet hat; Deploys von Infrastruktur-Apps zählen nicht.",
     },
-    instability: {
-      label: "Ärger nach dem Rollout",
-      dora: "DORA · Change fail rate · Deployment rework rate · Failed deployment recovery time",
-      question:
-        "Wie oft macht ein Release Ärger, und wie schnell ist das behoben?",
-      value: "nicht gemessen",
-      text: "Dafür müsste riptide wissen, welches Release eine Störung auslöste. Diese Quelle fehlt noch.",
-    },
+    instability:
+      "Ärger nach dem Rollout wird nicht gemessen (DORA: Change fail rate, Deployment rework rate, Failed deployment recovery time): Es fehlt eine Quelle, die sagt, welches Release eine Störung auslöste.",
   },
   flow: {
     stage: {
@@ -1156,8 +1160,6 @@ export const de = {
       note: "Ganz links zählen auch kürzere Wartezeiten mit, ganz rechts auch längere.",
     },
     people: "Menschen",
-    eyebrow:
-      "Vom ersten Commit nach {{prod}} · nur Repos, die ausgerollt werden",
     title: "Wo wartet eine Änderung?",
     lead: "Die Zeit bis zum Nutzer, aufgeteilt in Abschnitte.",
     fwLeadTime: "Change lead time, aufgeschlüsselt",
@@ -1319,7 +1321,6 @@ export const de = {
     },
   },
   deploys: {
-    eyebrow: "Rollout",
     title: "Wie gleichmässig kommt Code nach {{prod}}?",
     fwSpeed: "Speed, sekundär",
     cardTitle: "Releases nach {{prod}} pro Woche",
@@ -1364,7 +1365,6 @@ export const de = {
     bugfix: "Bugfix",
     hotfix: "Hotfix",
     other: "Anderes / ohne Präfix",
-    eyebrow: "Arbeitsmix",
     title: "Woran arbeitet das Team?",
     lead: "Nach Präfix des Branches, als Anteil an den PRs, nicht an der Zeit.",
     fwImpact: "Impact, Näherung für «Zeit für Neues»",
@@ -1476,7 +1476,6 @@ export const de = {
     colWaiting: "Warten",
     colFactor: "× typisch",
     noAgent: "Der Build meldet nicht, wann er einen Build-Agent bekam",
-    eyebrow: "CI · Jenkins · Tekton · jede Build-Art für sich",
     title: "Wie schnell und verlässlich ist das Feedback?",
     fwEffectiveness: "Effectiveness, Treiber",
     dataFrom: "Build-Daten ab {{date}}; die Wochen davor sind leer.",
@@ -1567,7 +1566,6 @@ export const de = {
       "{{count}} Repos dieser Art sind nicht eingezeichnet: ausserhalb der Liste, ohne Build mit Ergebnis oder ohne typische Dauer.",
   },
   costs: {
-    eyebrow: "FinOps · noergler",
     title: "Was kosten die KI-Reviews?",
     lead: "Ausgaben der automatischen Reviews im Zeitraum.",
     spend: "Ausgaben",
@@ -1590,7 +1588,6 @@ export const de = {
     reviewedRepos: "Nur Repos, die noergler reviewt: {{n}} im Zeitraum.",
   },
   facts: {
-    eyebrow: "Einzelfakten hinter allen Zahlen",
     title: "Daten",
     searchLabel: "Suche nach Repo, App, PR oder Jira-Key",
     placeholder: "Repo, App, PR, Jira-Key …",
@@ -1640,7 +1637,6 @@ export const de = {
     ...terms.de,
   },
   frameworks: {
-    eyebrow: "Einordnung",
     title: "Welche Frameworks riptide abdeckt",
     lead: "Ohne Umfrage messbar: zwei der fünf DORA-Metriken, DX Core 4 teilweise.",
     row: {

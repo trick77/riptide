@@ -236,11 +236,7 @@ export function Facts({
   const { t } = useTranslation();
   return (
     <section id="daten" aria-labelledby="h-daten" className="mt-10">
-      <SectionHead
-        id="h-daten"
-        eyebrow={t("facts.eyebrow")}
-        title={t("facts.title")}
-      />
+      <SectionHead id="h-daten" title={t("facts.title")} />
       <div className="no-print mb-3 max-w-[480px]">
         <label htmlFor="search" className="sr-only">
           {t("facts.searchLabel")}
