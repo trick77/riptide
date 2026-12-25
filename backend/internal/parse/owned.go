@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -55,11 +56,11 @@ func Pipeline(raw []byte, team string) (*PipelineDraft, error) {
 		return nil, err
 	}
 	d := &PipelineDraft{
-		Source:         o.requiredString("source", 1),
-		PipelineName:   o.requiredString("pipeline_name", 1),
-		RunID:          o.requiredString("run_id", 1),
-		Phase:          o.requiredString("phase", 1),
-		Status:         o.optionalString("status", 0),
+		Source:         o.requiredString("source"),
+		PipelineName:   o.requiredString("pipeline_name"),
+		RunID:          o.requiredString("run_id"),
+		Phase:          o.requiredString("phase"),
+		Status:         o.optionalString("status"),
 		CommitSHA:      o.optionalSHA("commit_sha"),
 		HeadSHA:        o.optionalSHA("head_sha"),
 		BaseSHA:        o.optionalSHA("base_sha"),
@@ -72,7 +73,7 @@ func Pipeline(raw []byte, team string) (*PipelineDraft, error) {
 		Payload:        raw,
 	}
 	kind := o.literal("actor_account_kind", "service", accountKinds...)
-	o.checkSpan("finished_at", &d.StartedAt, d.FinishedAt)
+	o.checkSpan(&d.StartedAt, d.FinishedAt)
 	if err := o.err(); err != nil {
 		return nil, err
 	}
@@ -108,7 +109,7 @@ func (o *object) optionalSHA(field string) *string {
 // requiredSHA is optionalSHA for a mandatory field: absent is missing, and
 // blank is too short.
 func (o *object) requiredSHA(field string) string {
-	s := strings.TrimSpace(o.requiredString(field, 0))
+	s := strings.TrimSpace(o.requiredText(field))
 	if o.hasError(field) {
 		return ""
 	}
@@ -140,7 +141,7 @@ func imageRefs(o *object) []string {
 			refs = append(refs, r)
 		}
 	}
-	if one := o.optionalString("image_ref", 0); one != nil {
+	if one := o.optionalString("image_ref"); one != nil {
 		add(*one)
 	}
 	if many, ok := o.stringList("image_refs", false); ok {
@@ -176,17 +177,17 @@ func ArgoCD(raw []byte, now time.Time) (*ArgoCDDraft, error) {
 		return nil, err
 	}
 	d := &ArgoCDDraft{
-		AppName:              o.requiredString("app_name", 1),
+		AppName:              o.requiredString("app_name"),
 		Revision:             o.requiredSHA("revision"),
-		SyncStatus:           o.optionalString("sync_status", 0),
-		OperationPhase:       o.optionalString("operation_phase", 0),
+		SyncStatus:           o.optionalString("sync_status"),
+		OperationPhase:       o.optionalString("operation_phase"),
 		StartedAt:            o.optionalTime("started_at", false),
 		FinishedAt:           o.optionalTime("finished_at", false),
 		DestinationNamespace: o.optionalTrimmed("destination_namespace"),
 		Payload:              raw,
 	}
 	o.stringList("images", true)
-	o.checkSpan("finished_at", d.StartedAt, d.FinishedAt)
+	o.checkSpan(d.StartedAt, d.FinishedAt)
 	if err := o.err(); err != nil {
 		return nil, err
 	}
@@ -286,8 +287,8 @@ func parsePRCompleted(o *object, raw []byte) (*NoerglerDraft, error) {
 		"total_runs", "total_prompt_tokens", "total_completion_tokens", "total_elapsed_ms",
 		"total_findings_count", "total_cost_usd", "models_used", "first_review_at", "closed_at")
 	outcome := o.literal("outcome", "", "merged", "declined", "deleted")
-	prKey := o.requiredString("pr_key", 1)
-	repo := o.requiredString("repo", 1)
+	prKey := o.requiredString("pr_key")
+	repo := o.requiredString("repo")
 	handle := o.optionalTrimmed("reviewer_handle")
 	kind := o.literal("reviewer_account_kind", "bot", accountKinds...)
 	source := o.requiredSHA("source_commit_sha")
@@ -307,16 +308,11 @@ func parsePRCompleted(o *object, raw []byte) (*NoerglerDraft, error) {
 		Payload:          raw,
 	}
 	if models, ok := o.stringList("models_used", true); ok {
-		switch {
-		case len(models) == 0:
+		if len(models) == 0 {
 			o.fail("models_used", "too_short", "List should have at least 1 item after validation, not 0")
-		default:
-			for _, m := range models {
-				if strings.TrimSpace(m) == "" {
-					o.fail("models_used", "value_error", "Value error, models_used entries must be non-empty strings")
-					break
-				}
-			}
+		}
+		if slices.ContainsFunc(models, func(m string) bool { return strings.TrimSpace(m) == "" }) {
+			o.fail("models_used", "value_error", "Value error, models_used entries must be non-empty strings")
 		}
 		d.ModelsUsed = models
 	}
@@ -355,11 +351,11 @@ func parsePRCompleted(o *object, raw []byte) (*NoerglerDraft, error) {
 
 func parseFeedback(o *object, raw []byte) (*NoerglerDraft, error) {
 	o.forbidExtra("event_type", "pr_key", "finding_id", "verdict", "actor", "repo", "commit_sha", "occurred_at")
-	prKey := o.requiredString("pr_key", 1)
-	findingID := o.requiredString("finding_id", 1)
+	prKey := o.requiredString("pr_key")
+	findingID := o.requiredString("finding_id")
 	verdict := o.literal("verdict", "", "disagreed", "acknowledged")
-	actor := o.requiredString("actor", 1)
-	repo := o.optionalString("repo", 1)
+	actor := o.requiredString("actor")
+	repo := o.optionalString("repo")
 	commit := o.optionalSHA("commit_sha")
 	occurred := o.requiredTime("occurred_at")
 	if err := o.err(); err != nil {

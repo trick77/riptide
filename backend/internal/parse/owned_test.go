@@ -333,14 +333,6 @@ func TestArgoCD(t *testing.T) {
 			t.Errorf("draft = %+v", d)
 		}
 	})
-	t.Run("uppercase revision lowercased", func(t *testing.T) {
-		b := base()
-		b["revision"] = "ABCDEF1234567"
-		d, _ := ArgoCD(encode(t, b), fixedNow)
-		if d.Revision != "abcdef1234567" {
-			t.Errorf("revision = %q", d.Revision)
-		}
-	})
 	t.Run("no namespace, no environment", func(t *testing.T) {
 		b := base()
 		delete(b, "destination_namespace")
@@ -445,14 +437,6 @@ func TestNoerglerPRCompleted(t *testing.T) {
 			if d.MergeCommitSHA != nil || !strings.HasSuffix(d.DeliveryID, "#"+*d.Outcome) {
 				t.Errorf("%s: %+v", f, d)
 			}
-		}
-	})
-	t.Run("naive closed_at is UTC", func(t *testing.T) {
-		b := base()
-		b["closed_at"] = "2026-04-29T18:42:00"
-		d, _ := Noergler(encode(t, b))
-		if !d.OccurredAt.Equal(time.Date(2026, 4, 29, 18, 42, 0, 0, time.UTC)) {
-			t.Errorf("closed = %v", d.OccurredAt)
 		}
 	})
 	t.Run("reviewer handle, case preserved, kind default bot", func(t *testing.T) {

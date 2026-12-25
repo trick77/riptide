@@ -85,7 +85,7 @@ func Bitbucket(raw []byte, h BitbucketHeaders, now time.Time) (*BitbucketDraft, 
 	if eventType == "" {
 		eventType = "unknown"
 	}
-	deliveryID := bitbucketDeliveryID(raw, h)
+	deliveryID := bitbucketDeliveryID(raw, h, eventType)
 	skip := func(reason string, repo *string) (*BitbucketDraft, *BitbucketSkip) {
 		return nil, &BitbucketSkip{Reason: reason, DeliveryID: deliveryID, EventType: eventType, RepoFullName: repo}
 	}
@@ -224,18 +224,14 @@ func Bitbucket(raw []byte, h BitbucketHeaders, now time.Time) (*BitbucketDraft, 
 // bitbucketDeliveryID prefers the per-delivery header. Without one the id is
 // derived from the event key and the body bytes: a redelivery of the same
 // body dedupes, two distinct events never collide.
-func bitbucketDeliveryID(raw []byte, h BitbucketHeaders) string {
+func bitbucketDeliveryID(raw []byte, h BitbucketHeaders, eventType string) string {
 	for _, v := range []string{h.RequestID, h.RequestUUID} {
 		if v = strings.TrimSpace(v); v != "" && len(v) <= maxDeliveryHeader {
 			return v
 		}
 	}
-	key := h.EventKey
-	if key == "" {
-		key = "unknown"
-	}
 	sum := sha256.Sum256(raw)
-	return "synthetic#" + key + "#" + hex.EncodeToString(sum[:16])
+	return "synthetic#" + eventType + "#" + hex.EncodeToString(sum[:16])
 }
 
 // repoFullName builds `<projectKey>/<slug>`. Push events carry `repository`
