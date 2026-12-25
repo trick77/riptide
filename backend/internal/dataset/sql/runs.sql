@@ -44,14 +44,18 @@ LEFT JOIN LATERAL (
 -- The agent time is known when the run gets its agent, so a sender may post
 -- it on STARTED only: the same run's STARTED row of the same team (the
 -- bearer is the team; another team may run a job of the same name). The
--- phase is the sender's spelling, so compared without case.
+-- phase is the sender's spelling, so compared without case. run_id alone does
+-- not name the run: Jenkins restarts BUILD_NUMBER at 1 when a deleted job
+-- comes back. An agent time within this run's own span is this run's. Not by
+-- equal started_at: a sender may set it per event, or fall back to the clock.
 LEFT JOIN LATERAL (
   SELECT st.agent_started_at
   FROM pipeline_events st
   WHERE p.agent_started_at IS NULL
     AND st.team = p.team AND st.source = p.source AND st.pipeline_name = p.pipeline_name
-    AND st.run_id = p.run_id AND upper(st.phase) = 'STARTED' AND st.agent_started_at IS NOT NULL
-  ORDER BY st.id
+    AND st.run_id = p.run_id AND upper(st.phase) = 'STARTED'
+    AND st.agent_started_at BETWEEN p.started_at AND p.finished_at
+  ORDER BY st.started_at DESC, st.id DESC
   LIMIT 1
 ) s ON true
 WHERE p.team = $1 AND p.occurred_at >= $2 AND p.occurred_at < $3
