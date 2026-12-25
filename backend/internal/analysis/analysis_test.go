@@ -440,11 +440,21 @@ func (errLLM) Complete(context.Context, string, string) (Call, error) {
 // ending a row where told to.
 type failingStore struct {
 	*memStore
-	claimed      func()
-	finish, fail error
+	claimed                      func()
+	claim, finish, fail, attempt error
+}
+
+func (f failingStore) ScheduledAttempt(ctx context.Context, v store.AnalysisView, to time.Time) (*store.Analysis, error) {
+	if f.attempt != nil {
+		return nil, f.attempt
+	}
+	return f.memStore.ScheduledAttempt(ctx, v, to)
 }
 
 func (f failingStore) ClaimAnalysis(ctx context.Context, c store.AnalysisClaim) (int64, bool, error) {
+	if f.claim != nil {
+		return 0, false, f.claim
+	}
 	id, ok, err := f.memStore.ClaimAnalysis(ctx, c)
 	if f.claimed != nil {
 		f.claimed()
@@ -518,6 +528,48 @@ func TestFailureNamesItsStage(t *testing.T) {
 				t.Errorf("log =\n%s\nwant\n%s", logs.String(), c.want)
 			}
 		})
+	}
+}
+
+// A claim that fails leaves no row: the log line is its only trace, and the
+// click's slot of the hour goes back, the model was not asked.
+func TestFailedClaimIsLogged(t *testing.T) {
+	s := service(&fakeLLM{answer: goodAnswer}, &memStore{})
+	s.Store = failingStore{memStore: &memStore{}, claim: errors.New("db down")}
+	var logs strings.Builder
+	s.Log = testLog(&logs)
+	if !s.takeManual() {
+		t.Fatal("no slot")
+	}
+	if err := s.Run(context.Background(), view, TriggerManual); err == nil {
+		t.Fatal("no error")
+	}
+	want := `level=ERROR msg=analysis_failed team=team-a weeks=4 product="" trigger=manual model=fake-model stage=claim err="db down"` + "\n"
+	if logs.String() != want {
+		t.Errorf("log =\n%s\nwant\n%s", logs.String(), want)
+	}
+	if len(s.manual) != 0 {
+		t.Error("the hour's slot stays taken")
+	}
+}
+
+// The schedule's look at a view's attempt fails: logged, not at a shutdown.
+func TestFailedAttemptLookupIsLogged(t *testing.T) {
+	s := service(&fakeLLM{answer: goodAnswer}, &memStore{})
+	s.Store = failingStore{memStore: &memStore{}, attempt: errors.New("db down")}
+	var logs strings.Builder
+	s.Log = testLog(&logs)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.tickView(ctx, view, metrics.WeekStart(now, zurich), now)
+	want := `level=ERROR msg=analysis_failed stage=attempt team=team-a weeks=4 product="" err="db down"` + "\n"
+	if logs.String() != want {
+		t.Errorf("log =\n%s\nwant\n%s", logs.String(), want)
+	}
+	cancel()
+	s.tickView(ctx, view, metrics.WeekStart(now, zurich), now)
+	if logs.String() != want {
+		t.Errorf("a shutdown logged: %s", logs.String())
 	}
 }
 

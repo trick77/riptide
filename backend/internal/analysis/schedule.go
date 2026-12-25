@@ -176,6 +176,10 @@ func (s *Service) tickView(ctx context.Context, v View, w, n time.Time) {
 	// decides across replicas.
 	a, err := s.Store.ScheduledAttempt(ctx, v, w.UTC())
 	if err != nil {
+		if ctx.Err() == nil { // not the shutdown's
+			s.Log.ErrorContext(ctx, "analysis_failed", "stage", "attempt", "team", v.Team, "weeks", v.Weeks,
+				"product", v.Product, logging.Err(err))
+		}
 		return
 	}
 	if a != nil && settled(*a) {

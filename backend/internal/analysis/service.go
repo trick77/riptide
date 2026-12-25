@@ -324,8 +324,15 @@ func (s *Service) run(ctx context.Context, v View, trigger string) error {
 		View: v, From: a.Period.From, To: a.Period.To, Trigger: trigger, Model: s.LLM.Model(), At: s.now(),
 		MaxAttempts: MaxAttempts, StaleAfter: StaleAfter,
 	})
-	if err != nil || !ok {
+	if err != nil {
+		log.ErrorContext(ctx, "analysis_failed", "stage", "claim", logging.Err(err))
+		if trigger == TriggerManual {
+			s.releaseManual()
+		}
 		return err
+	}
+	if !ok {
+		return nil
 	}
 	// From the claim on, every way out ends the row: one left running shows
 	// a spinner and is claimed, and paid for, again.
