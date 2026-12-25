@@ -55,10 +55,7 @@
 
 import groovy.transform.Field
 
-// REPLACE these URLs with the actual riptide endpoints in your
-// environment. `example.invalid` is RFC 6761 reserved and is guaranteed
-// not to resolve, so a forgotten swap fails loudly via the best-effort
-// `unreachable` warning instead of silently 200-ing some unrelated host.
+// REPLACE before deploying, see the header.
 @Field
 final Map<String, String> COLLECTOR_URLS = [
         test: 'https://riptide-test.example.invalid',
@@ -116,9 +113,6 @@ void notifyStarted(final Map args) {
 //
 // Images: `imageRefs:` (a list) and/or `imageRef:` (one string). Add an image
 // once it is pushed; it is reported whatever the final status.
-//
-// Belt-and-suspenders: snapshot currentBuild.result before and restore it
-// after, so a hiccup in the notify path can never demote a SUCCESS build.
 // ---------------------------------------------------------------------------
 void notifyCompleted(final Map args) {
 
@@ -167,15 +161,7 @@ void notifyCompleted(final Map args) {
     }
     addActor(body, args)
 
-    def preResult = currentBuild.result
     postEventBestEffort(collectorUrl, credentialsId, body, timeoutSeconds, httpTimeoutSeconds)
-    // Restore — notify must never demote the build. Guard `preResult != null`
-    // because Jenkins refuses `currentBuild.result = null`: you cannot
-    // un-fail a build mid-flight, and a no-op assignment risks a warning on
-    // some core versions.
-    if (currentBuild.result != preResult && preResult != null) {
-        currentBuild.result = preResult
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +201,6 @@ void notifyCompleted(final Map args) {
 // ---------------------------------------------------------------------------
 void runWithEvents(final Map args, Closure body) {
 
-    def preResult = currentBuild.result
     String resolvedStatus = 'FAILURE'
     try {
         // Inside: aborted while STARTED is sent, the run still reports its end.
@@ -228,14 +213,8 @@ void runWithEvents(final Map args, Closure body) {
         // killed it" without joining to Jenkins' own state.
         resolvedStatus = 'ABORTED'
         throw t
-    } catch (Throwable t) {
-        resolvedStatus = 'FAILURE'
-        throw t
     } finally {
         notifyCompleted(args + [status: resolvedStatus])
-        if (currentBuild.result != preResult && preResult != null) {
-            currentBuild.result = preResult
-        }
     }
 }
 
@@ -243,9 +222,6 @@ void runWithEvents(final Map args, Closure body) {
 // Internal: POST one event. Best-effort — catches everything but an abort of
 // the build, logs loudly, returns normally. Caller is never aware of network
 // errors.
-//
-// Private helper: positional params, not a `Map args` — public methods
-// already validated their inputs and the helper has no other call sites.
 // ---------------------------------------------------------------------------
 private void postEventBestEffort(
         String collectorUrl,
@@ -488,8 +464,6 @@ private String resolveCollectorUrl(final Map args) {
 private void warnRiptide(String reason, String detail) {
     // Single `echo` so the `[Pipeline] echo` step marker appears once,
     // not five times — keeps the banner visually contiguous in the log.
-    // Inner lines with dynamic content drop the leading `!!` since we
-    // can't pad to a trailing `!!`; fixed-content lines keep both ends.
     echo([
             '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!',
             "  WARNING: RIPTIDE ${reason.toUpperCase()}",
@@ -500,9 +474,6 @@ private void warnRiptide(String reason, String detail) {
 }
 
 static String stripTrailingSlash(String url) {
-    if (url == null) {
-        return url
-    }
     return url.endsWith('/') ? url.substring(0, url.length() - 1) : url
 }
 
