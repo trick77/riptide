@@ -508,21 +508,18 @@ func deployFrequency(ds *dataset.Dataset, p Period, f filter, env string) Deploy
 	out.MaybeUnattributed = f.product != "" && out.Syncs == 0 && out.Unattributed > 0
 	// Argo CD started reporting inside the period: the rate is over the
 	// weeks it reported, not the empty ones before.
-	span := p.Span
-	if start := ds.Meta.DataStart.ArgoCD; start != nil && start.After(p.From) {
-		out.Since = start
-		span = float64(p.To.Sub(*start)) / float64(7*24*time.Hour)
-	}
+	start := ds.Meta.DataStart.ArgoCD
+	span, since := weeksSince(p, start)
+	out.Since = since
 	if span > 0 {
 		out.PerWeek = float64(out.Releases) / span
 	}
-	out.LowSample = span < 1
+	out.LowSample = since != nil && span < 1
 	out.Succeeded = len(ok)
 	out.Failed = failed
 	out.Finished = out.Succeeded + out.Failed
 	out.SuccessRate = ratio(out.Succeeded, out.Finished)
-	start := ds.Meta.DataStart.ArgoCD
-	out.ArgoReporting = start != nil && start.Before(p.To)
+	out.ArgoReporting = span > 0
 	var whole []float64
 	for i, w := range p.Weeks {
 		if start != nil && !start.After(w.Start) && !w.End.After(p.To) {
@@ -1202,14 +1199,8 @@ func throughput(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter) Th
 		HousekeepingRepos: dataset.HousekeepingMinRepos, HousekeepingWindowS: dataset.HousekeepingWindow.Seconds()}
 	// Bitbucket started reporting inside the period: the rate is over the
 	// weeks it reported, not the empty ones before, as the deploy rate.
-	span := p.Span
-	if start := ds.Meta.DataStart.Bitbucket; start != nil && start.After(p.From) {
-		out.Since = start
-		span = float64(p.To.Sub(*start)) / float64(7*24*time.Hour)
-	}
-	if span >= 1 {
-		out.MergedPerWeek = new(float64(len(humans)) / span)
-	}
+	_, out.Since = weeksSince(p, ds.Meta.DataStart.Bitbucket)
+	out.MergedPerWeek = perWeek(len(humans), p, ds.Meta.DataStart.Bitbucket)
 	for _, pr := range peopleMerged(ds, p, f) {
 		switch notCounted(pr) {
 		case NotCountedUmbrella:

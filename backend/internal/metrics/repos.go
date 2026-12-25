@@ -409,19 +409,24 @@ func trendWeekIndex(weeks []Week, t time.Time) int {
 	return -1
 }
 
-// weeksSince are the weeks of p since start (a source's first data).
-func weeksSince(p Period, start *time.Time) float64 {
-	if start != nil && start.After(p.From) {
-		return float64(p.To.Sub(*start)) / float64(7*24*time.Hour)
+// weeksSince are the weeks of p a source reported in, start its first data:
+// from then on where it lies inside p (since), never the empty weeks
+// before; 0 when it had not reported by p's end.
+func weeksSince(p Period, start *time.Time) (weeks float64, since *time.Time) {
+	switch {
+	case start == nil || !start.Before(p.To):
+		return 0, nil
+	case start.After(p.From):
+		return float64(p.To.Sub(*start)) / float64(7*24*time.Hour), start
 	}
-	return p.Span
+	return p.Span, nil
 }
 
 // perWeek is n over the weeks of p since start (weeksSince) when that is a
 // week or more; null otherwise.
 func perWeek(n int, p Period, start *time.Time) *float64 {
-	span := weeksSince(p, start)
-	if start == nil || span < 1 {
+	span, _ := weeksSince(p, start)
+	if span < 1 {
 		return nil
 	}
 	return new(float64(n) / span)
@@ -582,6 +587,7 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		notYet[c.Repo] = c.NotYet
 	}
 	argo, bitbucket := ds.Meta.DataStart.ArgoCD, ds.Meta.DataStart.Bitbucket
+	argoWeeks, _ := weeksSince(p.Period, argo)
 	// A previous value only over a previous period its sources saw whole,
 	// as the comparison holds (ReasonStarted): a part of it reads low. Nor
 	// over Bitbucket's lost events in either period (ReasonLost), which its
@@ -640,7 +646,7 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 			}
 		}
 		row.ReleasesPerWeek = perWeek(row.Releases, p.Period, argo)
-		row.ReleasesBase = max(1, int(math.Round(weeksSince(p.Period, argo))))
+		row.ReleasesBase = max(1, int(math.Round(argoWeeks)))
 		if prevRel {
 			row.ReleasesPrev = perWeek(prevRels, p.Previous, argo)
 		}
