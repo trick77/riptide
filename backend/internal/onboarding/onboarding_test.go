@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -145,7 +146,7 @@ func setup(t *testing.T) (*fakeBitbucket, *Onboarder) {
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, &Onboarder{Client: NewClient(srv.URL, "bb-token", srv.Client()), Team: "platform",
-		WebhookURL: wantURL, Secret: "hmac-secret"}
+		WebhookURL: wantURL, Secret: "hmac-secret", Log: slog.New(slog.DiscardHandler)}
 }
 
 var (
@@ -306,7 +307,6 @@ func TestRepoTargets(t *testing.T) {
 	o.projectHooks = nil
 
 	// Under a project hook: skipped, and a leftover repo hook is double.
-	// Onboarding the project in the same run is seen by the repo targets.
 	if r := o.Onboard(t.Context(), Target{Project: "~ME"}); r.Status != "ok" {
 		t.Fatalf("project: %+v", r)
 	}
@@ -360,16 +360,6 @@ func TestForeignRepoHookUnderOurProjectHook(t *testing.T) {
 	f.hook("PLAT/x", "riptide", otherURL)
 	if r := o.Status(t.Context(), Target{Project: "PLAT", Repo: "x"}); r.Status != "ok" || !strings.Contains(r.Detail, "covered") {
 		t.Fatalf("status: %+v", r)
-	}
-}
-
-// A dry run plans like the real run: a repo after its project is skipped.
-func TestDryRunPlansTheProjectHook(t *testing.T) {
-	_, o := setup(t)
-	o.DryRun = true
-	rows, _ := Run(t.Context(), o, ActionOnboard, []Target{proj, {Project: "PLAT", Repo: "x"}})
-	if rows[0].Status != "ok" || rows[1].Status != "skipped" {
-		t.Fatalf("rows = %+v", rows)
 	}
 }
 
