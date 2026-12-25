@@ -763,12 +763,15 @@ describe("App", () => {
           : inner(raw, init),
       ),
     );
-    const fourWeeks = (h: { raw: string }) =>
-      new URL(h.raw, "http://riptide.test").searchParams.get("weeks") === "4";
+    const of = (weeks: string) => (h: { raw: string }) =>
+      new URL(h.raw, "http://riptide.test").searchParams.get("weeks") === weeks;
+    // The panel follows the metrics: only once the 12-week ones are in does
+    // it leave the 4-week view.
     fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    await waitFor(() => expect(held.some(of("12"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "4 W" }));
-    await waitFor(() => expect(held.some(fourWeeks)).toBe(true));
-    return held.find(fourWeeks)!.release;
+    await waitFor(() => expect(held.some(of("4"))).toBe(true));
+    return held.find(of("4"))!.release;
   }
 
   it("reloads the status after an ask that found a run going", async () => {
@@ -899,6 +902,13 @@ describe("App", () => {
     await p.findByText(/Einschätzung nicht gestartet: .*cooling down/);
     fireEvent.click(screen.getByRole("button", { name: "4 W" }));
     // The 4-week panel with its status loaded anew, its POST still out.
+    await waitFor(() =>
+      expect(
+        calls.filter(
+          (c) => c.startsWith("/api/analysis") && /weeks=4&/.test(c),
+        ),
+      ).toHaveLength(2),
+    );
     p = within(await screen.findByTestId("assessment"));
     await act(async () =>
       release(
@@ -2440,6 +2450,84 @@ describe("App", () => {
     await screen.findByRole("tablist", { name: "Faktentabelle" });
     expect(metricsCalls(calls)[0]).toMatch(/&product=gone$/);
     expect(factsCalls(calls)[0]).not.toMatch(/product=/);
+  });
+
+  it("assesses the product the metrics resolved", async () => {
+    window.history.replaceState(null, "", "/?product=gone");
+    const calls = mockFetch((url, init) => {
+      if (url.pathname !== "/api/analysis") return sample(url);
+      // As the backend: an unknown product has no stored wording, and an
+      // ask for it is refused.
+      if (!url.searchParams.has("product")) return analysedStatus();
+      return init?.method === "POST"
+        ? new Response(JSON.stringify({ detail: "unknown product" }), {
+            status: 422,
+          })
+        : analysisStatus({ state: "none", enabled: true });
+    });
+    render(<App />);
+    const p = within(await screen.findByTestId("assessment"));
+    expect(
+      p.getByRole("heading", {
+        name: "Ihr liefert öfter – aber Reviews bleiben liegen.",
+      }),
+    ).toBeInTheDocument();
+    expect(p.getByText("Team, alle Projekte")).toBeInTheDocument();
+    fireEvent.click(p.getByRole("button", { name: /einschätzen/ }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.includes("/api/analysis"))).toEqual([
+        "/api/analysis?team=team-a&weeks=4&tz=Europe%2FZurich",
+        "POST /api/analysis?team=team-a&weeks=4&tz=Europe%2FZurich",
+      ]),
+    );
+    // What the reader picked stays in the link.
+    expect(window.location.search).toBe("?product=gone");
+  });
+
+  it("keeps the assessment with the shown metrics until the new ones are in", async () => {
+    const calls = mockFetch((url) => {
+      if (url.pathname === "/api/metrics" && url.searchParams.has("product"))
+        return new Response(JSON.stringify({ detail: "boom" }), {
+          status: 500,
+        });
+      return sample(url);
+    });
+    // The 12-week metrics answer only when the test says so.
+    const inner = globalThis.fetch;
+    let release: () => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (raw: string, init?: RequestInit) => {
+        if (/^\/api\/metrics.*weeks=12/.test(raw))
+          await new Promise<void>((r) => {
+            release = r;
+          });
+        return inner(raw, init);
+      }),
+    );
+    const asked = () => calls.filter((c) => c.startsWith("/api/analysis"));
+    const four = "/api/analysis?team=team-a&weeks=4&tz=Europe%2FZurich";
+    render(<App />);
+    await screen.findByTestId("assessment");
+    // A switch whose metrics fail: the old numbers stay, their assessment
+    // with them.
+    const products = screen.getByRole("group", { name: "Projekt" });
+    fireEvent.click(within(products).getByRole("button", { name: /portal/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByTestId("assessment")).toBeInTheDocument();
+    expect(asked()).toEqual([four]);
+    // One whose metrics are on their way: the same, until they are in.
+    fireEvent.click(
+      within(products).getByRole("button", { name: /Alle Projekte/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("assessment")).toBeInTheDocument();
+    expect(asked()).toEqual([four]);
+    await act(async () => release());
+    await waitFor(() =>
+      expect(asked()).toEqual([four, four.replace("weeks=4", "weeks=12")]),
+    );
   });
 
   it("labels cycle-time buckets it has no words for by their bounds", async () => {
