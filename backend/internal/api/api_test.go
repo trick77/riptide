@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -280,6 +281,46 @@ func TestPipeline(t *testing.T) {
 	if ev[0]["outcome"] != "accepted" || ev[1]["outcome"] != "deduped" || ev[0]["ci_system"] != "jenkins" ||
 		ev[0]["ci_run_id"] != "1234" || ev[0]["ci_status"] != "SUCCESS" || ev[0]["pipeline"] != "payments-api-deploy" || ev[0]["phase"] != "COMPLETED" {
 		t.Errorf("lines = %v", ev)
+	}
+}
+
+// pipelineDeliveries posts deliveries that share source, pipeline_name and
+// run_id, and checks which are stored and which dedupe. It returns how many
+// rows each team should hold.
+func pipelineDeliveries(t *testing.T, h *harness) map[string]int {
+	t.Helper()
+	want := map[string]int{}
+	for i, c := range []struct{ name, team, token, phase, startedAt, outcome string }{
+		{"started", "checkout", checkoutJenkins, "STARTED", "2026-04-28T10:05:00Z", "accepted"},
+		{"completed", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T10:05:00Z", "accepted"},
+		{"retry", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T10:05:00Z", "deduped"},
+		{"same instant, other offset", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T12:05:00.000+02:00", "deduped"},
+		{"build number restarted", "checkout", checkoutJenkins, "COMPLETED", "2026-04-28T10:06:00Z", "accepted"},
+		{"other team", "platform", platformJenkins, "COMPLETED", "2026-04-28T10:05:00Z", "accepted"},
+	} {
+		body := fixture(t, "pipeline_jenkins_completed.json")
+		body["phase"], body["started_at"] = c.phase, c.startedAt
+		expectStatus(t, h.bearer(t, "/webhooks/pipeline", c.token, body), http.StatusAccepted)
+		ev := h.processed(t)
+		if len(ev) != i+1 || ev[i]["outcome"] != c.outcome || ev[i]["team"] != c.team {
+			t.Fatalf("%s: lines = %v, want %s for %s", c.name, ev, c.outcome, c.team)
+		}
+		if c.outcome == "accepted" {
+			want[c.team]++
+		}
+	}
+	return want
+}
+
+func TestPipelineRunIDReuse(t *testing.T) {
+	h := newHarness(t, nil)
+	want := pipelineDeliveries(t, h)
+	got := map[string]int{}
+	for _, team := range h.mem.teams {
+		got[team]++
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("rows per team = %v, want %v", got, want)
 	}
 }
 

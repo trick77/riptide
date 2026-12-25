@@ -40,7 +40,10 @@ spec:
         docs/correlating-deploys-to-commits.md
       default: ""
     - name: started-at
-      description: PipelineRun status.startTime (ISO 8601 UTC)
+      description: >-
+        PipelineRun status.startTime (ISO 8601 UTC): the run's own start,
+        identical on every event and every retry of that run, never the time
+        of sending. A second send with another value counts as another run.
     - name: finished-at
       description: PipelineRun status.completionTime (ISO 8601 UTC)
     - name: riptide-url

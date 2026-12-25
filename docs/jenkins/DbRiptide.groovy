@@ -27,7 +27,9 @@
 //                  every build)
 //   base_sha       optional, with head_sha: the target's tip the merge was
 //                  made onto; head and base are the code a rerun shares
-//   started_at     required, ISO 8601 UTC
+//   started_at     required, ISO 8601 UTC: the run's own start, identical on
+//                  every event and every retry of that run, never the time of
+//                  sending (`startedAt:` too); another value is another run
 //   finished_at    optional, ISO 8601 UTC
 //   image_refs     optional, every image the run published, full references
 //                  (registry/path/name:tag) exactly as Argo CD reports them.
@@ -429,6 +431,9 @@ String nowIso() {
 /**
  * ISO 8601 UTC timestamp for the current build's start time.
  * Falls back to `nowIso()` if `currentBuild.startTimeInMillis` is unavailable.
+ * That is the time of sending, so a second send of the same event counts as
+ * another run: where the fallback applies, pass the same `startedAt:` on every
+ * call.
  */
 String currentBuildStartedAtIso() {
     try {

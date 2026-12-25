@@ -69,7 +69,7 @@ func (d Deps) bitbucket(w http.ResponseWriter, r *http.Request) {
 type owned[D any] struct {
 	source string // webhook_source
 	secret string // the team secret that authenticates it
-	parse  func(raw []byte) (D, error)
+	parse  func(raw []byte, team string) (D, error)
 	// logged (required) is the draft's delivery_id and the source's own
 	// webhook_processed fields, logged between delivery_id and team.
 	logged func(draft D) (deliveryID string, fields []any)
@@ -90,7 +90,7 @@ func serveOwned[D any](d Deps, w http.ResponseWriter, r *http.Request, s owned[D
 	if !ok {
 		return
 	}
-	draft, err := s.parse(raw)
+	draft, err := s.parse(raw, team)
 	if err != nil {
 		writeValidation(w, err)
 		return
@@ -141,7 +141,7 @@ func (d Deps) argocd(w http.ResponseWriter, r *http.Request) {
 	serveOwned(d, w, r, owned[*parse.ArgoCDDraft]{
 		source: "argocd",
 		secret: config.SourceArgoCD,
-		parse: func(raw []byte) (*parse.ArgoCDDraft, error) {
+		parse: func(raw []byte, _ string) (*parse.ArgoCDDraft, error) {
 			return parse.ArgoCD(raw, d.now())
 		},
 		logged: func(draft *parse.ArgoCDDraft) (string, []any) {
@@ -164,7 +164,9 @@ func (d Deps) noergler(w http.ResponseWriter, r *http.Request) {
 	serveOwned(d, w, r, owned[*parse.NoerglerDraft]{
 		source: "noergler",
 		secret: config.SourceNoergler,
-		parse:  parse.Noergler,
+		parse: func(raw []byte, _ string) (*parse.NoerglerDraft, error) {
+			return parse.Noergler(raw)
+		},
 		insert: Store.InsertNoergler,
 		logged: func(draft *parse.NoerglerDraft) (string, []any) {
 			return draft.DeliveryID, []any{"event_type", draft.EventType}
