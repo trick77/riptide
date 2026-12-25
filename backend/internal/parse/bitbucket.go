@@ -164,11 +164,13 @@ func Bitbucket(raw []byte, h BitbucketHeaders, now time.Time) (*BitbucketDraft, 
 	if branch == "" || commit == "" {
 		for _, c := range changes {
 			change := asMap(c)
-			if strings.ToUpper(pyStr(change, "type", "")) == "DELETE" {
+			if kind, _ := change["type"].(string); strings.ToUpper(kind) == "DELETE" {
 				continue
 			}
 			ref := asMap(change["ref"])
-			if strings.ToUpper(pyStr(ref, "type", "BRANCH")) != "BRANCH" {
+			// A ref that names no type is a branch; a null type is none.
+			refType, _ := ref["type"].(string)
+			if _, sent := ref["type"]; sent && strings.ToUpper(refType) != "BRANCH" {
 				continue
 			}
 			hadBranchChange = true
@@ -262,35 +264,11 @@ func userFields(user map[string]any) (handle, displayName string, service bool) 
 		}
 	}
 	displayName, _ = user["displayName"].(string)
-	service = strings.ToUpper(pyStr(user, "type", "")) == "SERVICE"
-	return handle, displayName, service
+	accountType, _ := user["type"].(string)
+	return handle, displayName, strings.ToUpper(accountType) == "SERVICE"
 }
 
 func asMap(v any) map[string]any {
 	m, _ := v.(map[string]any)
 	return m
-}
-
-// pyStr is Python's str(d.get(key, def)): the field's text whatever its JSON
-// type, "None" for null.
-func pyStr(m map[string]any, key, def string) string {
-	v, ok := m[key]
-	if !ok {
-		return def
-	}
-	switch x := v.(type) {
-	case string:
-		return x
-	case nil:
-		return "None"
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case json.Number:
-		return x.String()
-	default:
-		return ""
-	}
 }
