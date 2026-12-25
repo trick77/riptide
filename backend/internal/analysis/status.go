@@ -213,18 +213,11 @@ func layout(a metrics.Assessment, text *Text) Layout {
 		// word, in the backend's rank: a state's card has its own words (the
 		// page's), so a red state never hides under "also spotted" while a
 		// slot is free. A red change the model left out stays a chip.
-		red := 0
-		for _, c := range l.Cards {
-			if c.Column == ColumnBad {
-				red++
-			}
-		}
+		// Only red cards are on the page so far.
+		slots[ColumnBad] -= len(l.Cards)
 		for _, s := range a.Signals {
-			if red < MaxCards && column(s) == ColumnBad && s.State != nil && !shown[s.ID] && !covered[s.ID] {
-				addCard(s.ID, "", false, false)
-				if shown[s.ID] {
-					red++
-				}
+			if column(s) == ColumnBad && s.State != nil {
+				addCard(s.ID, "", false, true)
 			}
 		}
 		// Which show first, then in the backend's rank across both columns:
@@ -362,7 +355,7 @@ func (s *Service) Status(ctx context.Context, v View) (Status, error) {
 		if last, err := s.Store.LatestAttempt(ctx, v); err != nil {
 			return st, err
 		} else if last != nil {
-			st.Running = last.Status == "running" && s.now().Sub(last.CreatedAt) < StaleAfter
+			st.Running = underWay(*last, s.now())
 			st.CooldownUntil = cooldownUntil(last, s.now())
 			if last.Status == "failed" && last.Error != nil {
 				st.Failure = &Failure{At: last.CreatedAt, Detail: *last.Error}
@@ -428,7 +421,7 @@ func (s *Service) nextRun(ctx context.Context, v View, st *Status) {
 	if v.Product != "" {
 		n := s.now()
 		if quiet(v, st.Assessment) ||
-			!slices.Contains(s.productsFor(ctx, v.Team, v.Weeks, weekStart(n, s.Loc), n, false), v.Product) {
+			!slices.Contains(s.productsFor(ctx, v.Team, v.Weeks, metrics.WeekStart(n, s.Loc), n, false), v.Product) {
 			return
 		}
 	}

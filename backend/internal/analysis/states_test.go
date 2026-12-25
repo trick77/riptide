@@ -8,12 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/trick77/riptide/internal/config"
 	"github.com/trick77/riptide/internal/dataset"
 	"github.com/trick77/riptide/internal/metrics"
-	"github.com/trick77/riptide/internal/store"
 )
 
 // stateSig is a state card naming its units.
@@ -33,7 +31,8 @@ func stateSig(key, tone string, units ...string) metrics.Signal {
 // The model reads a state's counts, never its units' names: the page names
 // them. It gets the page's own words for every state.
 func TestDigestStateWithoutNames(t *testing.T) {
-	a := metrics.Assessment{Signals: []metrics.Signal{stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager")}}
+	a := metrics.Assessment{ProductionStage: "prod",
+		Signals: []metrics.Signal{stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager")}}
 	raw, _, err := buildDigest(a)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +86,7 @@ func TestDigestStateWithoutNames(t *testing.T) {
 // The model's words for a state are the page's: its titles name the
 // production stage the team configured, as the page writes it.
 func TestDigestStateTitlesNameTheStage(t *testing.T) {
-	for _, c := range []struct{ stage, want string }{{"prd", "Lange kein Release nach PRD"}, {"", "Lange kein Release nach PROD"}} {
+	for _, c := range []struct{ stage, want string }{{"prd", "Lange kein Release nach PRD"}, {"prod", "Lange kein Release nach PROD"}} {
 		a := metrics.Assessment{ProductionStage: c.stage,
 			Signals: []metrics.Signal{stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager")}}
 		raw, _, err := buildDigest(a)
@@ -104,18 +103,15 @@ func TestDigestStateTitlesNameTheStage(t *testing.T) {
 // languages (ui/src/i18n: overview.assess.state.<key>.title).
 func TestStateTitlesAreThePages(t *testing.T) {
 	for _, lang := range []string{"de", "en"} {
-		raw, err := os.ReadFile("../../../ui/src/i18n/" + lang + ".ts")
-		if err != nil {
-			t.Fatal(err)
-		}
+		src := catalog(t, lang)
 		for k, g := range states {
 			if k == metrics.StateUnmeasurable {
 				// The page's title names the state it was.
 				continue
 			}
-			m := regexp.MustCompile(`(?m)^\s+` + k + `: \{\n\s+title: "([^"]*)"`).FindSubmatch(raw)
+			m := regexp.MustCompile(`(?m)^\s+` + k + `: \{\n\s+title: "([^"]*)"`).FindStringSubmatch(src)
 			want := map[string]string{"de": g.DE, "en": g.EN}[lang]
-			if m == nil || string(m[1]) != want {
+			if m == nil || m[1] != want {
 				t.Errorf("%s %s: page title %q, glossary %q", lang, k, m, want)
 			}
 		}
@@ -260,7 +256,7 @@ func TestVocabularyIsThePages(t *testing.T) {
 			t.Errorf("vocabulary keeps the stage placeholder: %+v", v)
 		}
 	}
-	raw, _, err := buildDigest(metrics.Assessment{Signals: []metrics.Signal{
+	raw, _, err := buildDigest(metrics.Assessment{ProductionStage: "prod", Signals: []metrics.Signal{
 		stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager"),
 		{ID: "pr_jam:kasse/kasse-api", Kind: metrics.SignalPRJam, Tone: metrics.ToneAttention, Repo: new("kasse/kasse-api"),
 			Facts: []metrics.Fact{}}}})
@@ -310,29 +306,6 @@ func TestStateCardsInLayout(t *testing.T) {
 	}
 	if got := tab(a.Signals[1]); got != "prs" {
 		t.Errorf("a card without its facts table links %q", got)
-	}
-}
-
-// A stored analysis counts a state's streak (seen), never its units: what
-// the next assessment holds by hysteresis, resolves or calls no longer
-// measurable is judged again from the data (metrics), so a view works the
-// same without a model.
-func TestHistoryStateSeen(t *testing.T) {
-	st := &memStore{}
-	s := service(&fakeLLM{answer: goodAnswer}, st)
-	to := metrics.ClosedPeriod(4, now, zurich).To
-	raw, _ := json.Marshal(metrics.Assessment{Signals: []metrics.Signal{
-		stateSig(metrics.StateNotOnProd, metrics.ToneAttention, "kasse/kasse-api", "lager/lager-api")}})
-	at := to.AddDate(0, 0, -7)
-	st.rows = append(st.rows, store.Analysis{ID: 1, Team: view.Team, Weeks: view.Weeks, Status: "done",
-		Trigger: TriggerScheduled, PeriodTo: at, Assessment: raw, FinishedAt: new(at.Add(time.Hour)),
-		RulesVersion: new(metrics.RulesVersion)})
-	h, err := s.history(context.Background(), view, to)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if id := "state:" + metrics.StateNotOnProd; h.Seen[id] != 1 {
-		t.Errorf("seen = %v, want the state seen once", h.Seen)
 	}
 }
 

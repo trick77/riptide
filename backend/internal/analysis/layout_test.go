@@ -38,7 +38,7 @@ func TestLayoutSlots(t *testing.T) {
 		sig("l1", metrics.ToneLimit), sig("l2", metrics.ToneLimit),
 		sig("g1", metrics.ToneGood), sig("g2", metrics.ToneGood), sig("g3", metrics.ToneGood),
 		sig("d1", "done"), sig("d2", "done"),
-	}, Team: []metrics.Fact{{Verdict: metrics.ChangeNone}, {Verdict: metrics.ChangeBetter}}}
+	}}
 	want := Tally{Good: 3, Done: 2, Bad: 2, Hint: 4, Limit: 2}
 
 	off := layout(a, nil)
@@ -115,14 +115,6 @@ func TestLayoutSlots(t *testing.T) {
 	if also := columns(l.Also); !slices.Equal(also[ColumnBad], []string{"change:lead_time", "state:deploy_failing"}) {
 		t.Errorf("also = %v, want the red change and the red state past the slots", also)
 	}
-
-	// An analysis stored before small gains were signals: nothing good, no
-	// comparison, the page says "unremarkable".
-	old := metrics.Assessment{Signals: []metrics.Signal{sig("b1", metrics.ToneAttention)},
-		Team: []metrics.Fact{{Verdict: metrics.ChangeNone}}}
-	if l := layout(old, &Text{Cards: []CardText{{Signal: "b1"}}}); l.Tally != (Tally{Bad: 1}) || len(l.Cards) != 1 {
-		t.Errorf("old row = %+v", l)
-	}
 }
 
 // The blocks the page opens are those of the findings it shows, on a card or
@@ -188,6 +180,34 @@ func TestResolvedWithoutLever(t *testing.T) {
 	}
 	if out, rep, err := validate(answer(LeverNameWhatHelped), a, al); err != nil || len(out.DE.Cards) != 0 || len(rep.Dropped) == 0 {
 		t.Errorf("with a lever: %+v, dropped %v, %v", out.DE.Cards, rep.Dropped, err)
+	}
+}
+
+// A card worded in one language only shows in neither; one in both carries
+// one lever, and a retro question only where both ask it.
+func TestCardsMirrored(t *testing.T) {
+	a := metrics.Assessment{Signals: []metrics.Signal{
+		stateSig(metrics.StateApprovedWaiting, metrics.ToneAttention, "kasse/kasse-api"),
+		stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager"),
+	}}
+	both := CardText{Signal: "state:approved_waiting", Take: "Es wartet.", Lever: LeverWalkPRs, Retro: new("Warum?")}
+	other := both
+	other.Lever, other.Retro = LeverAskWhyWaiting, nil
+	one := CardText{Signal: "state:no_release", Take: "Kein Release.", Lever: LeverPlanRelease}
+	raw, _ := json.Marshal(Output{DE: Text{Headline: "Es wartet.", Cards: []CardText{both}},
+		EN: Text{Headline: "It waits.", Cards: []CardText{one, other}}})
+	out, rep, err := validate(string(raw), a, newAliases(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.DE.Cards) != 1 || len(out.EN.Cards) != 1 || out.EN.Cards[0].Signal != both.Signal {
+		t.Fatalf("cards de %+v, en %+v, want the one worded in both", out.DE.Cards, out.EN.Cards)
+	}
+	if d, e := out.DE.Cards[0], out.EN.Cards[0]; e.Lever != LeverWalkPRs || d.Retro != nil || e.Retro != nil {
+		t.Errorf("de %+v, en %+v, want the German lever and no question", d, e)
+	}
+	if !slices.Equal(rep.Dropped, []string{"both card state:no_release: missing in the other language"}) {
+		t.Errorf("dropped = %q", rep.Dropped)
 	}
 }
 

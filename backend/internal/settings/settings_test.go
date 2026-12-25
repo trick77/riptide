@@ -24,15 +24,9 @@ func TestDefaults(t *testing.T) {
 	if s.AnalysisModel != "" || s.AnalysisReasoning != "" || s.AnalysisLoc.String() != "Europe/Zurich" || s.Lookup == nil {
 		t.Errorf("analysis settings = %q %q %v", s.AnalysisModel, s.AnalysisReasoning, s.AnalysisLoc)
 	}
-	s.AnalysisLoc, s.Lookup = nil, nil
-	want := Settings{
-		DBURL: "postgres://riptide:riptide@localhost:5432/riptide", ConfigPath: "config/riptide.json",
-		TeamKeysPath: "config/team-keys.json", LogLevel: "INFO",
-		ReloadInterval: 30 * time.Second, ListenAddr: ":8000", UIAddr: "127.0.0.1:8080",
-	}
-	if s.DBURL != want.DBURL || s.ConfigPath != want.ConfigPath || s.TeamKeysPath != want.TeamKeysPath ||
-		s.LogLevel != want.LogLevel || s.ReloadInterval != want.ReloadInterval ||
-		s.ListenAddr != want.ListenAddr || s.UIAddr != want.UIAddr {
+	if s.DBURL != "postgres://riptide:riptide@localhost:5432/riptide" || s.ConfigPath != "config/riptide.json" ||
+		s.TeamKeysPath != "config/team-keys.json" || s.LogLevel != "INFO" || s.ReloadInterval != 30*time.Second ||
+		s.ListenAddr != ":8000" || s.UIAddr != "127.0.0.1:8080" {
 		t.Errorf("settings = %+v", s)
 	}
 }

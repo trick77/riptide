@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/trick77/riptide/internal/metrics"
@@ -247,20 +246,12 @@ func (al *aliases) hideFacts(fs []metrics.Fact) []metrics.Fact {
 	return out
 }
 
-// hideRepo is a repo's alias.
-func (al *aliases) hideRepo(r string) string {
-	if a, ok := al.alias[r]; ok {
-		return a
-	}
-	return r
-}
-
 // hideSignal is s with every repo aliased: its ID, repo, metric, facts and
 // drivers. A copy: the stored assessment keeps the names.
 func (al *aliases) hideSignal(s metrics.Signal) metrics.Signal {
 	s.ID = al.hideID(s.ID)
 	if s.Repo != nil {
-		s.Repo = new(al.hideRepo(*s.Repo))
+		s.Repo = new(al.alias[*s.Repo])
 	}
 	if s.Metric != nil {
 		s.Metric = new(al.hideID(*s.Metric))
@@ -268,7 +259,7 @@ func (al *aliases) hideSignal(s metrics.Signal) metrics.Signal {
 	s.Facts = al.hideFacts(s.Facts)
 	ds := make([]metrics.Driver, len(s.Drivers))
 	for i, d := range s.Drivers {
-		d.Repo = al.hideRepo(d.Repo)
+		d.Repo = al.alias[d.Repo]
 		ds[i] = d
 	}
 	s.Drivers = ds
@@ -318,7 +309,7 @@ func buildDigest(a metrics.Assessment) ([]byte, *aliases, error) {
 	}
 	focus := make([]metrics.FocusRepo, len(a.Focus))
 	for i, f := range a.Focus {
-		f.Repo = al.hideRepo(f.Repo)
+		f.Repo = al.alias[f.Repo]
 		sigs := make([]string, len(f.Signals))
 		for j, id := range f.Signals {
 			sigs[j] = al.hideID(id)
@@ -326,7 +317,7 @@ func buildDigest(a metrics.Assessment) ([]byte, *aliases, error) {
 		f.Signals, f.Facts = sigs, al.hideFacts(f.Facts)
 		focus[i] = f
 	}
-	stage := stageWord(a.ProductionStage)
+	stage := strings.ToUpper(a.ProductionStage)
 	d := Digest{
 		WindowWeeks: len(a.Period.Weeks), Weeks: weekRange(a.Period), Mandatory: mand,
 		Team: a.Team, Focus: focus, Active: a.Active, Calm: a.Calm, Unjudged: a.Unjudged, Idle: a.Idle,
@@ -353,12 +344,6 @@ func buildDigest(a metrics.Assessment) ([]byte, *aliases, error) {
 // click must still word the view anew, or its outdated analysis stays.
 func inputHash(model string, digest []byte) string {
 	h := sha256.New()
-	h.Write([]byte(model))
-	h.Write([]byte{0})
-	h.Write([]byte(strconv.Itoa(metrics.RulesVersion)))
-	h.Write([]byte{0})
-	h.Write(digest)
-	h.Write([]byte{0})
-	h.Write([]byte(promptText))
+	fmt.Fprintf(h, "%s\x00%d\x00%s\x00%s", model, metrics.RulesVersion, digest, promptText)
 	return hex.EncodeToString(h.Sum(nil))
 }

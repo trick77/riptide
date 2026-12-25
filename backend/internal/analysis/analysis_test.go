@@ -52,7 +52,7 @@ func each(load func(context.Context, string, metrics.Period) (*dataset.Dataset, 
 }
 
 // jammed is a dataset whose repo kasse/kasse-api has four PRs open a week
-// or longer at the period's end, all waiting on a first review.
+// or longer at the period's end, all looked at once and waiting on a review.
 func jammed(_ context.Context, team string, p metrics.Period) (*dataset.Dataset, error) {
 	ds := &dataset.Dataset{
 		Meta: dataset.Meta{Team: team, From: p.From, To: p.To, GeneratedAt: p.To, ProductionStage: "prod"},
@@ -74,11 +74,9 @@ func jammed(_ context.Context, team string, p metrics.Period) (*dataset.Dataset,
 
 // memStore keeps analyses in memory, as the store's SQL does.
 type memStore struct {
-	mu   sync.Mutex
-	rows []store.Analysis
-	// doneCalls counts DoneAnalyses calls.
-	doneCalls int
-	// scheduledCalls counts ScheduledAttempt calls.
+	mu             sync.Mutex
+	rows           []store.Analysis
+	doneCalls      int
 	scheduledCalls int
 }
 
@@ -245,9 +243,13 @@ func TestDigestHidesRepos(t *testing.T) {
 	if !strings.Contains(llm.digest, `"pr_jam:repo_a"`) {
 		t.Errorf("the jam is not in the digest under its alias")
 	}
-	// The weeks are the page's: not a key of the model's input.
-	if strings.Contains(llm.digest, `"series"`) {
-		t.Errorf("the digest carries the weeks: %s", llm.digest)
+	// The weeks are the page's: not a key of the model's input, a signal
+	// that has them included.
+	weekly := sig("change:deploy_frequency", metrics.ToneAttention)
+	weekly.Series = &metrics.Series{}
+	if raw, _, err := buildDigest(metrics.Assessment{Signals: []metrics.Signal{weekly}}); err != nil ||
+		strings.Contains(string(raw), `"series"`) {
+		t.Errorf("the digest carries the weeks: %s, %v", raw, err)
 	}
 	var out Output
 	if err := json.Unmarshal(st.rows[0].Output, &out); err != nil {
@@ -762,12 +764,9 @@ func TestTickWordsEveryProduct(t *testing.T) {
 		}
 		got[strconv.Itoa(r.Weeks)+"|"+r.Product]++
 	}
-	// KW 45 closed on 9 November: 4 weeks due, 26 not (not the month's
-	// first Monday), 12 by its fortnight.
-	want := map[string]int{"4|": 1, "4|kasse": 1}
-	if due(12, weekStart(now, zurich)) {
-		want["12|"], want["12|kasse"] = 1, 1
-	}
+	// KW 45 closed on 9 November: 4 weeks due, 12 by its fortnight, 26 not
+	// (not the month's first Monday).
+	want := map[string]int{"4|": 1, "4|kasse": 1, "12|": 1, "12|kasse": 1}
 	if !maps.Equal(got, want) {
 		t.Errorf("scheduled views = %v, want %v", got, want)
 	}
@@ -824,17 +823,10 @@ func TestTickLoadsOnceSkipsQuiet(t *testing.T) {
 	})
 	ctx := context.Background()
 	s.tick(ctx, []string{"team-a"})
-	// Each due window's reads once: the period, the previous one and the
-	// states' look-back before them, where the previous one does not reach
-	// that far (a 26-week window reads two).
-	want := 0
-	for _, weeks := range metrics.Windows {
-		if due(weeks, weekStart(now, zurich)) {
-			want += len(s.reads(weeks))
-		}
-	}
-	if int(loadsN.Load()) != want {
-		t.Errorf("%d dataset loads, want %d: each due window's reads once", loadsN.Load(), want)
+	// The 4 and the 12 weeks are due, each reading three: the period, the
+	// previous one and the states' look-back before them.
+	if n := loadsN.Load(); n != 6 {
+		t.Errorf("%d dataset loads, want 6: each due window's reads once", n)
 	}
 	for _, r := range st.rows {
 		if r.Product == "idle" {
@@ -863,7 +855,7 @@ func TestProductsBackOff(t *testing.T) {
 		loadsN.Add(1)
 		return nil, io.ErrUnexpectedEOF
 	}
-	w := weekStart(now, zurich)
+	w := metrics.WeekStart(now, zurich)
 	// A page's failed read (a closed tab) does not hold the schedule back.
 	s.productsFor(context.Background(), "team-a", 4, w, now, false)
 	for range 3 {
@@ -1017,7 +1009,7 @@ func TestDue(t *testing.T) {
 		{26, monday(2), true}, // first Monday of November
 		{26, monday(9), false},
 	} {
-		if got := due(c.weeks, c.at); got != c.want {
+		if got := cadenceOf(c.weeks).due(c.at); got != c.want {
 			t.Errorf("due(%d, %s) = %v", c.weeks, c.at.Format("02.01."), got)
 		}
 	}
@@ -1027,7 +1019,7 @@ func TestDue(t *testing.T) {
 	last := -1
 	for i := range 20 {
 		w := at.AddDate(0, 0, 7*i)
-		if !due(12, w) {
+		if !cadenceOf(12).due(w) {
 			continue
 		}
 		if last >= 0 && i-last != 2 {
@@ -1058,7 +1050,7 @@ func TestCadenceGaps(t *testing.T) {
 	for w, c := range cadences {
 		all[strconv.Itoa(w)] = c
 	}
-	first := weekStart(time.Date(2020, 1, 1, 12, 0, 0, 0, zurich), zurich)
+	first := metrics.WeekStart(time.Date(2020, 1, 1, 12, 0, 0, 0, zurich), zurich)
 	for name, c := range all {
 		widest, last := 0, -1
 		for i := range 52 * 12 {

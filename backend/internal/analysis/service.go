@@ -456,13 +456,8 @@ func (s *Service) mayAsk(ctx context.Context, v View) error {
 	if err != nil {
 		return err
 	}
-	if last != nil {
-		if cooldownUntil(last, s.now()) != nil {
-			return errBusy
-		}
-		if last.Status == "running" && s.now().Sub(last.CreatedAt) < StaleAfter {
-			return errBusy
-		}
+	if n := s.now(); last != nil && (cooldownUntil(last, n) != nil || underWay(*last, n)) {
+		return errBusy
 	}
 	// A product the team's data does not know would be a view of its own,
 	// with a cooldown of its own: one paid call per made-up name.
@@ -511,13 +506,7 @@ func (s *Service) takeManual() bool {
 	s.manualMu.Lock()
 	defer s.manualMu.Unlock()
 	n := s.now()
-	kept := s.manual[:0]
-	for _, at := range s.manual {
-		if n.Sub(at) < time.Hour {
-			kept = append(kept, at)
-		}
-	}
-	s.manual = kept
+	s.manual = slices.DeleteFunc(s.manual, func(at time.Time) bool { return n.Sub(at) >= time.Hour })
 	if len(s.manual) >= ManualPerHour {
 		return false
 	}

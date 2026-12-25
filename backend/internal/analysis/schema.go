@@ -28,9 +28,9 @@ const SchemaName = "team_assessment"
 
 // The caps stay out of the schema: strict schemas take no maxLength on
 // every vendor, and the validator enforces them either way.
-func str(int) map[string]any { return map[string]any{"type": "string"} }
+func str() map[string]any { return map[string]any{"type": "string"} }
 
-func nullableStr(int) map[string]any { return map[string]any{"type": []any{"string", "null"}} }
+func nullableStr() map[string]any { return map[string]any{"type": []any{"string", "null"}} }
 
 // object requires every property, as a strict schema must.
 func object(props map[string]any) map[string]any {
@@ -43,17 +43,15 @@ func object(props map[string]any) map[string]any {
 
 func textSchema() map[string]any {
 	return object(map[string]any{
-		"headline": str(MaxHeadline),
-		"trend":    str(MaxTrend),
+		"headline": str(),
+		"trend":    str(),
 		"focus": map[string]any{"type": "array", "maxItems": MaxFocus, "items": object(map[string]any{
-			"repo": map[string]any{"type": "string"}, "take": str(MaxTake), "retro": nullableStr(MaxRetro),
-			"lever": map[string]any{"type": "string"},
+			"repo": str(), "take": str(), "retro": nullableStr(), "lever": str(),
 		})},
 		"cards": map[string]any{"type": "array", "maxItems": MaxCards, "items": object(map[string]any{
-			"signal": map[string]any{"type": "string"}, "take": str(MaxTake), "retro": nullableStr(MaxRetro),
-			"lever": map[string]any{"type": "string"},
+			"signal": str(), "take": str(), "retro": nullableStr(), "lever": str(),
 		})},
-		"question": str(MaxQuestion),
+		"question": str(),
 	})
 }
 
