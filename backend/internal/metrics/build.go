@@ -906,7 +906,7 @@ func newOutlierCut(kr kindRuns) outlierCut {
 		return c
 	}
 	c.median = *Median(all)
-	c.threshold = ptr(max(OutlierFactor*c.median, OutlierMinS))
+	c.threshold = new(max(OutlierFactor*c.median, OutlierMinS))
 	for repo, ds := range byRepo {
 		if len(ds) >= OutlierRepoMinRuns {
 			c.repos[repo] = OutlierFactor * *Median(ds)
@@ -925,7 +925,7 @@ func (c outlierCut) factor(r dataset.Run) *float64 {
 	if c.median <= 0 {
 		return nil
 	}
-	return ptr(float64(*r.DurationS) / c.median)
+	return new(float64(*r.DurationS) / c.median)
 }
 
 // ---- Hotspots --------------------------------------------------------------
@@ -1140,24 +1140,12 @@ func compareHotspots(a, b RepoHotspot) int {
 		}
 		return 2
 	}
-	p50 := func(h RepoHotspot) float64 {
-		if h.Duration.P50 == nil {
-			return 0
-		}
-		return *h.Duration.P50
-	}
-	factor := func(h RepoHotspot) float64 {
-		if h.Factor == nil {
-			return 0
-		}
-		return *h.Factor
-	}
 	c := cmp.Compare(rank(a), rank(b))
 	if c == 0 && rank(a) == 1 {
-		c = cmp.Compare(factor(b), factor(a))
+		c = cmp.Compare(orZero(b.Factor), orZero(a.Factor))
 	}
-	return cmp.Or(c, cmp.Compare(b.WastedSeconds, a.WastedSeconds), cmp.Compare(p50(b), p50(a)),
-		cmp.Compare(a.Repo, b.Repo))
+	return cmp.Or(c, cmp.Compare(b.WastedSeconds, a.WastedSeconds),
+		cmp.Compare(orZero(b.Duration.P50), orZero(a.Duration.P50)), cmp.Compare(a.Repo, b.Repo))
 }
 
 // outlierGroups groups the outliers by start, chained: a run started within
@@ -1294,7 +1282,7 @@ func (h *RepoHotspot) against(rr, prev *repoRuns, why *Change) {
 	h.DurationChange = repoDurationMetric.judgeWhy(side{Median(rr.durations), rr.timed >= HotspotMinRuns},
 		side{Median(prev.durations), prev.timed >= HotspotMinRuns}, why)
 	if p := h.DurationChange.Prev; p != nil && *p > 0 {
-		h.Factor = ptr(*h.Duration.P50 / *p)
+		h.Factor = new(*h.Duration.P50 / *p)
 		h.Slow = *h.Factor+eps >= SlowFactor
 	}
 	h.FailureChange = repoFailureMetric.judgeWhy(side{h.FailureRate, rr.counted >= HotspotMinRuns},
@@ -1323,7 +1311,7 @@ func kindHotspots(
 			Factor: kr.cut.factor(r),
 		}
 		if wait, _, ok := agentSplit(r); ok {
-			o.WaitS = ptr(wait)
+			o.WaitS = new(wait)
 		}
 		outliers = append(outliers, o)
 	}

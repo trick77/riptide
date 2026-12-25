@@ -111,7 +111,7 @@ func (m *memStore) end(id int64, status string, r store.AnalysisResult) error {
 	a := &m.rows[id-1]
 	a.Status, a.InputHash, a.Assessment, a.Output, a.Report = status, r.InputHash, r.Assessment, r.Output, r.Report
 	a.InputTokens, a.OutputTokens, a.CostNanoUSD, a.Error = r.InputTokens, r.OutputTokens, r.CostNanoUSD, r.Error
-	a.FinishedAt = ptr(r.At)
+	a.FinishedAt = new(r.At)
 	// As the SQL does: only a done row names its rules.
 	if a.RulesVersion = nil; status == "done" {
 		a.RulesVersion = r.RulesVersion
@@ -128,7 +128,7 @@ func (m *memStore) FailAnalysis(_ context.Context, id int64, r store.AnalysisRes
 }
 
 // done is the view's done rows ending before to (zero: any), ordered as the
-// SQL does: period_to, then finished_at (NULL first), then id, newest first.
+// SQL does: period_to, then finished_at, then id, newest first.
 func (m *memStore) done(v store.AnalysisView, to time.Time) []store.Analysis {
 	var out []store.Analysis
 	for _, r := range m.rows {
@@ -138,21 +138,7 @@ func (m *memStore) done(v store.AnalysisView, to time.Time) []store.Analysis {
 		}
 	}
 	slices.SortFunc(out, func(a, b store.Analysis) int {
-		if c := b.PeriodTo.Compare(a.PeriodTo); c != 0 {
-			return c
-		}
-		// DESC puts NULL first in Postgres.
-		switch {
-		case a.FinishedAt == nil && b.FinishedAt != nil:
-			return -1
-		case a.FinishedAt != nil && b.FinishedAt == nil:
-			return 1
-		case a.FinishedAt != nil:
-			if c := b.FinishedAt.Compare(*a.FinishedAt); c != 0 {
-				return c
-			}
-		}
-		return cmp.Compare(b.ID, a.ID)
+		return cmp.Or(b.PeriodTo.Compare(a.PeriodTo), b.FinishedAt.Compare(*a.FinishedAt), cmp.Compare(b.ID, a.ID))
 	})
 	return out
 }
@@ -218,8 +204,8 @@ func (f *fakeLLM) Model() string { return "fake-model" }
 func (f *fakeLLM) Complete(_ context.Context, _, user string) (Call, error) {
 	f.calls++
 	f.digest = user
-	return Call{Content: f.answer(user), FinishReason: f.finish, InputTokens: ptr(int64(1000)),
-		OutputTokens: ptr(int64(500)), NanoUSD: ptr(int64(7_000_000))}, nil
+	return Call{Content: f.answer(user), FinishReason: f.finish, InputTokens: new(int64(1000)),
+		OutputTokens: new(int64(500)), NanoUSD: new(int64(7_000_000))}, nil
 }
 
 // goodAnswer words the jam of repo_a, in both languages.
@@ -229,7 +215,7 @@ func goodAnswer(string) string {
 			Headline: head,
 			Trend:    "Ruhig bis auf einen Stau.",
 			Focus: []FocusText{{Repo: "repo_a", Take: "{{pr_jam:repo_a.long}} PRs warten auf den ersten Blick.",
-				Retro: ptr("Warum liegen sie?"), Lever: LeverWalkPRs}},
+				Retro: new("Warum liegen sie?"), Lever: LeverWalkPRs}},
 			Cards:    []CardText{},
 			Question: "",
 		}
@@ -402,7 +388,7 @@ func TestRunOncePerScheduledWeek(t *testing.T) {
 		t.Errorf("unchanged input asked again: %d calls, %v", llm.calls, err)
 	}
 	// Unless the row is outdated: it is not shown, the click rewrites it.
-	st.rows[0].RulesVersion = ptr(metrics.RulesVersion - 1)
+	st.rows[0].RulesVersion = new(metrics.RulesVersion - 1)
 	if err := s.Run(ctx, view, TriggerManual); err != nil || llm.calls != 2 {
 		t.Errorf("an outdated row on unchanged input not assessed again: %d calls, %v", llm.calls, err)
 	}
@@ -694,7 +680,7 @@ func TestHistoryPastReruns(t *testing.T) {
 	for i := range 100 {
 		r := w
 		r.ID, r.Trigger = int64(len(st.rows)+1), TriggerManual
-		r.FinishedAt = ptr(now.Add(time.Duration(i) * Cooldown))
+		r.FinishedAt = new(now.Add(time.Duration(i) * Cooldown))
 		if i >= 50 {
 			r.PeriodTo = w.PeriodTo.AddDate(0, 0, 7)
 		}
@@ -871,7 +857,7 @@ func TestOutdatedAnalysis(t *testing.T) {
 		Question: &metrics.Signal{ID: "question:first_touch", Kind: metrics.SignalQuestion, Tone: metrics.ToneTalk},
 	}
 	st.rows[0].Assessment, _ = json.Marshal(old)
-	for _, rules := range []*int{nil, ptr(metrics.RulesVersion - 1)} {
+	for _, rules := range []*int{nil, new(metrics.RulesVersion - 1)} {
 		st.rows[0].RulesVersion = rules
 		got, err := s.Status(ctx, view)
 		if err != nil || !got.Outdated || got.Analysis != nil || got.State != StateNone {
@@ -911,15 +897,15 @@ func TestHistoryOpen(t *testing.T) {
 	to := metrics.ClosedPeriod(4, now, zurich).To
 	raised := func(prev float64) metrics.Signal {
 		return metrics.Signal{ID: "change:lead_time", Kind: metrics.SignalChange, Tone: metrics.ToneAttention,
-			Facts: []metrics.Fact{{ID: "change:lead_time.value", Prev: ptr(prev), Verdict: metrics.ChangeWorse}}}
+			Facts: []metrics.Fact{{ID: "change:lead_time.value", Prev: new(prev), Verdict: metrics.ChangeWorse}}}
 	}
 	week := func(weeksBack int, sigs ...metrics.Signal) {
 		a := metrics.Assessment{Signals: sigs}
 		raw, _ := json.Marshal(a)
 		at := to.AddDate(0, 0, -7*weeksBack)
 		st.rows = append(st.rows, store.Analysis{ID: int64(len(st.rows) + 1), Team: view.Team, Weeks: view.Weeks,
-			Status: "done", Trigger: TriggerScheduled, PeriodTo: at, Assessment: raw, FinishedAt: ptr(at.Add(time.Hour)),
-			RulesVersion: ptr(metrics.RulesVersion)})
+			Status: "done", Trigger: TriggerScheduled, PeriodTo: at, Assessment: raw, FinishedAt: new(at.Add(time.Hour)),
+			RulesVersion: new(metrics.RulesVersion)})
 	}
 	// Raised three weeks back against 100, again against 140 (the previous
 	// period drifting up), then no longer: the lead time stayed up.
@@ -931,7 +917,7 @@ func TestHistoryOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, ok := h.Open["change:lead_time"]
-	if !ok || p.Tone != metrics.ToneAttention || p.Before == nil || *p.Before != 100 {
+	if !ok || p.Before == nil || *p.Before != 100 {
 		t.Fatalf("open = %+v, want the lead time from before it was first raised", h.Open)
 	}
 	if _, ok := h.Latest["change:lead_time"]; ok {
@@ -956,7 +942,7 @@ func TestHistoryOpen(t *testing.T) {
 	// mark today's counting must reach, and its streak is none of today's.
 	st.rows = nil
 	week(2, raised(100))
-	st.rows[0].RulesVersion = ptr(metrics.RulesVersion - 1)
+	st.rows[0].RulesVersion = new(metrics.RulesVersion - 1)
 	week(1, raised(130))
 	h, _ = s.history(ctx, view, to)
 	if p := h.Open["change:lead_time"]; p.Before == nil || *p.Before != 130 || h.Seen["change:lead_time"] != 1 || h.Runs != 1 {

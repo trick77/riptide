@@ -21,25 +21,10 @@ const (
 	shopOps = "shop/shop-gitops"
 )
 
-// pushFrom is push with the payload's changes[]: the branch moved from
-// from (the tip before it) to the last commit.
-func (s *seeder) pushFrom(repo, branch, from string, at time.Time, commits ...commit) {
-	s.t.Helper()
-	cs := make([]any, len(commits))
-	for i, c := range commits {
-		ms := c.authored.UnixMilli()
-		cs[i] = map[string]any{"id": c.sha, "message": c.message, "authorTimestamp": ms, "committerTimestamp": ms,
-			"author":  map[string]any{"name": "dev-anna", "displayName": "dev-anna", "type": "NORMAL"},
-			"parents": []any{map[string]any{"id": sha("0")}}}
-	}
-	tip := commits[len(commits)-1].sha
-	payload := jsonString(map[string]any{"eventKey": "repo:refs_changed", "commits": cs,
-		"changes": []any{map[string]any{"ref": map[string]any{"displayId": branch, "type": "BRANCH"},
-			"fromHash": from, "toHash": tip, "type": "UPDATE"}}})
-	s.exec(`INSERT INTO bitbucket_events (delivery_id, event_type, repo_full_name, branch_name, commit_sha, author,
-		occurred_at, team, jira_keys, payload, created_at)
-		VALUES ($1, 'repo:refs_changed', $2, $3, $4, 'dev-anna', $5, $6, '{}', $7::jsonb, $5)`,
-		s.id(), repo, branch, tip, at, team, payload)
+// refChange is an entry of a push payload's changes[]: the ref moved from
+// from (the tip before it) to to.
+func refChange(ref, refType, from, to, change string) any {
+	return map[string]any{"ref": map[string]any{"displayId": ref, "type": refType}, "fromHash": from, "toHash": to, "type": change}
 }
 
 // merged is a person's PR into master, merged at at, its merge commit mc
@@ -110,7 +95,8 @@ func TestTraceCompareLinks(t *testing.T) {
 	// shop-api's data starts with a push whose tip before it riptide never
 	// saw; shop-ui's first push names it.
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
-	s.pushFrom(shopUI, "master", strings.Repeat("e0", 20), days(1), commit{sha: sha("b"), authored: days(1)})
+	s.pushChanges(shopUI, "master", days(1), []any{refChange("master", "BRANCH", strings.Repeat("e0", 20), sha("b"), "UPDATE")},
+		commit{sha: sha("b"), authored: days(1)})
 	s.merged(shopAPI, 1, strings.Repeat("a1", 20), days(2))
 	s.merged(shopAPI, 2, strings.Repeat("a2", 20), days(4))
 	s.merged(shopUI, 11, strings.Repeat("b1", 20), days(2))
@@ -551,20 +537,9 @@ func TestTraceFirstPushOfSeveralRefs(t *testing.T) {
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
 	old := strings.Repeat("e0", 20)
-	ms := days(1).UnixMilli()
-	payload := jsonString(map[string]any{"eventKey": "repo:refs_changed",
-		"commits": []any{map[string]any{"id": sha("a"), "message": "m", "authorTimestamp": ms, "committerTimestamp": ms,
-			"author":  map[string]any{"name": "dev-anna", "displayName": "dev-anna", "type": "NORMAL"},
-			"parents": []any{map[string]any{"id": old}}}},
-		"changes": []any{
-			map[string]any{"ref": map[string]any{"displayId": "v1.0", "type": "TAG"}, "fromHash": strings.Repeat("0f", 20),
-				"toHash": sha("a"), "type": "ADD"},
-			map[string]any{"ref": map[string]any{"displayId": "master", "type": "BRANCH"}, "fromHash": old,
-				"toHash": sha("a"), "type": "UPDATE"}}})
-	s.exec(`INSERT INTO bitbucket_events (delivery_id, event_type, repo_full_name, branch_name, commit_sha, author,
-		occurred_at, team, jira_keys, payload, created_at)
-		VALUES ($1, 'repo:refs_changed', $2, 'master', $3, 'dev-anna', $4, $5, '{}', $6::jsonb, $4)`,
-		s.id(), shopAPI, sha("a"), days(1), team, payload)
+	s.pushChanges(shopAPI, "master", days(1), []any{refChange("v1.0", "TAG", strings.Repeat("0f", 20), sha("a"), "ADD"),
+		refChange("master", "BRANCH", old, sha("a"), "UPDATE")},
+		commit{sha: sha("a"), authored: days(1), message: "m", parents: []string{old}})
 	s.merged(shopAPI, 1, strings.Repeat("a1", 20), days(2))
 	s.release(sha("1"), days(3).Add(-time.Hour), compare(shopAPI, old, strings.Repeat("a1", 20)))
 	s.deploy(team, "shop-prod", "prod", sha("1"), "Succeeded", days(3), "reg/shop-api:1.0")
@@ -769,7 +744,7 @@ func TestTraceClosedPeriodFrozen(t *testing.T) {
 	}
 	before := compute()
 	c := before.Coverage
-	if c.Merged != 2 || c.OnProd != 1 || c.NotYet != 1 || c.NotPlaceable != 0 || !eqTime(c.OldestNotYet, ts(days(3))) {
+	if c.Merged != 2 || c.OnProd != 1 || c.NotYet != 1 || c.NotPlaceable != 0 || !eqTime(c.OldestNotYet, new(days(3))) {
 		t.Fatalf("coverage = %+v", c.TraceCounts)
 	}
 	if l := before.Delivery.LeadTime; l.Human.N != 1 || before.Throughput.Coverage.ToProd.Count != 1 {

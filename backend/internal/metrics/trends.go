@@ -91,25 +91,11 @@ func weekGap(from, to time.Time, start, stop *time.Time, lost []dataset.Silence,
 		return GapSilent
 	}
 	for _, s := range lost {
-		if s.To.After(from) && s.From.Before(to) && workingDays(laterTime(s.From, from), earlierTime(s.To, to), loc) > 0 {
+		if s.To.After(from) && s.From.Before(to) && workingDays(dataset.Later(s.From, from), dataset.Earlier(s.To, to), loc) > 0 {
 			return GapLost
 		}
 	}
 	return ""
-}
-
-func laterTime(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
-}
-
-func earlierTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
-	}
-	return b
 }
 
 // lostOf are the lost silences the datasets' metas name (dataset.Meta.Lost).

@@ -233,6 +233,12 @@ type commit struct {
 // push inserts a repo:refs_changed whose tip is the last commit.
 func (s *seeder) push(repo, branch string, at time.Time, commits ...commit) {
 	s.t.Helper()
+	s.pushChanges(repo, branch, at, nil, commits...)
+}
+
+// pushChanges is push with the payload's changes[]; none when nil.
+func (s *seeder) pushChanges(repo, branch string, at time.Time, changes []any, commits ...commit) {
+	s.t.Helper()
 	cs := make([]any, len(commits))
 	for i, c := range commits {
 		parents := []any{map[string]any{"id": sha("0")}}
@@ -262,7 +268,7 @@ func (s *seeder) push(repo, branch string, at time.Time, commits ...commit) {
 			"author": who, "parents": parents,
 		}
 	}
-	payload := jsonString(map[string]any{"eventKey": "repo:refs_changed", "commits": cs})
+	payload := jsonString(map[string]any{"eventKey": "repo:refs_changed", "commits": cs, "changes": changes})
 	s.exec(`INSERT INTO bitbucket_events (delivery_id, event_type, repo_full_name, branch_name, commit_sha, author,
 		occurred_at, team, jira_keys, payload, created_at)
 		VALUES ($1, 'repo:refs_changed', $2, $3, $4, 'dev-anna', $5, $6, '{}', $7::jsonb, $5)`,

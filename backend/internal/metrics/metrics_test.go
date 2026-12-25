@@ -209,7 +209,7 @@ func TestDeployDays(t *testing.T) {
 				d.Revision, d.At = r, at("2026-10-26T00:30:00+01:00").Add(time.Duration(i)*time.Hour)
 			}))
 		}
-		ds.Meta.DataStart.ArgoCD = ptr(at("2026-10-21T18:00:00+02:00"))
+		ds.Meta.DataStart.ArgoCD = new(at("2026-10-21T18:00:00+02:00"))
 	})
 	d = calendarOf(ds, p)
 	sun, mon := d.Days[6], d.Days[7]
@@ -328,7 +328,7 @@ func TestLeadTime(t *testing.T) {
 		shipped(300, func(p *dataset.PR) { p.Environments[0].LowerBound = true }),
 		// No first commit seen: from its opening.
 		shipped(0, func(p *dataset.PR) {
-			p.FirstCommitAt, p.OpenedAt = nil, ptr(p.Environments[0].FirstDeployedAt.Add(-200*time.Second))
+			p.FirstCommitAt, p.OpenedAt = nil, new(p.Environments[0].FirstDeployedAt.Add(-200*time.Second))
 		}),
 		// Neither: no start, no lead time.
 		shipped(50, func(p *dataset.PR) { p.FirstCommitAt, p.OpenedAt = nil, nil }),
@@ -457,7 +457,7 @@ func TestThroughput(t *testing.T) {
 	}
 
 	// Smaller batches are the better direction, more merged PRs too.
-	ok := func(v float64) side { return side{ptr(v), true} }
+	ok := func(v float64) side { return side{new(v), true} }
 	if c := batchSizeMetric.judge(ok(80), ok(200)); c.Verdict != ChangeBetter {
 		t.Errorf("smaller batch = %+v", c)
 	}

@@ -51,21 +51,6 @@ const (
 // threshold of the team's.
 const silentBuildsBeforeDays = 28
 
-func init() {
-	for k, src := range map[string]string{
-		StateDeployFailing: dataset.SourceArgoCD, StateDeployFailures: dataset.SourceArgoCD,
-		StateFirstReviewWait: dataset.SourceBitbucket, StateTrunkFailing: dataset.SourcePipeline,
-		StateBranchFailing: dataset.SourcePipeline, StateFlakyBuilds: dataset.SourcePipeline,
-		StateLongBuilds: dataset.SourcePipeline, StateReleaseFailing: dataset.SourcePipeline,
-		StateBuildsSilent: dataset.SourcePipeline, StateBigPRs: dataset.SourceNoergler,
-		StateFastApproval: dataset.SourceBitbucket, StateUnapproved: dataset.SourceBitbucket,
-		StateLateDecline: dataset.SourceBitbucket, StateBranchLife: dataset.SourceBitbucket,
-		StateBranchOpen: dataset.SourceBitbucket, StateBranchSilent: dataset.SourceBitbucket,
-	} {
-		stateSource[k] = src
-	}
-}
-
 // ---- Deploys on failure ----------------------------------------------------
 
 // deployFailingStates judge each App's production deploys as of the
@@ -107,7 +92,7 @@ func (a *assessor) deployFailingStates(at stateAt) []stateEval {
 			}
 			if failedPhase(d.Phase) {
 				if failing == 0 {
-					first = ptr(d.At)
+					first = new(d.At)
 				}
 				failing++
 				continue
@@ -122,20 +107,14 @@ func (a *assessor) deployFailingStates(at stateAt) []stateEval {
 		}
 		u := stateUnit{StateUnit: StateUnit{Name: app, Project: project, Names: []string{}}, status: unitClear}
 		if failing > 0 && first != nil {
-			u.Value, u.Count, u.Since = round1(workingDays(*first, end, loc)), ptr(failing), first
+			u.Value, u.Count, u.Since = round1(workingDays(*first, end, loc)), new(failing), first
 			// The run may have begun before the deploys read.
 			u.LowerBound = first.Equal(ds[0].At) && !first.After(a.states.from.AddDate(0, 0, 7))
-			if u.Value >= th.DeployFailingDays {
-				u.status = unitFires
-			}
+			u.status = firesIf(u.Value >= th.DeployFailingDays)
 		}
 		now.units = append(now.units, u)
-		e := stateUnit{StateUnit: StateUnit{Name: app, Project: project, Value: float64(streaks), Count: ptr(inPeriod),
-			Names: []string{}}, status: unitClear}
-		if streaks >= th.DeployFailureStreaks {
-			e.status = unitFires
-		}
-		again.units = append(again.units, e)
+		again.units = append(again.units, stateUnit{StateUnit: StateUnit{Name: app, Project: project, Value: float64(streaks),
+			Count: new(inPeriod), Names: []string{}}, status: firesIf(streaks >= th.DeployFailureStreaks)})
 	}
 	return []stateEval{now, again}
 }
@@ -191,21 +170,18 @@ func (a *assessor) firstReviewState(at stateAt) []stateEval {
 	e := stateEval{key: StateFirstReviewWait, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true, lower: th.HysteresisShare * th.FirstReviewDays, judges: true,
 		threshold: StateThreshold{Key: "first_review_days", Value: th.FirstReviewDays, Unit: ThresholdWorkingDays,
-			MinKey: ptr("first_review_waiting"), Min: ptr(th.FirstReviewWaiting)}}
+			MinKey: new("first_review_waiting"), Min: new(th.FirstReviewWaiting)}}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		r := by[repo]
-		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(r.project), Names: []string{}}, status: unitUnjudged}
+		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Names: []string{}}, status: unitUnjudged}
 		switch {
 		case r.n >= th.FirstReviewWaiting:
-			u.Value, u.Count, u.status, u.Measure = round1(r.oldest), ptr(r.n), unitFires, ptr(MeasureOldest)
+			u.Value, u.Count, u.status, u.Measure = round1(r.oldest), new(r.n), unitFires, new(MeasureOldest)
 			u.began = nthBegan(r.crossings, th.FirstReviewWaiting)
 			u.Since = u.began
 		case len(r.pickups) >= th.FirstReviewMinPRs:
 			v, _, fires := typicalPickup(r.pickups, th)
-			u.Value, u.Count, u.Measure, u.status = v, ptr(len(r.pickups)), ptr(MeasureTypical), unitClear
-			if fires {
-				u.status = unitFires
-			}
+			u.Value, u.Count, u.Measure, u.status = v, new(len(r.pickups)), new(MeasureTypical), firesIf(fires)
 		case !at.now:
 			// The waiting PRs of an earlier instant are not known: no unit.
 			continue
@@ -327,7 +303,7 @@ func (a *assessor) trunkFailingState(at stateAt) []stateEval {
 	e := stateEval{key: StateTrunkFailing, unit: UnitRepo, source: dataset.SourcePipeline, tone: ToneAttention,
 		facts: "runs", tier: tierLasting, episodic: true,
 		threshold: StateThreshold{Key: "trunk_failing_days", Value: th.TrunkFailingDays, Unit: ThresholdWorkingDays,
-			MinKey: ptr("trunk_failed_builds"), Min: ptr(th.TrunkFailedBuilds)}}
+			MinKey: new("trunk_failed_builds"), Min: new(th.TrunkFailedBuilds)}}
 	runs := a.teamRunsAt(at, a.trunks(), KindMain)
 	for _, repo := range slices.Sorted(mapsKeys(runs)) {
 		rs := runs[repo]
@@ -356,7 +332,7 @@ func (a *assessor) trunkFailingState(at stateAt) []stateEval {
 					u.ongoing, e.tier = true, tierNow
 				}
 				if w > u.Value {
-					u.Value, u.Count, u.Since, u.status = w, ptr(n), first, unitFires
+					u.Value, u.Count, u.Since, u.status = w, new(n), first, unitFires
 					u.LowerBound = first.Equal(*runAt(seq[0]))
 				}
 			}
@@ -397,11 +373,11 @@ func (a *assessor) branchFailingState(at stateAt) []stateEval {
 	e := stateEval{key: StateBranchFailing, unit: UnitBranch, source: dataset.SourcePipeline, tone: ToneHint,
 		facts: "runs", tier: tierLasting, valueUnit: UnitCount, episodic: true,
 		threshold: StateThreshold{Key: "branch_failing_builds", Value: float64(th.BranchFailingBuilds), Unit: ThresholdCount,
-			WithinKey: ptr("branch_failing_days"), Within: ptr(th.BranchFailingDays), WithinUnit: ptr(ThresholdWorkingDays)}}
+			WithinKey: new("branch_failing_days"), Within: new(th.BranchFailingDays), WithinUnit: new(ThresholdWorkingDays)}}
 	for _, key := range slices.Sorted(mapsKeys(by)) {
 		rs := by[key]
-		u := stateUnit{StateUnit: StateUnit{Name: key, Project: rs[0].Project, Count: ptr(len(rs)), Names: []string{},
-			Query: ptr(rs[len(rs)-1].PipelineName)}, status: unitClear}
+		u := stateUnit{StateUnit: StateUnit{Name: key, Project: rs[0].Project, Count: new(len(rs)), Names: []string{},
+			Query: new(rs[len(rs)-1].PipelineName)}, status: unitClear}
 		var first, last *time.Time
 		n := 0
 		for _, r := range rs {
@@ -448,15 +424,15 @@ func (a *assessor) buildStates(at stateAt) []stateEval {
 	flaky := stateEval{key: StateFlakyBuilds, unit: UnitRepo, source: dataset.SourcePipeline, tone: ToneHint,
 		facts: "runs", tier: tierLasting, lasting: true, valueUnit: UnitCount, judges: true,
 		threshold: StateThreshold{Key: "flaky_share", Value: th.FlakyShare, Unit: ThresholdShare,
-			MinKey: ptr("flaky_builds"), Min: ptr(th.FlakyBuilds)}}
+			MinKey: new("flaky_builds"), Min: new(th.FlakyBuilds)}}
 	long := stateEval{key: StateLongBuilds, unit: UnitRepo, source: dataset.SourcePipeline, tone: ToneHint,
 		facts: "runs", tier: tierLasting, lasting: true, lower: th.HysteresisShare * th.BuildMinutes, judges: true,
 		threshold: StateThreshold{Key: "build_minutes", Value: th.BuildMinutes, Unit: ThresholdMinutes,
-			MinKey: ptr("build_min_runs"), Min: ptr(th.BuildMinRuns)}}
+			MinKey: new("build_min_runs"), Min: new(th.BuildMinRuns)}}
 	release := stateEval{key: StateReleaseFailing, unit: UnitRepo, source: dataset.SourcePipeline, tone: ToneHint,
 		facts: "runs", tier: tierLasting, lasting: true, valueUnit: UnitShare, judges: true,
 		threshold: StateThreshold{Key: "release_builds_share", Value: th.ReleaseBuildsShare, Unit: ThresholdShare,
-			MinKey: ptr("release_builds_failed"), Min: ptr(th.ReleaseBuildsFailed)}}
+			MinKey: new("release_builds_failed"), Min: new(th.ReleaseBuildsFailed)}}
 	// One unit per repo: the kind that fires, else the one judged worst,
 	// else unjudged.
 	worse := func(units map[string]stateUnit, u stateUnit) {
@@ -470,34 +446,26 @@ func (a *assessor) buildStates(at stateAt) []stateEval {
 	for _, k := range a.hotspotsAt(at).Kinds {
 		for _, h := range k.all {
 			unit := func() stateUnit {
-				return stateUnit{StateUnit: StateUnit{Name: h.Repo, Project: ptr(projectOf(h.Repo)), Count: ptr(h.Runs),
+				return stateUnit{StateUnit: StateUnit{Name: h.Repo, Project: new(projectOf(h.Repo)), Count: new(h.Runs),
 					Names: []string{k.Kind}}, status: unitUnjudged}
 			}
 			switch k.Kind {
 			case KindFeature, KindMain:
 				f := unit()
 				if h.Runs >= th.FlakyMinRuns {
-					f.status, f.Value, f.Of = unitClear, float64(h.FlakyRuns), ptr(h.Failures)
-					if h.FlakyRuns >= th.FlakyBuilds && float64(h.FlakyRuns) >= th.FlakyShare*float64(h.Failures) {
-						f.status = unitFires
-					}
+					f.Value, f.Of = float64(h.FlakyRuns), new(h.Failures)
+					f.status = firesIf(h.FlakyRuns >= th.FlakyBuilds && f.Value >= th.FlakyShare*float64(h.Failures))
 				}
 				worse(fl, f)
 				l := unit()
 				if v, judged, fires := longBuild(h, th); judged {
-					l.status, l.Value, l.Count = unitClear, v, ptr(h.Duration.N)
-					if fires {
-						l.status = unitFires
-					}
+					l.status, l.Value, l.Count = firesIf(fires), v, new(h.Duration.N)
 				}
 				worse(lo, l)
 			case KindRelease:
 				r := unit()
 				if judged, fires := releaseBuildsFailing(h, th); judged {
-					r.status, r.Value, r.Count, r.Of = unitClear, *h.FailureRate, ptr(h.Failures), ptr(h.Runs)
-					if fires {
-						r.status = unitFires
-					}
+					r.status, r.Value, r.Count, r.Of = firesIf(fires), *h.FailureRate, new(h.Failures), new(h.Runs)
 				}
 				worse(re, r)
 			}
@@ -572,24 +540,21 @@ func (a *assessor) buildsSilentState(at stateAt) []stateEval {
 	e := stateEval{key: StateBuildsSilent, unit: UnitRepo, source: dataset.SourcePipeline, tone: ToneLimit,
 		facts: "runs", tier: tierLimit, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "silent_builds_days", Value: th.SilentBuildsDays, Unit: ThresholdWorkingDays,
-			MinKey: ptr("silent_builds_merges"), Min: ptr(th.SilentBuildsMerges),
-			Within: ptr(float64(silentBuildsBeforeDays)), WithinUnit: ptr(ThresholdDays)}}
+			MinKey: new("silent_builds_merges"), Min: new(th.SilentBuildsMerges),
+			Within: new(float64(silentBuildsBeforeDays)), WithinUnit: new(ThresholdDays)}}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		x := by[repo]
 		if !readable {
-			e.units = append(e.units, stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(x.project), Names: []string{}},
+			e.units = append(e.units, stateUnit{StateUnit: StateUnit{Name: repo, Project: new(x.project), Names: []string{}},
 				status: unitUnjudged})
 			continue
 		}
 		if x.prior < th.SilentBuildsBefore {
 			continue
 		}
-		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(x.project), Value: float64(merges[repo]),
-			Count: ptr(x.prior), Since: x.last, Names: []string{}}, status: unitClear}
-		if x.inSpan == 0 && merges[repo] >= th.SilentBuildsMerges {
-			u.status = unitFires
-		}
-		e.units = append(e.units, u)
+		e.units = append(e.units, stateUnit{StateUnit: StateUnit{Name: repo, Project: new(x.project), Value: float64(merges[repo]),
+			Count: new(x.prior), Since: x.last, Names: []string{}},
+			status: firesIf(x.inSpan == 0 && merges[repo] >= th.SilentBuildsMerges)})
 	}
 	return []stateEval{e}
 }
@@ -671,27 +636,27 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 	big := stateEval{key: StateBigPRs, unit: UnitRepo, source: dataset.SourceNoergler, tone: ToneHint, facts: "prs",
 		tier: tierLasting, lasting: true, valueUnit: UnitShare, judges: true,
 		threshold: StateThreshold{Key: "big_pr_share", Value: th.BigPRShare, Unit: ThresholdShare,
-			MinKey: ptr("big_pr_lines"), Min: ptr(th.BigPRLines)}}
+			MinKey: new("big_pr_lines"), Min: new(th.BigPRLines)}}
 	fast := stateEval{key: StateFastApproval, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "fast_approval_prs", Value: float64(th.FastApprovalPRs), Unit: ThresholdCount,
-			MinKey: ptr("big_pr_lines"), Min: ptr(th.BigPRLines),
-			WithinKey: ptr("fast_approval_minutes"), Within: ptr(th.FastApprovalMinutes), WithinUnit: ptr(ThresholdMinutes)}}
+			MinKey: new("big_pr_lines"), Min: new(th.BigPRLines),
+			WithinKey: new("fast_approval_minutes"), Within: new(th.FastApprovalMinutes), WithinUnit: new(ThresholdMinutes)}}
 	unapproved := stateEval{key: StateUnapproved, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true, valueUnit: UnitShare, judges: true,
 		threshold: StateThreshold{Key: "unapproved_share", Value: th.UnapprovedShare, Unit: ThresholdShare,
-			MinKey: ptr("unapproved_min"), Min: ptr(th.UnapprovedMin)}}
+			MinKey: new("unapproved_min"), Min: new(th.UnapprovedMin)}}
 	late := stateEval{key: StateLateDecline, unit: UnitTeam, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "declined_prs", Value: float64(th.DeclinedPRs), Unit: ThresholdCount,
-			WithinKey: ptr("declined_days"), Within: ptr(th.DeclinedDays), WithinUnit: ptr(ThresholdWorkingDays)}}
+			WithinKey: new("declined_days"), Within: new(th.DeclinedDays), WithinUnit: new(ThresholdWorkingDays)}}
 	// Declined after long work: team-wide, the repos named.
 	teamLate, lateRepos := 0, []string{}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		r := by[repo]
 		mk := func(status int, v float64, count, of int) stateUnit {
-			return stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(r.project), Value: v, Count: ptr(count),
-				Of: ptr(of), Names: []string{}}, status: status}
+			return stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Value: v, Count: new(count),
+				Of: new(of), Names: []string{}}, status: status}
 		}
 		if r.sized >= th.BigPRMin {
 			share := float64(r.big) / float64(r.sized)
@@ -715,7 +680,7 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 		}
 	}
 	if len(by) > 0 {
-		u := stateUnit{StateUnit: StateUnit{Name: "", Value: float64(teamLate), Count: ptr(teamLate), Names: lateRepos},
+		u := stateUnit{StateUnit: StateUnit{Name: "", Value: float64(teamLate), Count: new(teamLate), Names: lateRepos},
 			status: firesIf(teamLate >= th.DeclinedPRs)}
 		late.units = append(late.units, u)
 	}

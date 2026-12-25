@@ -288,7 +288,6 @@ SELECT c.repo_full_name AS repo,
        r.lines_added,
        r.lines_removed,
        r.files_changed,
-       c.target_branch,
        coalesce(c.source_ref, '') AS source_ref,
        c.off_trunk,
        -- When its work reached the trunk, and which trunk branch (NULL: the

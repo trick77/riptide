@@ -239,10 +239,10 @@ func TestReadMatchesOpenAPISpec(t *testing.T) {
 				{Environment: "prod", FirstDeployedAt: at, Route: dataset.RouteCompare, LowerBound: true}}},
 			// Merged into a feature branch: counted, marked.
 			{Repo: "kasse/kasse-api", Project: "kasse", PRID: 8, Title: s("Teilschritt"), State: "merged", OpenedAt: &before,
-				MergedAt: &at, TargetBranch: s("feature/umbau"), OffTrunk: true},
+				MergedAt: &at, OffTrunk: true},
 			// The umbrella that carried it: listed, in no PR number.
 			{Repo: "kasse/kasse-api", Project: "kasse", PRID: 10, Title: s("Umbau"), State: "merged", OpenedAt: &before,
-				MergedAt: &at, TargetBranch: s("master"), Umbrella: true},
+				MergedAt: &at, Umbrella: true},
 			// A library's: never rolled out.
 			{Repo: "kasse/kasse-lib", Project: "kasse", PRID: 11, Title: s("Hilfsfunktion"), State: "merged", OpenedAt: &before,
 				MergedAt: &at, Library: true}},
@@ -309,7 +309,7 @@ func TestReadMatchesOpenAPISpec(t *testing.T) {
 func TestRepoViewMatchesOpenAPISpec(t *testing.T) {
 	h := newHarness(t, nil)
 	day := func(d float64) time.Time { return fixedNow.Add(-time.Duration(d * float64(24*time.Hour))) }
-	at := func(d float64) *time.Time { return ptrTo(day(d)) }
+	at := func(d float64) *time.Time { return new(day(d)) }
 	s, n := func(v string) *string { return &v }, func(v int64) *int64 { return &v }
 	start := day(70)
 	ds := &dataset.Dataset{
@@ -390,10 +390,10 @@ func TestRepoViewUsesTheTeamsThresholds(t *testing.T) {
 			Lost:      []dataset.Silence{}, Silences: []dataset.Silence{}, RepoStarts: []dataset.RepoStart{}},
 		Apps:     []dataset.App{{Name: "kasse-prod", Project: &kasse}},
 		Releases: []dataset.AppRelease{{App: "kasse-prod", Environment: "prod", At: day(45)}},
-		Traces: map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: ptrTo(day(150)),
+		Traces: map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: new(day(150)),
 			Releases: []dataset.TraceRelease{{App: "kasse-prod", Environment: "prod", At: day(45), Known: day(150)}}}},
-		PRs: []dataset.PR{{Repo: "kasse/kasse-api", Project: kasse, PRID: 1, State: "merged", MergedAt: ptrTo(day(9)),
-			TrunkAt: ptrTo(day(9)), OpenedAt: ptrTo(day(10))}},
+		PRs: []dataset.PR{{Repo: "kasse/kasse-api", Project: kasse, PRID: 1, State: "merged", MergedAt: new(day(9)),
+			TrunkAt: new(day(9)), OpenedAt: new(day(10))}},
 	}
 	w := h.serveUI(newRequest(http.MethodGet, "/api/metrics?team=checkout&tz=Europe/Zurich", nil))
 	expectStatus(t, w, http.StatusOK)
@@ -435,10 +435,10 @@ func TestMetricsReadTheStatesLookback(t *testing.T) {
 		DataEnd:   dataset.SourceTimes{Bitbucket: &fixedNow, Pipeline: &fixedNow, ArgoCD: &fixedNow, Noergler: &fixedNow},
 		Lost:      []dataset.Silence{}, Silences: []dataset.Silence{}, RepoStarts: []dataset.RepoStart{}}
 	apps := []dataset.App{{Name: "kasse-prod", Project: &kasse}}
-	traces := map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: ptrTo(day(300))}}
+	traces := map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: new(day(300))}}
 	pr := func(id int64, d float64) dataset.PR {
-		return dataset.PR{Repo: "kasse/kasse-api", Project: kasse, PRID: id, State: "merged", MergedAt: ptrTo(day(d)),
-			TrunkAt: ptrTo(day(d)), OpenedAt: ptrTo(day(d + 1)), Environments: []dataset.EnvironmentDeploy{}}
+		return dataset.PR{Repo: "kasse/kasse-api", Project: kasse, PRID: id, State: "merged", MergedAt: new(day(d)),
+			TrunkAt: new(day(d)), OpenedAt: new(day(d + 1)), Environments: []dataset.EnvironmentDeploy{}}
 	}
 	full := &dataset.Dataset{Meta: meta, Apps: apps, Traces: traces,
 		Releases: []dataset.AppRelease{{App: "kasse-prod", Environment: "prod", At: day(5)}},
@@ -463,17 +463,19 @@ func TestMetricsReadTheStatesLookback(t *testing.T) {
 	}
 }
 
-// analystMem is the in-memory store with a fixed analysis status: the
-// contract's rarer shapes, which the e2e data never reaches.
+// analystMem is the in-memory store with a fixed analysis status (the
+// contract's rarer shapes, which the e2e data never reaches), or one whose
+// ask or status read fails.
 type analystMem struct {
 	*memStore
-	st analysis.Status
+	st            analysis.Status
+	askErr, stErr error
 }
 
 func (a *analystMem) Status(context.Context, analysis.View) (analysis.Status, error) {
-	return a.st, nil
+	return a.st, a.stErr
 }
-func (a *analystMem) Ask(context.Context, analysis.View) error { return nil }
+func (a *analystMem) Ask(context.Context, analysis.View) error { return a.askErr }
 
 // An outdated analysis, the limits with a span (a lost silence closing after
 // the period, a source silent at the end) and a not-measurable reason match
@@ -484,7 +486,7 @@ func TestAnalysisShapesMatchOpenAPISpec(t *testing.T) {
 	share := metrics.Share{Count: 0, N: 3}
 	a := metrics.Assessment{Period: cur, Previous: prev, Signals: []metrics.Signal{}, Focus: []metrics.FocusRepo{},
 		Team: []metrics.Fact{}, QuietReasons: []string{metrics.QuietSourceGap, metrics.QuietNotMeasurable},
-		NotMeasurable: ptrTo(metrics.NotMeasurableNoRelease),
+		NotMeasurable: new(metrics.NotMeasurableNoRelease),
 		Limits: []metrics.Limit{
 			{Source: dataset.SourceBitbucket, Kind: metrics.LimitSilence, From: from, To: &end},
 			{Source: dataset.SourceNoergler, Kind: metrics.LimitSilentEnd, From: cur.To.Add(-9 * 24 * time.Hour), To: &cur.To},
@@ -505,8 +507,6 @@ func TestAnalysisShapesMatchOpenAPISpec(t *testing.T) {
 		}
 	}
 }
-
-func ptrTo[T any](v T) *T { return &v }
 
 // The assessment's read: the period and the previous one in full, the
 // states' look-back past them lean (PRs and deploys only); its shared read
@@ -570,7 +570,7 @@ func TestStateCardsMatchOpenAPISpec(t *testing.T) {
 	since := cur.To.Add(-31 * 24 * time.Hour)
 	week := cur.Weeks[3]
 	unit := func(name string, mod func(*metrics.StateUnit)) metrics.StateUnit {
-		u := metrics.StateUnit{Name: name, Project: ptrTo("kasse"), Value: 31, Count: ptrTo(3), Names: []string{}}
+		u := metrics.StateUnit{Name: name, Project: new("kasse"), Value: 31, Count: new(3), Names: []string{}}
 		if mod != nil {
 			mod(&u)
 		}
@@ -583,26 +583,26 @@ func TestStateCardsMatchOpenAPISpec(t *testing.T) {
 	signal := func(id, tone string, c *metrics.StateCard) metrics.Signal {
 		return metrics.Signal{ID: id, Kind: metrics.SignalState, Tone: tone, Source: dataset.SourceArgoCD, Weight: 9,
 			State: c, Drivers: []metrics.Driver{},
-			Facts: []metrics.Fact{{ID: id + ".count", Label: "state_units", Unit: metrics.UnitCount, Value: ptrTo(1.0),
+			Facts: []metrics.Fact{{ID: id + ".count", Label: "state_units", Unit: metrics.UnitCount, Value: new(1.0),
 				Verdict: metrics.ChangeNone}}}
 	}
 	release := card(metrics.StateNoRelease, metrics.UnitProject,
 		&metrics.StateThreshold{Key: "release_breach_days", Value: 28, Unit: metrics.ThresholdDays},
-		unit("kasse", func(u *metrics.StateUnit) { u.Since, u.LowerBound, u.Query = &since, true, ptrTo("kasse-prod") }))
+		unit("kasse", func(u *metrics.StateUnit) { u.Since, u.LowerBound, u.Query = &since, true, new("kasse-prod") }))
 	release.Since = &since
 	pause := card(metrics.StateMergePause, metrics.UnitProject,
 		&metrics.StateThreshold{Key: "merge_pause_share", Value: 0.2, Unit: metrics.ThresholdShare,
-			MinKey: ptrTo("merge_pause_waiting"), Min: ptrTo(3)},
-		unit("kasse", func(u *metrics.StateUnit) { u.Week, u.Typical, u.Held, u.Lost = &week, ptrTo(6.5), true, true }))
+			MinKey: new("merge_pause_waiting"), Min: new(3)},
+		unit("kasse", func(u *metrics.StateUnit) { u.Week, u.Typical, u.Held, u.Lost = &week, new(6.5), true, true }))
 	// A lasting state red for the unit that held it two sprints, with a span.
 	branches := card(metrics.StateBranchOpen, metrics.UnitRepo,
 		&metrics.StateThreshold{Key: "branch_open_days", Value: 14, Unit: metrics.ThresholdDays,
-			WithinKey: ptrTo("branch_active_days"), Within: ptrTo(5.0), WithinUnit: ptrTo(metrics.ThresholdWorkingDays)},
+			WithinKey: new("branch_active_days"), Within: new(5.0), WithinUnit: new(metrics.ThresholdWorkingDays)},
 		unit("kasse/kasse-api", func(u *metrics.StateUnit) { u.TwoSprints = true }))
 	untraced := card(metrics.StateUntraced, metrics.UnitRepo, nil,
-		unit("kasse/kasse-api", func(u *metrics.StateUnit) { u.Reason, u.Of = ptrTo(metrics.TraceInSilence), ptrTo(9) }))
+		unit("kasse/kasse-api", func(u *metrics.StateUnit) { u.Reason, u.Of = new(metrics.TraceInSilence), new(9) }))
 	gone := card(metrics.StateUnmeasurable, metrics.UnitRepo, nil, unit("kasse/kasse-api", nil))
-	gone.Was = ptrTo(metrics.StateApprovedWaiting)
+	gone.Was = new(metrics.StateApprovedWaiting)
 	share := metrics.Share{Count: 0, N: 3}
 	a := metrics.Assessment{Period: cur, Previous: prev, Focus: []metrics.FocusRepo{}, Team: []metrics.Fact{},
 		Signals: []metrics.Signal{
@@ -734,18 +734,6 @@ func (s viewerGone) Ask(ctx context.Context, _ analysis.View) error {
 	return nil
 }
 
-// analysisFails is an analyst whose ask or status read fails.
-type analysisFails struct {
-	*memStore
-	ask, status error
-}
-
-func (s analysisFails) Status(context.Context, analysis.View) (analysis.Status, error) {
-	return analysis.Status{}, s.status
-}
-
-func (s analysisFails) Ask(context.Context, analysis.View) error { return s.ask }
-
 func TestAnalysisFailureIs500AndLogged(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -756,7 +744,7 @@ func TestAnalysisFailureIs500AndLogged(t *testing.T) {
 		{"status after ask fails", nil, errBoom, "analysis_status_failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, analysisFails{memStore: newMemStore(), ask: tc.ask, status: tc.status})
+			h := newHarness(t, &analystMem{memStore: newMemStore(), askErr: tc.ask, stErr: tc.status})
 			r := newRequest(http.MethodPost, "/api/analysis?team=checkout", nil)
 			r.Header.Set(AskHeader, "1")
 			w := h.serveUI(r)

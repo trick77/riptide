@@ -301,9 +301,9 @@ func (id metricID) judgeWhy(cur, prev side, why *Change) Change {
 func started(source string, start *time.Time, from time.Time) *Change {
 	switch {
 	case start == nil:
-		return &Change{Reason: ptr(ReasonNotReporting), Source: ptr(source)}
+		return &Change{Reason: new(ReasonNotReporting), Source: new(source)}
 	case start.After(from):
-		return &Change{Reason: ptr(ReasonStarted), Source: ptr(source), Since: start}
+		return &Change{Reason: new(ReasonStarted), Source: new(source), Since: start}
 	}
 	return nil
 }
@@ -325,13 +325,13 @@ func latest(whys ...*Change) *Change {
 // lostChange is ReasonLost over the first lost Bitbucket silence of metas,
 // oldest first; directed as the number it stands for.
 func lostChange(directed bool, metas ...dataset.Meta) Change {
-	c := Change{Verdict: ChangeNone, Reason: ptr(ReasonLost), Directed: directed}
+	c := Change{Verdict: ChangeNone, Reason: new(ReasonLost), Directed: directed}
 	for _, m := range metas {
 		for _, s := range m.Silences {
 			if !s.Lost || (c.From != nil && !s.From.Before(*c.From)) {
 				continue
 			}
-			c.From, c.To = ptr(s.From), ptr(s.To)
+			c.From, c.To = new(s.From), new(s.To)
 			if s.Ongoing {
 				c.To = nil
 			}
@@ -347,7 +347,7 @@ type side struct {
 }
 
 func (m metric) none(reason string) Change {
-	return Change{Verdict: ChangeNone, Reason: ptr(reason), Directed: m.d != undirected}
+	return Change{Verdict: ChangeNone, Reason: new(reason), Directed: m.d != undirected}
 }
 
 // judge compares cur with prev. incomplete is the previous period's data
@@ -362,9 +362,9 @@ func (m metric) judge(cur, prev side, incomplete bool) Change {
 		return m.none(ReasonNoValue)
 	}
 	d := m.d
-	c := Change{Prev: prev.v, Directed: d != undirected, Magnitude: ptr(magnitude(*cur.v, *prev.v, m.s))}
+	c := Change{Prev: prev.v, Directed: d != undirected, Magnitude: new(magnitude(*cur.v, *prev.v, m.s))}
 	if d == undirected {
-		c.Verdict, c.Reason = ChangeNone, ptr(ReasonUndirected)
+		c.Verdict, c.Reason = ChangeNone, new(ReasonUndirected)
 		return c
 	}
 	c.Verdict = changeVerdict(*cur.v, *prev.v, d, m.s)
@@ -438,7 +438,7 @@ func caseGate(c Change, cur, prev *float64, nCur, nPrev int) Change {
 		return c
 	}
 	if math.Abs(*cur-*prev)*float64(n)+eps < NotableCountStep {
-		c.Magnitude = ptr(MagnitudeMinor)
+		c.Magnitude = new(MagnitudeMinor)
 	}
 	return c
 }
@@ -451,7 +451,7 @@ func releaseGate(c Change, cur, prev int) Change {
 		return c
 	}
 	if magnitude(float64(cur), float64(prev), count) != MagnitudeNotable {
-		c.Magnitude = ptr(MagnitudeMinor)
+		c.Magnitude = new(MagnitudeMinor)
 	}
 	return c
 }
@@ -501,15 +501,15 @@ func compare(cur, prev Metrics, period Period, lost, product bool) Comparison {
 	// on costs a single release and still compares.
 	var firstDeploys *Change
 	if pf.FirstSeen > pf.Releases || cf.FirstSeen > cf.Releases {
-		firstDeploys = &Change{Reason: ptr(ReasonFirstDeploys)}
+		firstDeploys = &Change{Reason: new(ReasonFirstDeploys)}
 	}
 	if argo != nil {
 		firstDeploys = argo
 	}
 	out := Comparison{
 		From: period.From, To: period.To, LastDay: period.LastDay,
-		DeployFreq: deployFreqMetric.judgeWhy(side{ptr(cf.PerWeek), !cf.LowSample && cf.ArgoReporting},
-			side{ptr(pf.PerWeek), !pf.LowSample && pf.ArgoReporting}, firstDeploys),
+		DeployFreq: deployFreqMetric.judgeWhy(side{new(cf.PerWeek), !cf.LowSample && cf.ArgoReporting},
+			side{new(pf.PerWeek), !pf.LowSample && pf.ArgoReporting}, firstDeploys),
 		DeploySuccess: caseGate(deploySuccessMetric.judgeWhy(side{cf.SuccessRate, cf.Finished >= lowSample},
 			side{pf.SuccessRate, pf.Finished >= lowSample}, argo), cf.SuccessRate, pf.SuccessRate, cf.Finished, pf.Finished),
 		LeadTime: leadChange(cur.Delivery.LeadTime, prev.Delivery.LeadTime, latest(argo, bitbucket)),
@@ -518,7 +518,7 @@ func compare(cur, prev Metrics, period Period, lost, product bool) Comparison {
 	if !cf.ArgoReporting {
 		out.DeployFreq = deployFreqMetric.none(ReasonNotReporting)
 		out.DeploySuccess = deploySuccessMetric.none(ReasonNotReporting)
-		out.DeployFreq.Source, out.DeploySuccess.Source = ptr(dataset.SourceArgoCD), ptr(dataset.SourceArgoCD)
+		out.DeployFreq.Source, out.DeploySuccess.Source = new(dataset.SourceArgoCD), new(dataset.SourceArgoCD)
 	}
 	if c, p := cur.Delivery.LeadTimePre, prev.Delivery.LeadTimePre; c != nil {
 		ch := leadTimeMetric.none(ReasonNoValue)
@@ -547,10 +547,10 @@ func compare(cur, prev Metrics, period Period, lost, product bool) Comparison {
 		side{pt.BatchSize.P50, pt.BatchSize.N >= lowSample}, latest(bitbucket, noergler))
 	// A count, no sample: both periods' ends count whatever is open.
 	co, po := cur.OpenPRs, prev.OpenPRs
-	out.OpenPRs = openPRsMetric.judgeWhy(side{ptr(float64(co.Open)), true}, side{ptr(float64(po.Open)), true},
+	out.OpenPRs = openPRsMetric.judgeWhy(side{new(float64(co.Open)), true}, side{new(float64(po.Open)), true},
 		bitbucket)
-	out.OpenJammed = openJammedMetric.judgeWhy(side{ptr(float64(co.Jammed)), true},
-		side{ptr(float64(po.Jammed)), true}, bitbucket)
+	out.OpenJammed = openJammedMetric.judgeWhy(side{new(float64(co.Jammed)), true},
+		side{new(float64(po.Jammed)), true}, bitbucket)
 	cc, pc := cur.Costs, prev.Costs
 	// The wasted share is spend, not cases: one large declined PR may be
 	// most of it, and no count of PRs gates it.
@@ -621,7 +621,7 @@ func buildsWhy(meta dataset.Meta, from time.Time) *Change {
 	case before(meta.BuildDataFrom, from):
 		return started(dataset.SourcePipeline, meta.BuildDataFrom, from)
 	case t != nil && t.After(from):
-		return &Change{Reason: ptr(ReasonIncomplete)}
+		return &Change{Reason: new(ReasonIncomplete)}
 	}
 	return nil
 }
@@ -638,7 +638,7 @@ func leadChange(c, p LeadTimes, why *Change) Change {
 		return l.Human.N > 0 && float64(l.LowerBound) > LeadLowerBoundShare*float64(l.Human.N)
 	}
 	if why == nil && (lower(c) || lower(p)) {
-		why = &Change{Reason: ptr(ReasonIncomplete)}
+		why = &Change{Reason: new(ReasonIncomplete)}
 	}
 	return leadTimeMetric.judgeWhy(side{c.Human.P50, c.Human.N >= lowSample},
 		side{p.Human.P50, p.Human.N >= lowSample}, why)

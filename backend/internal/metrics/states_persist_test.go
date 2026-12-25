@@ -147,7 +147,7 @@ func TestApprovedUntouchedStaysCounted(t *testing.T) {
 		return stateData(func(d *dataset.Dataset) {
 			d.PRs = []dataset.PR{merged(1, 3)}
 			d.Approvals = []dataset.Approval{
-				approval("kasse/kasse-api", 10, age, ptr(2.0)), approval("kasse/kasse-api", 11, age, ptr(2.0)),
+				approval("kasse/kasse-api", 10, age, new(2.0)), approval("kasse/kasse-api", 11, age, new(2.0)),
 			}
 		})
 	}
@@ -212,7 +212,7 @@ func TestEpisodeResolvedTheWeekAfter(t *testing.T) {
 	pause := SignalResolved + ":" + SignalState + ":" + StateMergePause
 	// The pause in the period's second-to-last week, the last week normal:
 	// still on its card (dated), and over.
-	a := assessStates(t, pauseWeeks(2, ptr(1.0)), nil, History{})
+	a := assessStates(t, pauseWeeks(2, new(1.0)), nil, History{})
 	if x := stateSignal(a, StateMergePause); x == nil || x.Weight == tierNow || !hasSignal(a, pause, ToneGood) {
 		t.Errorf("pause the week before = %v, want its dated card and gelöst", sigIDs(a.Signals))
 	}
@@ -222,7 +222,7 @@ func TestEpisodeResolvedTheWeekAfter(t *testing.T) {
 	}
 	// The pause in the week before the period, merges normal since: left the
 	// view, no news.
-	if a := assessStates(t, pauseWeeks(5, ptr(26.0)), nil, History{}); hasSignal(a, pause, ToneGood) {
+	if a := assessStates(t, pauseWeeks(5, new(26.0)), nil, History{}); hasSignal(a, pause, ToneGood) {
 		t.Errorf("a pause four weeks over announced gelöst now: %v", sigIDs(a.Signals))
 	}
 
@@ -319,7 +319,7 @@ func TestBotLoopResolvedTheWeekAfter(t *testing.T) {
 // Whether a pause went on, a week Bitbucket lost cannot tell: "nicht mehr
 // messbar", never "gelöst".
 func TestEpisodeAfterAnUnjudgedWeek(t *testing.T) {
-	ds := pauseWeeks(2, ptr(1.0))
+	ds := pauseWeeks(2, new(1.0))
 	// Lost from Monday noon of the last week to Sunday noon: under a fifth
 	// of its working time reported.
 	ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: endAgo(6.5), To: endAgo(0.5), Lost: true}}

@@ -196,7 +196,7 @@ func TestDatasetPersonsPRFromBotBranch(t *testing.T) {
 	if a, ok := approvals[43]; !ok || a.Bot || a.ApprovedAt != nil || len(a.Spans) != 0 {
 		t.Errorf("approval #43 = %+v, want dev-maya's, approved by no person", a)
 	}
-	if a, ok := approvals[48]; !ok || a.Bot || !eqTime(a.ApprovedAt, ts(days(6))) {
+	if a, ok := approvals[48]; !ok || a.Bot || !eqTime(a.ApprovedAt, new(days(6))) {
 		t.Errorf("approval #48 = %+v, want dev-maya's, approved on day 6", a)
 	}
 

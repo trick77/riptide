@@ -23,7 +23,7 @@ func endAgo(days float64) time.Time {
 	return stEnd.Add(-time.Duration(days * float64(24*time.Hour))).UTC()
 }
 
-func endAgoP(days float64) *time.Time { return ptr(endAgo(days)) }
+func endAgoP(days float64) *time.Time { return new(endAgo(days)) }
 
 // stateData is a team with one product, kasse: its App kasse-prod deploys
 // kasse/kasse-api, which tracing knows; every source reporting for long.
@@ -285,7 +285,7 @@ func TestApprovedWaiting(t *testing.T) {
 			// Approved on Friday: half a working day, no finding.
 			approval("kasse/kasse-api", 12, 2.5, nil),
 			// Merged before the end: not waiting.
-			approval("kasse/kasse-api", 13, 9, ptr(1.0)),
+			approval("kasse/kasse-api", 13, 9, new(1.0)),
 			// A bot's PR never counts.
 			func() dataset.Approval { a := approval("kasse/kasse-api", 14, 8, nil); a.Bot = true; return a }(),
 			// One in portal: one is no habit.
@@ -365,7 +365,7 @@ func pauseData(waiting int) *dataset.Dataset {
 		}
 		for i := range waiting {
 			// Approved Tuesday of the last week, merged Friday after the end.
-			d.Approvals = append(d.Approvals, approval("kasse/kasse-api", int64(100+i), 6, ptr(-4.0)))
+			d.Approvals = append(d.Approvals, approval("kasse/kasse-api", int64(100+i), 6, new(-4.0)))
 		}
 	})
 }
@@ -449,7 +449,7 @@ func TestMergePauseLostSilence(t *testing.T) {
 		ds := pauseData(0)
 		// Approved Friday noon, after the silence; merged after the end.
 		for i := range 3 {
-			ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(400+i), 2.5, ptr(-4.0)))
+			ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(400+i), 2.5, new(-4.0)))
 		}
 		ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: endAgo(7), To: endAgo(lostTo),
 			Lost: true, UnseenRuns: 2}}
@@ -485,7 +485,7 @@ func TestMergePauseFrozenAtWeekEnd(t *testing.T) {
 	ds := pauseData(0)
 	for i := range 3 {
 		// Friday 15:00 of the last week; merged the Monday after at 16:00.
-		ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(200+i), 2.375, ptr(-0.6667)))
+		ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(200+i), 2.375, new(-0.6667)))
 	}
 	ds.Meta.GeneratedAt = endAgo(-10)
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateMergePause); x == nil || x.State.Units[0].Value != 3 {
@@ -494,7 +494,7 @@ func TestMergePauseFrozenAtWeekEnd(t *testing.T) {
 	// Merged on Sunday: closed by the week's end.
 	ds = pauseData(0)
 	for i := range 3 {
-		ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(300+i), 2.375, ptr(0.5)))
+		ds.Approvals = append(ds.Approvals, approval("kasse/kasse-api", int64(300+i), 2.375, new(0.5)))
 	}
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateMergePause); x != nil {
 		t.Errorf("PRs merged before the week's end made a pause: %+v", x.State.Units)
@@ -698,7 +698,7 @@ func TestHeldOnlyCardIsAHint(t *testing.T) {
 	// A red worsening of the lead time stays a card of its own: a hint
 	// covers nothing.
 	as := &assessor{out: []Signal{*x, {ID: "change:lead_time", Kind: SignalChange, Tone: ToneAttention,
-		Metric: ptr("lead_time")}}}
+		Metric: new("lead_time")}}}
 	as.foldChanges()
 	if len(as.out) != 2 {
 		t.Errorf("a held-only card folded the lead time: %v", sigIDs(as.out))
@@ -808,20 +808,22 @@ func TestStateCardWorstThree(t *testing.T) {
 	}
 }
 
+// card is a state's card naming units, with its count.
+func card(key, tone string, units ...string) Signal {
+	c := &StateCard{Key: key}
+	for _, u := range units {
+		c.Units = append(c.Units, StateUnit{Name: u})
+	}
+	return Signal{ID: SignalState + ":" + key, Kind: SignalState, Tone: tone, State: c,
+		Facts: []Fact{{ID: SignalState + ":" + key + ".count"}}}
+}
+
 // A notable worsening a red state covers is a fact on its card, one finding
 // said once; a review worsening keeps the repos no unit names; a hint
 // covers nothing, so the red change stays.
 func TestFoldChanges(t *testing.T) {
-	card := func(key, tone string, units ...string) Signal {
-		c := &StateCard{Key: key}
-		for _, u := range units {
-			c.Units = append(c.Units, StateUnit{Name: u})
-		}
-		return Signal{ID: SignalState + ":" + key, Kind: SignalState, Tone: tone, State: c,
-			Facts: []Fact{{ID: SignalState + ":" + key + ".count"}}}
-	}
 	change := func(metric string, drivers ...string) Signal {
-		s := Signal{ID: "change:" + metric, Kind: SignalChange, Tone: ToneAttention, Metric: ptr(metric),
+		s := Signal{ID: "change:" + metric, Kind: SignalChange, Tone: ToneAttention, Metric: new(metric),
 			Facts: []Fact{{ID: "change:" + metric + ".value"}}}
 		for _, d := range drivers {
 			s.Drivers = append(s.Drivers, Driver{Repo: d})

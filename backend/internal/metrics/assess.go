@@ -228,8 +228,6 @@ type FocusRepo struct {
 
 // Problem is a problem an earlier assessment raised, not resolved since.
 type Problem struct {
-	// Tone is the latest tone it was raised in.
-	Tone string
 	// Before is its hero number before it was raised: the previous-period
 	// value of its first fact in the earliest assessment that raised it
 	// since it was last resolved, within the history read. A resolution
@@ -430,7 +428,7 @@ func (a *assessor) run() Assessment {
 	out.QuietReasons = a.quietReasons(out)
 	out.Quiet = len(out.QuietReasons) == 0
 	if slices.Contains(out.QuietReasons, QuietNotMeasurable) {
-		out.NotMeasurable = ptr(a.notMeasurable())
+		out.NotMeasurable = new(a.notMeasurable())
 	}
 	out.Limited = slices.ContainsFunc(out.QuietReasons, func(r string) bool { return r != QuietFindings })
 	out.NothingCompared = !a.m.Comparison.Any
@@ -483,7 +481,7 @@ func plain(id, label, unit string, v *float64) Fact {
 	return Fact{ID: id, Label: label, Unit: unit, Value: v, Verdict: ChangeNone}
 }
 
-func f64(n int) *float64 { return ptr(float64(n)) }
+func f64(n int) *float64 { return new(float64(n)) }
 
 // ---- Gaps and limits -------------------------------------------------------
 
@@ -511,7 +509,7 @@ func (a *assessor) gapSignals() {
 			continue
 		}
 		a.gaps[s.name] = true
-		a.limits = append(a.limits, Limit{Source: s.name, Kind: LimitSilentEnd, From: *s.at, To: ptr(end)})
+		a.limits = append(a.limits, Limit{Source: s.name, Kind: LimitSilentEnd, From: *s.at, To: new(end)})
 		days := float64(int(end.Sub(*s.at).Hours() / 24))
 		a.out = append(a.out, Signal{
 			ID: "data_gap:" + s.name, Kind: SignalDataGap, Tone: ToneGate, Source: s.name, Weight: 10,
@@ -530,7 +528,7 @@ func (a *assessor) gapSignals() {
 		seen[key] = true
 		// Still silent at the read: no end to name. Silent SilentDays at the
 		// period's end already, it is that gate's limit, said once.
-		to := ptr(s.To)
+		to := new(s.To)
 		if s.Ongoing {
 			if a.gaps[dataset.SourceBitbucket] {
 				continue
@@ -633,11 +631,9 @@ func (a *assessor) quietReasons(out Assessment) []string {
 // ---- Open PRs --------------------------------------------------------------
 
 func (a *assessor) jamSignals() {
-	prevJammed := map[string]bool{}
+	prev := map[string]OpenRepo{}
 	for _, r := range a.pm.OpenPRs.all {
-		if r.Jammed {
-			prevJammed[r.Repo] = true
-		}
+		prev[r.Repo] = r
 	}
 	// More jammed repos lift every jam only as news: one more is none.
 	var more bool
@@ -661,36 +657,26 @@ func (a *assessor) jamSignals() {
 		id := "pr_jam:" + r.Repo
 		var wip *float64
 		if perWeek[r.Repo] > 0 {
-			wip = ptr(float64(r.Open) / perWeek[r.Repo])
+			wip = new(float64(r.Open) / perWeek[r.Repo])
 		}
 		// A jam makes its repo a focus candidate alone: the pattern the
 		// assessment is there to name.
 		tone, w := ToneHint, FocusMinWeight
-		if more || prevJammed[r.Repo] {
+		if more || prev[r.Repo].Jammed {
 			tone, w = ToneAttention, FocusMinWeight+1
 		}
-		// A repo without an open PR at the previous end had none open long;
-		// nor one with inactive PRs only, which count in no other number.
-		prevLong := ptr(0.0)
-		for _, p := range a.pm.OpenPRs.all {
-			if p.Repo == r.Repo {
-				prevLong = f64(p.Long)
-			}
-		}
-		long := Fact{ID: id + ".long", Label: "open_long", Unit: UnitCount, Value: f64(r.Long), Prev: prevLong,
-			Verdict: ChangeNone}
 		// Against the previous end only where Bitbucket covers that period:
 		// a repo riptide did not hear of yet reads as 0 then.
+		c := Change{Verdict: ChangeNone}
 		if incomplete := before(a.m.Meta.DataStart.Bitbucket, a.p.Previous.From) || a.lost; !incomplete {
-			c := openJammedMetric.judge(side{f64(r.Long), true}, side{prevLong, true})
-			long.Verdict, long.Magnitude = c.Verdict, c.Magnitude
-		} else {
-			long.Prev = nil
+			// A repo without an open PR at the previous end had none open long;
+			// nor one with inactive PRs only, which count in no other number.
+			c = openJammedMetric.judge(side{f64(r.Long), true}, side{f64(prev[r.Repo].Long), true})
 		}
 		w2 := r.LongWaiting
 		a.add(Signal{
-			ID: id, Kind: SignalPRJam, Tone: tone, Source: dataset.SourceBitbucket, Repo: ptr(r.Repo), Weight: w,
-			Facts: []Fact{long, plain(id+".open", "open", UnitCount, f64(r.Open)),
+			ID: id, Kind: SignalPRJam, Tone: tone, Source: dataset.SourceBitbucket, Repo: new(r.Repo), Weight: w,
+			Facts: []Fact{fact(id+".long", "open_long", UnitCount, f64(r.Long), c), plain(id+".open", "open", UnitCount, f64(r.Open)),
 				plain(id+".age", "age_p50", UnitSeconds, r.Age.P50), plain(id+".wip", "wip_weeks", UnitWeeks, wip)},
 			Waiting: &w2,
 		})
@@ -707,8 +693,8 @@ func (a *assessor) buildSignals() {
 			if h.Slow {
 				id := "slower_build:" + kind + ":" + h.Repo
 				a.add(Signal{
-					ID: id, Kind: SignalSlower, Tone: ToneAttention, Source: dataset.SourcePipeline, Repo: ptr(h.Repo),
-					RunKind: ptr(kind), Weight: 3,
+					ID: id, Kind: SignalSlower, Tone: ToneAttention, Source: dataset.SourcePipeline, Repo: new(h.Repo),
+					RunKind: new(kind), Weight: 3,
 					Facts: []Fact{fact(id+".p50", "build_p50", UnitSeconds, h.Duration.P50, h.DurationChange),
 						plain(id+".wait", "build_wait_p50", UnitSeconds, h.Waiting.P50),
 						plain(id+".work", "build_work_p50", UnitSeconds, h.Building.P50)},
@@ -719,10 +705,10 @@ func (a *assessor) buildSignals() {
 			}
 			id := SignalFailingMore + ":" + kind + ":" + h.Repo
 			a.add(Signal{
-				ID: id, Kind: SignalFailingMore, Tone: ToneAttention, Source: dataset.SourcePipeline, Repo: ptr(h.Repo),
-				RunKind: ptr(kind), Weight: 3,
+				ID: id, Kind: SignalFailingMore, Tone: ToneAttention, Source: dataset.SourcePipeline, Repo: new(h.Repo),
+				RunKind: new(kind), Weight: 3,
 				Facts: []Fact{fact(id+".failure_rate", "failure_rate", UnitShare, h.FailureRate, h.FailureChange),
-					plain(id+".wasted", "wasted", UnitSeconds, ptr(h.WastedSeconds)),
+					plain(id+".wasted", "wasted", UnitSeconds, new(h.WastedSeconds)),
 					plain(id+".runs", "runs", UnitCount, f64(h.Runs))},
 			})
 		}
@@ -734,7 +720,7 @@ func (a *assessor) buildSignals() {
 		}
 		id := "agent_wait:" + b.Kind
 		a.add(Signal{
-			ID: id, Kind: SignalAgentWait, Tone: ToneHint, Source: dataset.SourcePipeline, RunKind: ptr(b.Kind),
+			ID: id, Kind: SignalAgentWait, Tone: ToneHint, Source: dataset.SourcePipeline, RunKind: new(b.Kind),
 			Weight: 2,
 			Facts: []Fact{plain(id+".wait", "build_wait_p50", UnitSeconds, b.Waiting.P50),
 				plain(id+".p50", "build_p50", UnitSeconds, b.Duration.P50)},
@@ -795,7 +781,7 @@ func (a *assessor) unlost(metric string, c Change) Change {
 func (a *assessor) teamChanges() []teamChange {
 	m, c := a.m, a.m.Comparison
 	out := []teamChange{
-		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, ptr(m.Delivery.Frequency.PerWeek), c.DeployFreq},
+		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, new(m.Delivery.Frequency.PerWeek), c.DeployFreq},
 		{"deploy_success", "deploy_success", UnitShare, dataset.SourceArgoCD, m.Delivery.Frequency.SuccessRate, c.DeploySuccess},
 		{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, m.Delivery.LeadTime.Human.P50, c.LeadTime},
 		{"review_time", "review_p50", UnitSeconds, dataset.SourceBitbucket, m.Review.Review.P50, c.ReviewTime},
@@ -831,7 +817,7 @@ func wipWeeks(m Metrics, merged *float64) *float64 {
 	if merged == nil || *merged <= 0 {
 		return nil
 	}
-	return ptr(float64(m.OpenPRs.Open) / *merged)
+	return new(float64(m.OpenPRs.Open) / *merged)
 }
 
 // changeSignals are the notable moves of the directed team numbers, better
@@ -847,11 +833,11 @@ func (a *assessor) changeSignals() {
 		}
 		id := "change:" + t.metric
 		s := Signal{
-			ID: id, Kind: SignalChange, Tone: ToneGood, Source: t.source, Metric: ptr(t.metric), Weight: 2,
+			ID: id, Kind: SignalChange, Tone: ToneGood, Source: t.source, Metric: new(t.metric), Weight: 2,
 			Facts: []Fact{fact(id+".value", t.label, t.unit, t.value, c)},
 		}
 		if kind, ok := strings.CutPrefix(t.metric, "build_success:"); ok {
-			s.RunKind = ptr(kind)
+			s.RunKind = new(kind)
 		}
 		s.Series = a.series(t.metric)
 		if c.Verdict == ChangeWorse {
@@ -983,18 +969,18 @@ func (a *assessor) resolvedSignals() {
 		if now[id] || kind == SignalState || !slices.Contains(resolvable, kind) {
 			continue
 		}
-		s := Signal{ID: "resolved:" + id, Kind: SignalResolved, Tone: ToneGood, Weight: 2, Metric: ptr(id)}
+		s := Signal{ID: "resolved:" + id, Kind: SignalResolved, Tone: ToneGood, Weight: 2, Metric: new(id)}
 		switch kind {
 		case SignalPRJam:
 			long := a.jamHeld(rest)
 			if long > JamResolvedMax {
 				continue
 			}
-			s.Source, s.Repo = dataset.SourceBitbucket, ptr(rest)
+			s.Source, s.Repo = dataset.SourceBitbucket, new(rest)
 			s.Facts = []Fact{plain(s.ID+".long", "open_long", UnitCount, f64(long))}
 		case SignalFailingMore, SignalSlower:
 			runKind, repo, _ := strings.Cut(rest, ":")
-			s.Source, s.Repo, s.RunKind = dataset.SourcePipeline, ptr(repo), ptr(runKind)
+			s.Source, s.Repo, s.RunKind = dataset.SourcePipeline, new(repo), new(runKind)
 			for _, k := range a.m.Build.Hotspots.Kinds {
 				if k.Kind != runKind {
 					continue
@@ -1017,11 +1003,6 @@ func (a *assessor) resolvedSignals() {
 				}
 			}
 		case SignalChange:
-			// Only a worsening is a problem to resolve; a gone improvement is
-			// no news.
-			if pb.Tone != ToneAttention {
-				continue
-			}
 			def, ok := teamMetric(rest)
 			for _, t := range a.team {
 				// A number gone unknown, or not judged against the previous
@@ -1092,7 +1073,7 @@ func (a *assessor) question() *Signal {
 func (a *assessor) questionOf(t teamChange) *Signal {
 	id := "question:" + t.metric
 	return &Signal{
-		ID: id, Kind: SignalQuestion, Tone: ToneTalk, Source: t.source, Metric: ptr(t.metric),
+		ID: id, Kind: SignalQuestion, Tone: ToneTalk, Source: t.source, Metric: new(t.metric),
 		Facts: []Fact{fact(id+".value", t.label, t.unit, t.value, t.c)}, Drivers: []Driver{},
 	}
 }

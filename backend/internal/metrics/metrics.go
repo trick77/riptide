@@ -182,7 +182,7 @@ func computeBoth(ds, prev, running *dataset.Dataset, p Params) (m, pm Metrics) {
 	lost := lostEvents(ds, prev)
 	why := buildsWhy(ds.Meta, p.Previous.From)
 	if lost && f.product != "" {
-		why = ptr(lostChange(true, prev.Meta, ds.Meta))
+		why = new(lostChange(true, prev.Meta, ds.Meta))
 	}
 	base := &baseline{repos: names, kinds: pm.Build.repos, why: why}
 	m = compute(ds, p.Period, f, base)
@@ -227,7 +227,7 @@ func compute(ds *dataset.Dataset, period Period, f filter, base *baseline) Metri
 		Costs:      costs(ds, f),
 	}
 	if f.product != "" {
-		m.Product = ptr(f.product)
+		m.Product = new(f.product)
 	}
 	return m
 }
@@ -411,7 +411,7 @@ func (d *DeployFrequency) fillCalendar(p Period, argoStart *time.Time) {
 	for i := range d.Weekdays {
 		wd := &d.Weekdays[i]
 		if wd.Days > 0 {
-			wd.PerDay = ptr(float64(wd.Releases) / float64(wd.Days))
+			wd.PerDay = new(float64(wd.Releases) / float64(wd.Days))
 		}
 	}
 }
@@ -628,7 +628,7 @@ func delivery(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter, ch r
 	if pre == nil {
 		for _, e := range environments(ds, f) {
 			if e != prod {
-				pre = ptr(e)
+				pre = new(e)
 				break
 			}
 		}
@@ -640,7 +640,7 @@ func delivery(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter, ch r
 		LeadTime:        leadTime(humans, prod, p.To),
 	}
 	if pre != nil {
-		d.LeadTimePre = ptr(leadTime(humans, *pre, p.To))
+		d.LeadTimePre = new(leadTime(humans, *pre, p.To))
 	}
 	return d
 }
@@ -721,7 +721,7 @@ type rawChain struct {
 // read to now).
 func firstDeploy(pr dataset.PR, env string) *time.Time {
 	if e := firstDeployBefore(pr, env, time.Time{}); e != nil {
-		return ptr(e.FirstDeployedAt)
+		return new(e.FirstDeployedAt)
 	}
 	return nil
 }
@@ -762,7 +762,7 @@ func chain(ds *dataset.Dataset, humans []dataset.PR, cutoff time.Time) rawChain 
 	var preEnv *string
 	for e, n := range pre {
 		if preEnv == nil || n > pre[*preEnv] || (n == pre[*preEnv] && e < *preEnv) {
-			preEnv = ptr(e)
+			preEnv = new(e)
 		}
 	}
 	c := rawChain{waits: map[string][]float64{}, preEnvironment: preEnv}
@@ -934,9 +934,9 @@ func leadChain(c rawChain) Chain {
 			continue
 		}
 		if total > 0 {
-			s.Share = ptr(*s.P50 / total)
+			s.Share = new(*s.P50 / total)
 		} else {
-			s.Share = ptr(1 / float64(withData))
+			s.Share = new(1 / float64(withData))
 		}
 		if hot < 0 || *s.P50 > *out.Stages[hot].P50 {
 			hot = i
@@ -1208,7 +1208,7 @@ func throughput(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter) Th
 		span = float64(p.To.Sub(*start)) / float64(7*24*time.Hour)
 	}
 	if span >= 1 {
-		out.MergedPerWeek = ptr(float64(len(humans)) / span)
+		out.MergedPerWeek = new(float64(len(humans)) / span)
 	}
 	for _, pr := range peopleMerged(ds, p, f) {
 		switch notCounted(pr) {
@@ -1370,11 +1370,11 @@ func costs(ds *dataset.Dataset, f filter) Costs {
 		ReviewedRepos:    len(repos),
 	}
 	if work := new(big.Rat).Sub(total, promotion); work.Sign() > 0 {
-		out.WastedShare = ptr(float(new(big.Rat).Quo(wasted, work)))
+		out.WastedShare = new(float(new(big.Rat).Quo(wasted, work)))
 	}
 	if lines > 0 {
 		k := new(big.Rat).Quo(merged, new(big.Rat).SetInt64(lines))
-		out.PerKloc = ptr(float(k.Mul(k, big.NewRat(1000, 1))))
+		out.PerKloc = new(float(k.Mul(k, big.NewRat(1000, 1))))
 	}
 	for label, v := range by {
 		out.Rows = append(out.Rows, CostRow{Label: label, Value: float(v)})

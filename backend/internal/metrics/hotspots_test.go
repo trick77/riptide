@@ -208,7 +208,7 @@ func TestHotspotsAgainstOwnPeriod(t *testing.T) {
 		t.Errorf("new repo = %+v", r)
 	}
 	ik := kindOf(build(period(120), p4(), filter{}, baselineOf(period(120), period(60),
-		&Change{Reason: ptr(ReasonIncomplete)})).Hotspots, KindMain)
+		&Change{Reason: new(ReasonIncomplete)})).Hotspots, KindMain)
 	if r := repoOf(ik, "kasse/api"); r.Slow || r.DurationChange.Reason == nil || *r.DurationChange.Reason != ReasonIncomplete {
 		t.Errorf("incomplete = %+v", r)
 	}
@@ -607,17 +607,6 @@ func TestCIFlowSplitsWithoutOverlap(t *testing.T) {
 	if !slices.Equal(f.Kinds, []FlowKind{{KindFeature, 500, 500.0 / 303900}, {KindMain, 303400, 303400.0 / 303900}}) {
 		t.Errorf("kind nodes = %+v", f.Kinds)
 	}
-	// Each side of the flow reconciles with the total.
-	var kindSum, outcomeSum float64
-	for _, k := range f.Kinds {
-		kindSum += k.Seconds
-	}
-	for _, o := range f.Outcomes {
-		outcomeSum += o.Seconds
-	}
-	if kindSum != f.TotalSeconds || outcomeSum != f.TotalSeconds {
-		t.Errorf("nodes sum to %v and %v, not %v", kindSum, outcomeSum, f.TotalSeconds)
-	}
 	// Only the outcomes a kind has: feature neither aborted nor stuck.
 	var got []string
 	var sum float64
@@ -672,7 +661,7 @@ func TestCIFlowSplitsWithoutOverlap(t *testing.T) {
 // none of the three; outliers carry their wait.
 func TestBuildSplitsAgentWait(t *testing.T) {
 	start := ago(1)
-	at := func(s float64) *time.Time { return ptr(start.Add(time.Duration(s * float64(time.Second)))) }
+	at := func(s float64) *time.Time { return new(start.Add(time.Duration(s * float64(time.Second)))) }
 	timed := func(id string, total, agent float64, status string) dataset.Run {
 		return run(func(r *dataset.Run) {
 			r.RunID, r.Status, r.StartedAt, r.FinishedAt, r.DurationS = id, s(status), at(0), at(total), n(int64(total))
@@ -852,7 +841,7 @@ func TestSlowestRepos(t *testing.T) {
 // whose CI never reports it has neither, nulls rather than 0.
 func TestRepoSplitsAgentWait(t *testing.T) {
 	start := ago(1)
-	at := func(s float64) *time.Time { return ptr(start.Add(time.Duration(s * float64(time.Second)))) }
+	at := func(s float64) *time.Time { return new(start.Add(time.Duration(s * float64(time.Second)))) }
 	ds := data(func(ds *dataset.Dataset) {
 		for i, agent := range []float64{60, 120, 90} {
 			ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {

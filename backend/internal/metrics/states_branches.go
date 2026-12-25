@@ -68,7 +68,7 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 	life := stateEval{key: StateBranchLife, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true, lower: th.HysteresisShare * th.BranchLifeDays, judges: true,
 		threshold: StateThreshold{Key: "branch_life_days", Value: th.BranchLifeDays, Unit: ThresholdWorkingDays,
-			MinKey: ptr("branch_life_min_prs"), Min: ptr(th.BranchLifeMinPRs)}}
+			MinKey: new("branch_life_min_prs"), Min: new(th.BranchLifeMinPRs)}}
 	lives := map[string][]float64{}
 	for _, pr := range mergedPRs(a.states.all, at.period, a.f) {
 		if pr.FirstCommitAt != nil && pr.ReadyAt != nil && !pr.ReadyAt.Before(*pr.FirstCommitAt) {
@@ -77,13 +77,11 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 	}
 	for _, repo := range slices.Sorted(mapsKeys(lives)) {
 		ws := lives[repo]
-		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(projectOf(repo)), Count: ptr(len(ws)),
+		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Count: new(len(ws)),
 			Names: []string{}}, status: unitUnjudged}
 		if len(ws) >= th.BranchLifeMinPRs {
-			u.Value, u.status = round1(*Median(ws)), unitClear
-			if u.Value > th.BranchLifeDays {
-				u.status = unitFires
-			}
+			u.Value = round1(*Median(ws))
+			u.status = firesIf(u.Value > th.BranchLifeDays)
 		}
 		life.units = append(life.units, u)
 	}
@@ -117,13 +115,13 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 			if age := calendarDays(run, end); age > r.oldest {
 				// Worked on past BranchOpenDays since then; the work is older
 				// where its run starts at the look-back's start.
-				r.oldest, r.since = age, ptr(run.AddDate(0, 0, th.BranchOpenDays))
+				r.oldest, r.since = age, new(run.AddDate(0, 0, th.BranchOpenDays))
 				r.lower = !run.After(a.states.from.AddDate(0, 0, 1))
 			}
 		case !last.Before(silentFrom) && last.Before(silentTo):
 			r.silent = append(r.silent, b.Branch)
 			if r.silAt == nil || last.Before(*r.silAt) {
-				r.silAt = ptr(last)
+				r.silAt = new(last)
 			}
 		}
 	}
@@ -131,17 +129,17 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 	open := stateEval{key: StateBranchOpen, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		tier: tierLasting, lasting: true,
 		threshold: StateThreshold{Key: "branch_open_days", Value: float64(th.BranchOpenDays), Unit: ThresholdDays,
-			WithinKey: ptr("branch_active_days"), Within: ptr(th.BranchActiveDays), WithinUnit: ptr(ThresholdWorkingDays)}}
+			WithinKey: new("branch_active_days"), Within: new(th.BranchActiveDays), WithinUnit: new(ThresholdWorkingDays)}}
 	silent := stateEval{key: StateBranchSilent, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		tier: tierLasting, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "branch_silent_days", Value: float64(th.BranchSilentDays), Unit: ThresholdDays,
-			MinKey: ptr("branch_silent_min"), Min: ptr(th.BranchSilentMin)}}
+			MinKey: new("branch_silent_min"), Min: new(th.BranchSilentMin)}}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		r := by[repo]
 		slices.Sort(r.open)
 		slices.Sort(r.silent)
-		o := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(projectOf(repo)), Value: r.oldest,
-			Count: ptr(len(r.open)), Since: r.since, LowerBound: r.lower, Names: r.open}, status: firesIf(len(r.open) > 0)}
+		o := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Value: r.oldest,
+			Count: new(len(r.open)), Since: r.since, LowerBound: r.lower, Names: r.open}, status: firesIf(len(r.open) > 0)}
 		if o.Names == nil {
 			o.Names = []string{}
 		}
@@ -149,8 +147,8 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 			o.began = r.since
 		}
 		open.units = append(open.units, o)
-		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(projectOf(repo)), Value: float64(len(r.silent)),
-			Count: ptr(len(r.silent)), Since: r.silAt, Names: r.silent}, status: firesIf(len(r.silent) >= th.BranchSilentMin)}
+		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Value: float64(len(r.silent)),
+			Count: new(len(r.silent)), Since: r.silAt, Names: r.silent}, status: firesIf(len(r.silent) >= th.BranchSilentMin)}
 		if s.Names == nil {
 			s.Names = []string{}
 		}

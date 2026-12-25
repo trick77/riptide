@@ -239,14 +239,6 @@ func TestDatasetMergedWork(t *testing.T) {
 	if fmt.Sprint(flags) != fmt.Sprint(want) {
 		t.Errorf("flags =\n%v\nwant\n%v", flags, want)
 	}
-	for _, p := range d.PRs {
-		if p.Repo == web && p.PRID == 5 && str(p.TargetBranch) != "feature/umbrella" {
-			t.Errorf("target = %s", str(p.TargetBranch))
-		}
-		if p.Repo == kasseAPI && p.PRID == 12 && p.TargetBranch != nil {
-			t.Errorf("target without toRef = %s", str(p.TargetBranch))
-		}
-	}
 }
 
 // A run whose commit Bitbucket never saw takes the repository its pipeline

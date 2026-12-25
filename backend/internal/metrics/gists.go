@@ -318,7 +318,7 @@ func buildDurationGist(m Metrics) Gist {
 	var slowest *GistFact
 	for _, k := range m.Build.Hotspots.Kinds {
 		if k.Kind == b.Kind && len(k.Slowest) > 0 {
-			slowest = ptr(gistFact("slowest", UnitSeconds, k.Slowest[0].Duration.P50).of(k.Slowest[0].Repo))
+			slowest = new(gistFact("slowest", UnitSeconds, k.Slowest[0].Duration.P50).of(k.Slowest[0].Repo))
 		}
 	}
 	c := kindChange(m, b.Kind)
@@ -395,7 +395,7 @@ func buildHotspotsGist(m Metrics) Gist {
 			return gist(BlockBuildHotspots, GistNoFailedTime, n)
 		}
 		return gist(BlockBuildHotspots, GistDefault, n,
-			gistFact("failed_time", UnitShare, ptr(min(wasted/b.WastedSeconds, 1))).of(b.Kind))
+			gistFact("failed_time", UnitShare, new(min(wasted/b.WastedSeconds, 1))).of(b.Kind))
 	}
 	for _, b := range kinds {
 		if c := kindChange(m, b.Kind); c.Compared > 0 {
@@ -445,12 +445,12 @@ func costsGist(c Costs) Gist {
 	if len(c.Rows) == 0 {
 		return gist(BlockCosts, GistEmpty)
 	}
-	total := gistFact("total", UnitUSD, ptr(c.Total))
+	total := gistFact("total", UnitUSD, new(c.Total))
 	if c.MergedReviews == 0 {
 		return gist(BlockCosts, GistNoMerged, total)
 	}
 	// Both without stage promotions, as Costs has them.
-	return gist(BlockCosts, GistDefault, total, gistFact("per_pr", UnitUSD, ptr(c.Merged/float64(c.MergedReviews))))
+	return gist(BlockCosts, GistDefault, total, gistFact("per_pr", UnitUSD, new(c.Merged/float64(c.MergedReviews))))
 }
 
 // factsGist is how many rows the facts tables list without a search: the

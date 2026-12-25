@@ -54,8 +54,8 @@ func (a *assessor) releaseStates(at stateAt) []stateEval {
 		}
 		// The deploy table holds no project: its last release's App finds that
 		// release and the App's deploys around it.
-		u := stateUnit{StateUnit: StateUnit{Name: p, Project: ptr(p), Value: days, Count: ptr(merged), Since: ptr(since),
-			LowerBound: l.lower, Names: l.apps, Query: ptr(r.App)}}
+		u := stateUnit{StateUnit: StateUnit{Name: p, Project: new(p), Value: days, Count: new(merged), Since: new(since),
+			LowerBound: l.lower, Names: l.apps, Query: new(r.App)}}
 		switch {
 		case !active:
 			u.status = unitIdle
@@ -229,23 +229,20 @@ func (a *assessor) notOnProdStates(at stateAt) []stateEval {
 	slow := stateEval{key: StateSlowToProd, unit: UnitRepo, source: dataset.SourceArgoCD, tone: ToneAttention,
 		facts: "prs", tier: tierRule, lower: th.HysteresisShare * limit, judges: true,
 		threshold: StateThreshold{Key: "not_on_prod_days", Value: limit, Unit: ThresholdDays,
-			MinKey: ptr("not_on_prod_min_prs"), Min: ptr(th.NotOnProdMinPRs)}}
+			MinKey: new("not_on_prod_min_prs"), Min: new(th.NotOnProdMinPRs)}}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		r := by[repo]
-		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(r.project), Names: []string{}},
+		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Names: []string{}},
 			status: r.status(end, limit)}
 		if r.oldest != nil {
-			u.Value, u.Count, u.Since = calendarDays(*r.oldest, end), ptr(r.notYet), ptr(*r.oldest)
+			u.Value, u.Count, u.Since = calendarDays(*r.oldest, end), new(r.notYet), new(*r.oldest)
 			u.LowerBound = r.oldest.Before(a.states.from.AddDate(0, 0, 7))
 		}
 		lying.units = append(lying.units, u)
-		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(r.project), Count: ptr(len(r.waits)),
+		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Count: new(len(r.waits)),
 			Names: []string{}}, status: unitUnjudged}
 		if v, judged, fires := typicalToProd(r.waits, th); judged {
-			s.Value, s.status = v, unitClear
-			if fires {
-				s.status = unitFires
-			}
+			s.Value, s.status = v, firesIf(fires)
 		}
 		slow.units = append(slow.units, s)
 	}
@@ -311,10 +308,10 @@ func (a *assessor) honestyStates(stateAt) []stateEval {
 		// workflow, no source that fails to report: in the coverage and the
 		// facts, never this card.
 		n := r.NotPlaceable - r.Reasons.OffTrunk
-		u := stateUnit{StateUnit: StateUnit{Name: r.Repo, Project: ptr(r.Project), Value: float64(n),
-			Count: ptr(n), Of: ptr(r.Merged), Names: []string{}}, status: unitClear}
+		u := stateUnit{StateUnit: StateUnit{Name: r.Repo, Project: new(r.Project), Value: float64(n),
+			Count: new(n), Of: new(r.Merged), Names: []string{}}, status: unitClear}
 		if n > 0 {
-			u.status, u.Reason = unitFires, ptr(mainReason(r.Reasons))
+			u.status, u.Reason = unitFires, new(mainReason(r.Reasons))
 		}
 		untraced.units = append(untraced.units, u)
 	}
@@ -323,12 +320,8 @@ func (a *assessor) honestyStates(stateAt) []stateEval {
 	unattributed := stateEval{key: StateUnattributed, unit: UnitTeam, source: dataset.SourceArgoCD, tone: ToneLimit,
 		facts: "deploys", tier: tierLimit, threshold: StateThreshold{Value: 1, Unit: ThresholdCount}}
 	if freq.ArgoReporting {
-		u := stateUnit{StateUnit: StateUnit{Name: "", Value: float64(freq.Unattributed), Count: ptr(freq.Unattributed),
-			Names: []string{}}, status: unitClear}
-		if freq.Unattributed > 0 {
-			u.status = unitFires
-		}
-		unattributed.units = append(unattributed.units, u)
+		unattributed.units = append(unattributed.units, stateUnit{StateUnit: StateUnit{Name: "", Value: float64(freq.Unattributed),
+			Count: new(freq.Unattributed), Names: []string{}}, status: firesIf(freq.Unattributed > 0)})
 	}
 
 	noProd := stateEval{key: StateNoProdStage, unit: UnitTeam, source: dataset.SourceArgoCD, tone: ToneLimit,
@@ -338,12 +331,8 @@ func (a *assessor) honestyStates(stateAt) []stateEval {
 		for _, r := range a.ds.Releases {
 			envs[r.Environment] = true
 		}
-		u := stateUnit{StateUnit: StateUnit{Name: "", Value: float64(len(envs)), Count: ptr(len(envs)),
-			Names: slices.Sorted(mapsKeys(envs))}, status: unitClear}
-		if !envs[a.ds.Meta.ProductionStage] {
-			u.status = unitFires
-		}
-		noProd.units = append(noProd.units, u)
+		noProd.units = append(noProd.units, stateUnit{StateUnit: StateUnit{Name: "", Value: float64(len(envs)), Count: new(len(envs)),
+			Names: slices.Sorted(mapsKeys(envs))}, status: firesIf(!envs[a.ds.Meta.ProductionStage])})
 	}
 	return []stateEval{untraced, unattributed, noProd}
 }

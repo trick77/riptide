@@ -64,7 +64,7 @@ func prodPlacement(ds *dataset.Dataset, pr dataset.PR, cutoff time.Time) placeme
 	prod := ds.Meta.ProductionStage
 	for _, e := range pr.Environments {
 		if e.Environment == prod && e.FirstDeployedAt.Before(cutoff) {
-			return placement{state: ProdOnProd, at: ptr(e.FirstDeployedAt), route: e.Route, lowerBound: e.LowerBound,
+			return placement{state: ProdOnProd, at: new(e.FirstDeployedAt), route: e.Route, lowerBound: e.LowerBound,
 				unseen: e.Unseen}
 		}
 	}
@@ -220,7 +220,7 @@ func (c *TraceCounts) add(pr dataset.PR, pl placement) {
 	case ProdNotYet:
 		c.NotYet++
 		if pr.MergedAt != nil && (c.OldestNotYet == nil || pr.MergedAt.Before(*c.OldestNotYet)) {
-			c.OldestNotYet = ptr(*pr.MergedAt)
+			c.OldestNotYet = new(*pr.MergedAt)
 		}
 	default:
 		c.NotPlaceable++
