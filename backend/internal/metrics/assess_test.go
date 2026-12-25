@@ -629,6 +629,17 @@ func TestSeenPerTone(t *testing.T) {
 	}
 }
 
+// A repo in the focus only as a worsening's driver was seen as often as the
+// worsening, and ranks as a repo with a recurring signal of its own.
+func TestFocusDriverSeen(t *testing.T) {
+	a := &assessor{ds: data(), prev: data(), out: []Signal{{ID: "change:review_time", Kind: SignalChange, Tone: ToneAttention,
+		Seen: 2, Drivers: []Driver{{Repo: "kasse/kasse-api", Share: 0.6}, {Repo: "kasse/kasse-web", Share: 0.4}}}}}
+	f := a.focus(&Assessment{})
+	if len(f) != 1 || f[0].Repo != "kasse/kasse-api" || f[0].Seen != 2 || f[0].Weight != 4 {
+		t.Errorf("focus = %+v, want kasse-api seen twice at weight 4", f)
+	}
+}
+
 // A worsening still worse, only no longer notably, is not done.
 func TestStillWorseNotResolved(t *testing.T) {
 	c := Change{Verdict: ChangeWorse, Directed: true, Magnitude: new(MagnitudeMinor), Score: new(-0.2), Prev: new(3.0)}

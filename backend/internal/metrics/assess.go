@@ -1107,7 +1107,8 @@ func (a *assessor) focus(out *Assessment) []FocusRepo {
 		for _, d := range s.Drivers {
 			if d.Share+eps >= DriverShare {
 				r := get(d.Repo)
-				r.Weight += 3
+				r.Weight += 3 + min(s.Seen, 1)
+				r.Seen = max(r.Seen, s.Seen)
 				r.Signals = append(r.Signals, s.ID)
 				if len(r.Facts) < 3 {
 					r.Facts = append(r.Facts, Fact{
