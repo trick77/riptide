@@ -69,5 +69,3 @@ func ratio(a, b int) *float64 {
 	r := float64(a) / float64(b)
 	return &r
 }
-
-func ptr[T any](v T) *T { return &v }

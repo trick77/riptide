@@ -219,21 +219,6 @@ func deployClass(d dataset.Deploy) (string, string) {
 	return class, deployTerms(class)
 }
 
-// factDeploy is a deploy table row's deploy, classified on first use.
-type factDeploy struct {
-	deploy      dataset.Deploy
-	class, term string
-	classified  bool
-}
-
-func (x *factDeploy) classify() (string, string) {
-	if !x.classified {
-		x.class, x.term = deployClass(x.deploy)
-		x.classified = true
-	}
-	return x.class, x.term
-}
-
 // JiraRef is a Jira key and its ticket's URL; null without jira.base_url.
 type JiraRef struct {
 	Key string  `json:"key"`
@@ -698,14 +683,14 @@ func factPRs(ds *dataset.Dataset) []factPR {
 		pr.URL = cmp.Or(pr.URL, o.URL)
 		if o.Unknown {
 			pr.State = PRStateUnknown
-			out = append(out, factPR{pr: pr, idle: ptr(openIdle(o, at)), unknown: true})
+			out = append(out, factPR{pr: pr, idle: new(openIdle(o, at)), unknown: true})
 			continue
 		}
 		on := waitsOn(o)
 		if row.inactive {
 			on = WaitInactive
 		}
-		out = append(out, factPR{pr: pr, age: openAge(o, at), waiting: &on, idle: ptr(openIdle(o, at))})
+		out = append(out, factPR{pr: pr, age: openAge(o, at), waiting: &on, idle: new(openIdle(o, at))})
 	}
 	rest := slices.Clone(ds.PRs)
 	newestFirst(rest, func(pr dataset.PR) (time.Time, bool) { return instant(cmp.Or(pr.MergedAt, pr.OpenedAt)) })
@@ -715,19 +700,6 @@ func factPRs(ds *dataset.Dataset) []factPR {
 		}
 	}
 	return out
-}
-
-// factRun is a run table row's run, its kind classified on first use.
-type factRun struct {
-	run  dataset.Run
-	kind string
-}
-
-func (x *factRun) runKind(buildTypeFrom *time.Time) string {
-	if x.kind == "" {
-		x.kind = RunKind(x.run, buildTypeFrom)
-	}
-	return x.kind
 }
 
 // ComputeFacts is the facts tables for the search q. The product filters as
@@ -747,16 +719,10 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 		return x.waiting == nil && !x.unknown && inRunning(cmp.Or(x.pr.MergedAt, x.pr.ClosedAt, x.pr.OpenedAt), p.Period)
 	}
 	runRunning := func(r dataset.Run) bool { return inRunning(&r.OccurredAt, p.Period) }
-	deploys := make([]factDeploy, len(ds.Deploys))
-	for i, d := range ds.Deploys {
-		deploys[i].deploy = d
-	}
-	newestFirst(deploys, func(x factDeploy) (time.Time, bool) { return x.deploy.At, true })
-	runs := make([]factRun, len(ds.Runs))
-	for i, r := range ds.Runs {
-		runs[i].run = r
-	}
-	newestFirst(runs, func(x factRun) (time.Time, bool) { return instant(runAt(x.run)) })
+	deploys := slices.Clone(ds.Deploys)
+	newestFirst(deploys, func(d dataset.Deploy) (time.Time, bool) { return d.At, true })
+	runs := slices.Clone(ds.Runs)
+	newestFirst(runs, func(r dataset.Run) (time.Time, bool) { return instant(runAt(r)) })
 	gitops := gitopsRun(ds)
 	// As the build section counts them: its runs, its pairing. A run of the
 	// period pairs with the period's runs only, as the build section saw
@@ -829,12 +795,12 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 			var state, reason, route *string
 			lowerBound := false
 			if pl := x.place(ds); pl != nil {
-				state, lowerBound = ptr(pl.state), pl.lowerBound
+				state, lowerBound = new(pl.state), pl.lowerBound
 				if pl.reason != "" {
-					reason = ptr(pl.reason)
+					reason = new(pl.reason)
 				}
 				if pl.route != "" {
-					route = ptr(pl.route)
+					route = new(pl.route)
 				}
 			}
 			return PRFact{
@@ -852,15 +818,14 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 		}),
 		// Every image a deploy ran, not only the new ones: a search for an
 		// image finds its re-syncs and failed syncs too.
-		Deploys: table(deploys, func(x *factDeploy) bool {
-			d := &x.deploy
+		Deploys: table(deploys, func(d *dataset.Deploy) bool {
 			if !f.in(d.Project) {
 				return false
 			}
 			if m == "" || onlyRunning {
 				return m == "" || inRunning(&d.At, p.Period)
 			}
-			_, term := x.classify()
+			_, term := deployClass(*d)
 			if inRunning(&d.At, p.Period) {
 				term += " " + runningTerm.both()
 			}
@@ -868,24 +833,23 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 				term += " " + infraTerm.both()
 			}
 			return m.match(append([]*string{&d.App, d.Environment, &d.Revision}, append(strs(d.Images), &term)...)...)
-		}, func(x *factDeploy) DeployFact {
-			d := &x.deploy
-			class, _ := x.classify()
+		}, func(d *dataset.Deploy) DeployFact {
+			class, _ := deployClass(*d)
 			return DeployFact{
 				At: d.At, App: d.App, Environment: d.Environment, Revision: d.Revision,
 				NewImages: d.NewImages, Class: class, Phase: d.Phase,
 				FirstDeploy: d.Kind != nil && *d.Kind == "first_seen", Infra: d.Infra, Running: inRunning(&d.At, p.Period),
 			}
 		}),
-		Runs: table(runs, func(x *factRun) bool {
-			r := x.run
+		Runs: table(runs, func(x *dataset.Run) bool {
+			r := *x
 			if !f.in(r.Project) {
 				return false
 			}
 			if m == "" || onlyRunning {
 				return m == "" || runRunning(r)
 			}
-			status, kind := runStatusTerms(r), runKindTerms(x.runKind(ds.Meta.BuildTypeFrom))
+			status, kind := runStatusTerms(r), runKindTerms(RunKind(r, ds.Meta.BuildTypeFrom))
 			if isFlaky(r) {
 				status += " " + flakyTerm.both()
 			}
@@ -893,10 +857,10 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 				status += " " + runningTerm.both()
 			}
 			return m.match(append([]*string{&r.PipelineName, r.Repo, r.CommitSHA, r.HeadSHA, r.BaseSHA, r.Status, &status, &kind, r.BuildType}, strs(r.ImageRefs)...)...)
-		}, func(x *factRun) RunFact {
-			r := x.run
+		}, func(x *dataset.Run) RunFact {
+			r := *x
 			return RunFact{
-				PipelineName: r.PipelineName, RunID: r.RunID, Kind: x.runKind(ds.Meta.BuildTypeFrom),
+				PipelineName: r.PipelineName, RunID: r.RunID, Kind: RunKind(r, ds.Meta.BuildTypeFrom),
 				CommitSHA: r.CommitSHA, ShownSHA: shownSHA(r), DurationS: r.DurationS, ImageRefs: r.ImageRefs, Status: r.Status,
 				Verdict: verdict(r), Outcome: runOutcome(r), GitOps: gitops(r), Flaky: isFlaky(r),
 				Running: runRunning(r),

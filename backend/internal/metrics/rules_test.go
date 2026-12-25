@@ -22,8 +22,8 @@ func quietData(p Period, merged int, mod ...func(*dataset.Dataset)) *dataset.Dat
 		for i := range merged {
 			at := p.To.Add(-time.Duration(2*24+i*20) * time.Hour).UTC()
 			ds.PRs = append(ds.PRs, pr(func(x *dataset.PR) {
-				x.PRID, x.MergedAt, x.OpenedAt, x.ReadyAt = int64(i+1), &at, ptr(at.Add(-time.Hour)), ptr(at.Add(-time.Hour))
-				x.FirstCommitAt, x.FirstReviewAt, x.ApprovedAt = ptr(at.Add(-2*time.Hour)), ptr(at.Add(-30*time.Minute)), ptr(at.Add(-30*time.Minute))
+				x.PRID, x.MergedAt, x.OpenedAt, x.ReadyAt = int64(i+1), &at, new(at.Add(-time.Hour)), new(at.Add(-time.Hour))
+				x.FirstCommitAt, x.FirstReviewAt, x.ApprovedAt = new(at.Add(-2*time.Hour)), new(at.Add(-30*time.Minute)), new(at.Add(-30*time.Minute))
 				x.Environments = []dataset.EnvironmentDeploy{{Environment: "prod", FirstDeployedAt: at.Add(time.Hour)}}
 			}))
 		}
@@ -40,19 +40,59 @@ func assessQuiet(cur, prev func(*dataset.Dataset)) Assessment {
 
 func noop(*dataset.Dataset) {}
 
-func TestQuietReasons(t *testing.T) {
-	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	silence := func(src string, unseen int, from time.Time) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			ds.Meta.Silences = []dataset.Silence{{Source: src, From: from, To: from.Add(80 * time.Hour), UnseenRuns: unseen,
-				Lost: src == dataset.SourceBitbucket && unseen > 0}}
+// silence is a source's silence of 80 hours from from, lost where it is
+// Bitbucket's with unseen runs.
+func silence(src string, unseen int, from time.Time) func(*dataset.Dataset) {
+	return func(ds *dataset.Dataset) {
+		ds.Meta.Silences = []dataset.Silence{{Source: src, From: from, To: from.Add(80 * time.Hour), UnseenRuns: unseen,
+			Lost: src == dataset.SourceBitbucket && unseen > 0}}
+	}
+}
+
+// untraced takes every PR's deploys away.
+func untraced(ds *dataset.Dataset) {
+	for i := range ds.PRs {
+		ds.PRs[i].Environments = []dataset.EnvironmentDeploy{}
+	}
+}
+
+// releases adds k releases to production, one a day back from p's end.
+func releases(p Period, k int, infra bool) func(*dataset.Dataset) {
+	return func(ds *dataset.Dataset) {
+		for i := range k {
+			ds.Deploys = append(ds.Deploys, deploy(func(d *dataset.Deploy) {
+				d.Revision, d.At, d.Infra = fmt.Sprintf("r%d", i), p.To.Add(-time.Duration(1+i)*24*time.Hour).UTC(), infra
+			}))
 		}
 	}
+}
+
+// branchRuns adds builds of kasse-api's branch, enough to judge, the first
+// failures of them red.
+func branchRuns(p Period, branch, kind string, bot bool, failures int) func(*dataset.Dataset) {
+	return func(ds *dataset.Dataset) {
+		for i := range HotspotMinRuns + 2 {
+			at := p.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
+			status := "SUCCESS"
+			if i < failures {
+				status = "FAILURE"
+			}
+			ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
+				r.Branch, r.BranchKind, r.PipelineName, r.RunID = branch, kind, "kasse-api/"+branch, fmt.Sprint(branch, i)
+				r.StartedAt, r.FinishedAt, r.DurationS, r.Status = &at, new(at.Add(10*time.Minute)), n(600), s(status)
+				r.BuildType, r.Bot = nil, bot
+			}))
+		}
+	}
+}
+
+func TestQuietReasons(t *testing.T) {
+	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
 	jam := func(ds *dataset.Dataset) {
 		for i := range OpenJamMin {
 			at := cur.To.Add(-time.Duration(9+i) * 24 * time.Hour).UTC()
 			ds.OpenPRs = append(ds.OpenPRs, openPR(func(o *dataset.OpenPR) {
-				o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(50+i), at, ptr(at), ptr(at), cur.To.Add(-24*time.Hour).UTC()
+				o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(50+i), at, new(at), new(at), cur.To.Add(-24*time.Hour).UTC()
 			}))
 		}
 	}
@@ -60,19 +100,14 @@ func TestQuietReasons(t *testing.T) {
 	forgotten := func(ds *dataset.Dataset) {
 		at := cur.To.Add(-60 * 24 * time.Hour).UTC()
 		ds.OpenPRs = append(ds.OpenPRs, openPR(func(o *dataset.OpenPR) {
-			o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = 90, at, ptr(at), ptr(at), at
+			o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = 90, at, new(at), new(at), at
 		}))
 	}
 	bitbucketFrom := func(at time.Time) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = ptr(at) }
+		return func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = new(at) }
 	}
 	pipelineFrom := func(at time.Time) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) { ds.Meta.DataStart.Pipeline = ptr(at) }
-	}
-	untraced := func(ds *dataset.Dataset) {
-		for i := range ds.PRs {
-			ds.PRs[i].Environments = []dataset.EnvironmentDeploy{}
-		}
+		return func(ds *dataset.Dataset) { ds.Meta.DataStart.Pipeline = new(at) }
 	}
 	noArgo := func(ds *dataset.Dataset) { ds.Meta.DataStart.ArgoCD = nil }
 	noNoergler := func(ds *dataset.Dataset) { ds.Meta.DataStart.Noergler = nil }
@@ -110,7 +145,7 @@ func TestQuietReasons(t *testing.T) {
 	}
 	// Every source new since the previous period began: no number compares.
 	since := func(ds *dataset.Dataset) {
-		at := ptr(prev.From.Add(48 * time.Hour))
+		at := new(prev.From.Add(48 * time.Hour))
 		ds.Meta.DataStart = dataset.SourceTimes{Bitbucket: at, Pipeline: at, ArgoCD: at, Noergler: at}
 	}
 	a := assessQuiet(since, since)
@@ -136,18 +171,12 @@ func TestQuietReasons(t *testing.T) {
 // silence is a team that did nothing, and its numbers compare.
 func TestLostEventsCompareNothing(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	lost := func(unseen int) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			from := cur.From.Add(3 * 24 * time.Hour).UTC()
-			ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: from, To: from.Add(80 * time.Hour),
-				UnseenRuns: unseen, Lost: unseen > 0}}
-		}
-	}
 	for _, c := range []struct {
 		unseen int
 		want   bool
 	}{{0, true}, {2, false}} {
-		a := Assess(quietData(cur, 20, lost(c.unseen)), quietData(prev, 30), Params{Period: cur, Previous: prev}, History{})
+		lost := silence(dataset.SourceBitbucket, c.unseen, cur.From.Add(3*24*time.Hour))
+		a := Assess(quietData(cur, 20, lost), quietData(prev, 30), Params{Period: cur, Previous: prev}, History{})
 		if got := signal(a, "change:merged_per_week") != nil; got != c.want {
 			t.Errorf("%d unseen runs: merged PRs card %v, want %v", c.unseen, got, c.want)
 		}
@@ -183,7 +212,7 @@ func TestQuestionOnlyOnMove(t *testing.T) {
 }
 
 func TestCaseGate(t *testing.T) {
-	notable := Change{Verdict: ChangeWorse, Directed: true, Magnitude: ptr(MagnitudeNotable), Score: ptr(-0.3)}
+	notable := Change{Verdict: ChangeWorse, Directed: true, Magnitude: new(MagnitudeNotable), Score: new(-0.3)}
 	for _, c := range []struct {
 		cur, prev   float64
 		nCur, nPrev int
@@ -194,13 +223,13 @@ func TestCaseGate(t *testing.T) {
 		{0.90, 0.95, 40, 20, MagnitudeNotable},   // 5 points on 20 cases and more
 		{0.90, 0.96, 40, 15, MagnitudeMinor},     // 6 points of the smaller 15: under one case
 	} {
-		got := *caseGate(notable, ptr(c.cur), ptr(c.prev), c.nCur, c.nPrev).Magnitude
+		got := *caseGate(notable, new(c.cur), new(c.prev), c.nCur, c.nPrev).Magnitude
 		if got != c.want {
 			t.Errorf("%v of %d against %v of %d = %s, want %s", c.cur, c.nCur, c.prev, c.nPrev, got, c.want)
 		}
 	}
-	minor := Change{Verdict: ChangeWorse, Directed: true, Magnitude: ptr(MagnitudeMinor)}
-	if got := caseGate(minor, ptr(0.5), ptr(1.0), 12, 12); *got.Magnitude != MagnitudeMinor {
+	minor := Change{Verdict: ChangeWorse, Directed: true, Magnitude: new(MagnitudeMinor)}
+	if got := caseGate(minor, new(0.5), new(1.0), 12, 12); *got.Magnitude != MagnitudeMinor {
 		t.Errorf("a minor move made notable: %s", *got.Magnitude)
 	}
 }
@@ -209,7 +238,7 @@ func TestCaseGate(t *testing.T) {
 // 1 to 2 releases doubles the rate and is no card; 1 to 3 is; on ten
 // releases and more the rate decides.
 func TestReleaseGate(t *testing.T) {
-	notable := Change{Verdict: ChangeBetter, Directed: true, Magnitude: ptr(MagnitudeNotable), Score: ptr(1.0)}
+	notable := Change{Verdict: ChangeBetter, Directed: true, Magnitude: new(MagnitudeNotable), Score: new(1.0)}
 	for _, c := range []struct {
 		cur, prev int
 		want      string
@@ -219,15 +248,6 @@ func TestReleaseGate(t *testing.T) {
 		}
 	}
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	releases := func(p Period, k int, infra bool) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			for i := range k {
-				ds.Deploys = append(ds.Deploys, deploy(func(d *dataset.Deploy) {
-					d.Revision, d.At, d.Infra = fmt.Sprintf("r%d", i), p.To.Add(-time.Duration(1+i)*24*time.Hour).UTC(), infra
-				}))
-			}
-		}
-	}
 	a := Assess(quietData(cur, 12, releases(cur, 2, false)), quietData(prev, 12, releases(prev, 1, false)),
 		Params{Period: cur, Previous: prev}, History{})
 	if s := signal(a, "change:deploy_frequency"); s != nil {
@@ -258,22 +278,6 @@ func TestReleaseGate(t *testing.T) {
 // failures on a person's branch are a finding.
 func TestBotBuildsRaiseNothing(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	runs := func(p Period, branch, kind string, bot bool, failures int) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			for i := range HotspotMinRuns + 2 {
-				at := p.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
-				status := "SUCCESS"
-				if i < failures {
-					status = "FAILURE"
-				}
-				ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
-					r.Branch, r.BranchKind, r.PipelineName, r.RunID = branch, kind, "kasse-api/"+branch, fmt.Sprint(branch, i)
-					r.StartedAt, r.FinishedAt, r.DurationS, r.Status = &at, ptr(at.Add(10*time.Minute)), n(600), s(status)
-					r.BuildType, r.Bot = nil, bot
-				}))
-			}
-		}
-	}
 	for _, c := range []struct {
 		name, branch, kind string
 		bot, want          bool
@@ -282,7 +286,8 @@ func TestBotBuildsRaiseNothing(t *testing.T) {
 		{"a bot's branch", "renovate/lib-1.x", dataset.BranchOther, true, false},
 		{"a bot PR's build", "PR-7", dataset.BranchPR, true, false},
 	} {
-		cd, pd := quietData(cur, 12, runs(cur, c.branch, c.kind, c.bot, 8)), quietData(prev, 12, runs(prev, c.branch, c.kind, c.bot, 0))
+		cd := quietData(cur, 12, branchRuns(cur, c.branch, c.kind, c.bot, 8))
+		pd := quietData(prev, 12, branchRuns(prev, c.branch, c.kind, c.bot, 0))
 		a := Assess(cd, pd, Params{Period: cur, Previous: prev}, History{})
 		got := slices.ContainsFunc(a.Signals, func(s Signal) bool { return s.Kind == SignalFailingMore })
 		if got != c.want {
@@ -314,13 +319,13 @@ func TestQuietNeedsASampledBaseline(t *testing.T) {
 // three PRs over six hours are no 84 a week.
 func TestMergedPerWeekOnAShortSpan(t *testing.T) {
 	c, p := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	late := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = ptr(c.To.Add(-6 * time.Hour).UTC()) }
+	late := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = new(c.To.Add(-6 * time.Hour).UTC()) }
 	m := Compute(quietData(c, 3, late), quietData(p, 0), nil, Params{Period: c, Previous: p})
 	if m.Throughput.MergedPerWeek != nil || m.Throughput.Merged != 3 || m.Throughput.Since == nil {
 		t.Errorf("merged %d, per week %v, since %v", m.Throughput.Merged, m.Throughput.MergedPerWeek, m.Throughput.Since)
 	}
 	// A week and more of data keeps its rate.
-	week := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = ptr(c.To.Add(-8 * 24 * time.Hour).UTC()) }
+	week := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = new(c.To.Add(-8 * 24 * time.Hour).UTC()) }
 	if m = Compute(quietData(c, 3, week), quietData(p, 0), nil, Params{Period: c, Previous: p}); m.Throughput.MergedPerWeek == nil {
 		t.Error("eight days of data without a rate")
 	}
@@ -331,11 +336,6 @@ func TestMergedPerWeekOnAShortSpan(t *testing.T) {
 // nothing to trace.
 func TestNotMeasurableSubReasons(t *testing.T) {
 	cur := ClosedPeriod(4, now, zurich)
-	untraced := func(ds *dataset.Dataset) {
-		for i := range ds.PRs {
-			ds.PRs[i].Environments = []dataset.EnvironmentDeploy{}
-		}
-	}
 	deployed := func(ds *dataset.Dataset) {
 		ds.Deploys = append(ds.Deploys, deploy(func(d *dataset.Deploy) { d.At = cur.To.Add(-48 * time.Hour).UTC() }))
 	}
@@ -393,7 +393,7 @@ func TestOngoingSilenceLimit(t *testing.T) {
 		return func(ds *dataset.Dataset) {
 			ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: from, To: now.UTC(), UnseenRuns: 4,
 				Lost: true, Ongoing: true}}
-			ds.Meta.DataEnd.Bitbucket = ptr(from)
+			ds.Meta.DataEnd.Bitbucket = new(from)
 		}
 	}
 	a := assessQuiet(ongoing(from), noop)
@@ -413,27 +413,9 @@ func TestOngoingSilenceLimit(t *testing.T) {
 // The team view keeps them.
 func TestHotspotsWithLostEventsInAProduct(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	runs := func(p Period, failures int) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			for i := range HotspotMinRuns + 2 {
-				at := p.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
-				status := "SUCCESS"
-				if i < failures {
-					status = "FAILURE"
-				}
-				ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
-					r.Branch, r.BranchKind, r.PipelineName, r.RunID = "feature/kas-1", dataset.BranchFeature, "kasse-api/feature%2Fkas-1", fmt.Sprint(i)
-					r.StartedAt, r.FinishedAt, r.DurationS, r.Status, r.BuildType = &at, ptr(at.Add(10*time.Minute)), n(600), s(status), nil
-				}))
-			}
-		}
-	}
-	lost := func(ds *dataset.Dataset) {
-		from := cur.From.Add(3 * 24 * time.Hour).UTC()
-		ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: from, To: from.Add(80 * time.Hour),
-			UnseenRuns: 2, Lost: true}}
-	}
-	cd, pd := quietData(cur, 12, runs(cur, 8), lost), quietData(prev, 12, runs(prev, 0))
+	lost := silence(dataset.SourceBitbucket, 2, cur.From.Add(3*24*time.Hour))
+	cd := quietData(cur, 12, branchRuns(cur, "feature/kas-1", dataset.BranchFeature, false, 8), lost)
+	pd := quietData(prev, 12, branchRuns(prev, "feature/kas-1", dataset.BranchFeature, false, 0))
 	for _, c := range []struct {
 		product string
 		want    bool
@@ -483,7 +465,7 @@ func TestInfraRevisionCountsOnce(t *testing.T) {
 func TestPageFlags(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
 	since := func(ds *dataset.Dataset) {
-		at := ptr(prev.From.Add(5 * 24 * time.Hour))
+		at := new(prev.From.Add(5 * 24 * time.Hour))
 		ds.Meta.DataStart = dataset.SourceTimes{Bitbucket: at, Pipeline: at, ArgoCD: at, Noergler: at}
 	}
 	m := Compute(quietData(cur, 12, since), quietData(prev, 12, since), nil, Params{Period: cur, Previous: prev})
@@ -517,21 +499,8 @@ func TestPageFlags(t *testing.T) {
 // the page either; in the team view they do.
 func TestLostEventsOnThePage(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	lost := func(ds *dataset.Dataset) {
-		from := cur.From.Add(3 * 24 * time.Hour).UTC()
-		ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: from, To: from.Add(80 * time.Hour),
-			UnseenRuns: 2, Lost: true}}
-	}
-	releases := func(p Period, k int) func(*dataset.Dataset) {
-		return func(ds *dataset.Dataset) {
-			for i := range k {
-				ds.Deploys = append(ds.Deploys, deploy(func(d *dataset.Deploy) {
-					d.Revision, d.At = fmt.Sprintf("%s-%d", p.From.Format("0102"), i), p.To.Add(-time.Duration(1+i)*12*time.Hour).UTC()
-				}))
-			}
-		}
-	}
-	cd, pd := quietData(cur, 12, lost, releases(cur, 12)), quietData(prev, 12, releases(prev, 12))
+	lost := silence(dataset.SourceBitbucket, 2, cur.From.Add(3*24*time.Hour))
+	cd, pd := quietData(cur, 12, lost, releases(cur, 12, false)), quietData(prev, 12, releases(prev, 12, false))
 	for _, c := range []struct {
 		product string
 		want    string
@@ -555,14 +524,14 @@ func TestJudgeableRepos(t *testing.T) {
 			at := cur.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
 			ds.OpenPRs = append(ds.OpenPRs, openPR(func(o *dataset.OpenPR) {
 				o.Repo, o.Project, o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt =
-					"portal/portal-web", "portal", int64(70+i), at, ptr(at), ptr(at), at
+					"portal/portal-web", "portal", int64(70+i), at, new(at), new(at), at
 			}))
 		}
 	}
 	scanner := func(ds *dataset.Dataset) {
 		at := cur.To.Add(-48 * time.Hour).UTC()
 		ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
-			r.Repo, r.Project, r.PipelineName, r.Branch, r.StartedAt, r.FinishedAt = nil, nil, "scanner", "", &at, ptr(at.Add(time.Minute))
+			r.Repo, r.Project, r.PipelineName, r.Branch, r.StartedAt, r.FinishedAt = nil, nil, "scanner", "", &at, new(at.Add(time.Minute))
 		}))
 	}
 	a := Assess(quietData(cur, 12, open, scanner), quietData(prev, 12), Params{Period: cur, Previous: prev}, History{})
@@ -572,11 +541,7 @@ func TestJudgeableRepos(t *testing.T) {
 	if a.Active != 2 || a.Calm != 1 || a.Unjudged != 0 {
 		t.Errorf("active %d, calm %d, unjudged %d", a.Active, a.Calm, a.Unjudged)
 	}
-	lost := func(ds *dataset.Dataset) {
-		from := cur.From.Add(3 * 24 * time.Hour).UTC()
-		ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: from, To: from.Add(80 * time.Hour),
-			UnseenRuns: 2, Lost: true}}
-	}
+	lost := silence(dataset.SourceBitbucket, 2, cur.From.Add(3*24*time.Hour))
 	if a = Assess(quietData(cur, 12, lost), quietData(prev, 12), Params{Period: cur, Previous: prev}, History{}); a.Calm != 0 || a.Unjudged != 1 {
 		t.Errorf("lost: calm %d, unjudged %d", a.Calm, a.Unjudged)
 	}
@@ -589,7 +554,7 @@ func TestAgentWaitFloor(t *testing.T) {
 		want        bool
 	}{{100, 150, false}, {160, 300, true}, {100, 300, false}} {
 		a := &assessor{gaps: map[string]bool{}}
-		a.m.Build.Kinds = []BuildStats{{Kind: KindMain, Waiting: Spread{N: 12, P50: ptr(c.wait)}, Duration: Spread{N: 12, P50: ptr(c.build)}}}
+		a.m.Build.Kinds = []BuildStats{{Kind: KindMain, Waiting: Spread{N: 12, P50: new(c.wait)}, Duration: Spread{N: 12, P50: new(c.build)}}}
 		a.buildSignals()
 		s := signal(Assessment{Signals: a.out}, "agent_wait:main")
 		if (s != nil) != c.want || s != nil && s.Tone != ToneHint {

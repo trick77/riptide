@@ -225,7 +225,7 @@ func TestReviewStates(t *testing.T) {
 				switch {
 				case i < 3:
 					// Approved five minutes after being ready, the first touch.
-					p.ApprovedAt = ptr(p.ReadyAt.Add(5 * 60e9))
+					p.ApprovedAt = new(p.ReadyAt.Add(5 * 60e9))
 					p.FirstReviewAt, p.ApprovedOnFirstTouch = p.ApprovedAt, true
 				case i >= 6:
 					p.ApprovedAt = nil

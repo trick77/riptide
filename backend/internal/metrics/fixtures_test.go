@@ -28,13 +28,19 @@ func ago(days float64) time.Time {
 	return now.Add(-time.Duration(days * float64(24*time.Hour))).UTC()
 }
 
-func agoP(days float64) *time.Time { return ptr(ago(days)) }
+func agoP(days float64) *time.Time { return new(ago(days)) }
 
 func s(v string) *string { return &v }
 
 func n(v int64) *int64 { return &v }
 
 func p4() Period { return NewPeriod(4, now, zurich) }
+
+// PreviousPeriod is the period the one NewPeriod gives is compared with:
+// the same number of weeks right before it, every one of them whole.
+func PreviousPeriod(weeks int, now time.Time, loc *time.Location) Period {
+	return weeksBefore(weeks, weekStart(now, loc).AddDate(0, 0, -7*(weeks-1)))
+}
 
 func all() Params { return Params{Period: p4()} }
 
@@ -79,7 +85,7 @@ func deploy(mod ...func(*dataset.Deploy)) dataset.Deploy {
 func shipped(seconds float64, mod ...func(*dataset.PR)) dataset.PR {
 	at := ago(1.0 / 24)
 	return pr(append([]func(*dataset.PR){func(p *dataset.PR) {
-		p.FirstCommitAt = ptr(at.Add(-time.Duration(seconds * float64(time.Second))))
+		p.FirstCommitAt = new(at.Add(-time.Duration(seconds * float64(time.Second))))
 		p.Environments = []dataset.EnvironmentDeploy{{Environment: "prod", FirstDeployedAt: at, Route: dataset.RouteCompare}}
 	}}, mod...)...)
 }

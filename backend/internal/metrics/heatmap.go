@@ -54,10 +54,10 @@ func heatClasses() []HeatClass {
 	for s := 1; s <= len(HeatSteps)+1; s++ {
 		c := HeatClass{Step: s}
 		if s >= 2 {
-			c.From = ptr(HeatSteps[s-2])
+			c.From = new(HeatSteps[s-2])
 		}
 		if s <= len(HeatSteps) {
-			c.To = ptr(HeatSteps[s-1])
+			c.To = new(HeatSteps[s-1])
 		}
 		out = append(out, c)
 	}
@@ -70,7 +70,7 @@ func heatStep(runs, failed int) *int {
 		return nil
 	}
 	if failed == 0 {
-		return ptr(0)
+		return new(0)
 	}
 	rate, step := float64(failed)/float64(runs), 1
 	for _, cut := range HeatSteps {
@@ -78,7 +78,7 @@ func heatStep(runs, failed int) *int {
 			step++
 		}
 	}
-	return ptr(step)
+	return new(step)
 }
 
 // heatmap is a row per repo of rows, in their order, then one for the

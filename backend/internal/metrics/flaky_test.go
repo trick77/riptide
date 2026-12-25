@@ -13,7 +13,7 @@ import (
 func flakyRun(id, sha, status string, days float64, mod ...func(*dataset.Run)) dataset.Run {
 	return run(append([]func(*dataset.Run){func(r *dataset.Run) {
 		r.RunID, r.CommitSHA, r.Status = id, s(sha), s(status)
-		r.StartedAt, r.FinishedAt = agoP(days), ptr(ago(days).Add(10*time.Minute))
+		r.StartedAt, r.FinishedAt = agoP(days), new(ago(days).Add(10*time.Minute))
 	}}, mod...)...)
 }
 
@@ -151,7 +151,7 @@ func TestFlakyAcrossKindsAndOrder(t *testing.T) {
 			flakyRun("2", "a", "SUCCESS", 9),
 			flakyRun("3", "b", "FAILURE", 3),
 			flakyRun("4", "b", "SUCCESS", 3, func(r *dataset.Run) {
-				r.StartedAt, r.FinishedAt = nil, ptr(ago(3).Add(5*time.Minute))
+				r.StartedAt, r.FinishedAt = nil, new(ago(3).Add(5*time.Minute))
 			}),
 			// A release skips the tests the main build failed: no pair.
 			flakyRun("5", "c", "FAILURE", 3),
@@ -227,7 +227,7 @@ func TestFlakyComparedOnJudgedRuns(t *testing.T) {
 				if i >= 4 {
 					r.CommitSHA = nil
 				}
-				r.StartedAt, r.FinishedAt = ptr(r.StartedAt.Add(-shift)), ptr(r.FinishedAt.Add(-shift))
+				r.StartedAt, r.FinishedAt = new(r.StartedAt.Add(-shift)), new(r.FinishedAt.Add(-shift))
 				ds.Runs = append(ds.Runs, r)
 			}
 		})
@@ -254,7 +254,7 @@ func TestFlakyCompared(t *testing.T) {
 				// Each commit built twice, red first where red.
 				for j, st := range []string{status, "SUCCESS"} {
 					r := flakyRun(string(rune('a'+i))+string(rune('0'+j)), string(rune('a'+i)), st, 3-0.1*float64(j))
-					r.StartedAt, r.FinishedAt = ptr(r.StartedAt.Add(-shift)), ptr(r.FinishedAt.Add(-shift))
+					r.StartedAt, r.FinishedAt = new(r.StartedAt.Add(-shift)), new(r.FinishedAt.Add(-shift))
 					ds.Runs = append(ds.Runs, r)
 				}
 			}

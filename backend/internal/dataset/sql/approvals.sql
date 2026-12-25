@@ -101,9 +101,6 @@ prs AS (
                   max(e.author_display_name) FILTER (WHERE e.event_type = 'pr:opened'), '') AS opener_display_name,
          bool_or(e.pr_automated) AND NOT bool_or(e.person_on_bot_branch) AS automated,
          min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:merged') AS merged_at,
-         max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined') AS declined_at,
-         max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:deleted') AS deleted_at,
-         max(e.occurred_at) FILTER (WHERE e.reopened) AS last_reopened_at,
          coalesce(jsonb_agg(jsonb_build_object(
                     'at', e.occurred_at, 'event', e.event_type, 'author', coalesce(e.author, ''),
                     'display_name', coalesce(e.author_display_name, ''),
@@ -131,12 +128,6 @@ SELECT p.repo_full_name AS repo,
          OR EXISTS (SELECT 1 FROM non_human_identities n
                      WHERE n.handle IN (lower(p.opener), lower(p.opener_display_name))) AS bot,
        p.merged_at,
-       -- declined (and not reopened since) or deleted; NULL when merged or open
-       CASE
-         WHEN p.merged_at IS NOT NULL THEN NULL
-         WHEN p.deleted_at IS NOT NULL THEN p.deleted_at
-         WHEN p.declined_at IS NOT NULL AND p.declined_at >= coalesce(p.last_reopened_at, '-infinity') THEN p.declined_at
-       END AS closed_at,
        p.timeline,
        p.activity,
        -- every decline or delete and every event showing it open after one:

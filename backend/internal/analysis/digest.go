@@ -260,10 +260,10 @@ func (al *aliases) hideRepo(r string) string {
 func (al *aliases) hideSignal(s metrics.Signal) metrics.Signal {
 	s.ID = al.hideID(s.ID)
 	if s.Repo != nil {
-		s.Repo = ptr(al.hideRepo(*s.Repo))
+		s.Repo = new(al.hideRepo(*s.Repo))
 	}
 	if s.Metric != nil {
-		s.Metric = ptr(al.hideID(*s.Metric))
+		s.Metric = new(al.hideID(*s.Metric))
 	}
 	s.Facts = al.hideFacts(s.Facts)
 	ds := make([]metrics.Driver, len(s.Drivers))
@@ -274,8 +274,6 @@ func (al *aliases) hideSignal(s metrics.Signal) metrics.Signal {
 	s.Drivers = ds
 	return s
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // mandatory are the ranked signals the answer must word: the top
 // MandatoryTop that are no gate (a gate is shown as is), and the strongest

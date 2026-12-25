@@ -424,7 +424,7 @@ func perWeek(n int, p Period, start *time.Time) *float64 {
 	if start == nil || span < 1 {
 		return nil
 	}
-	return ptr(float64(n) / span)
+	return new(float64(n) / span)
 }
 
 // repoView is the per-repo view of ds over p.Period, prev over p.Previous,
@@ -648,10 +648,10 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		row.MergedWeeks = make([]*int, len(weeks))
 		for i, w := range weeks {
 			if weekGap(w.Start, w.End, argo, argoStop, nil, loc) == "" {
-				row.ReleaseWeeks[i] = ptr(weekRels[i])
+				row.ReleaseWeeks[i] = new(weekRels[i])
 			}
 			if weekGap(w.Start, w.End, bitbucket, bitbucketStop, lost, loc) == "" {
-				row.MergedWeeks[i] = ptr(r.mergedWeek[i])
+				row.MergedWeeks[i] = new(r.mergedWeek[i])
 			}
 		}
 		row.MergedPerWeek = perWeek(row.Merged, p.Period, bitbucket)
@@ -674,17 +674,17 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		}
 		row.ToProdN = len(r.waits)
 		if v, judged, fires := typicalToProd(r.waits, th); judged {
-			row.ToProd = ptr(v)
+			row.ToProd = new(v)
 			if fires && !gated[dataset.SourceArgoCD] {
 				row.Flags = append(row.Flags, RepoFlag{Key: StateSlowToProd, Tone: DotBreach, Value: v})
 			}
 		}
 		if v, judged, _ := typicalToProd(r.prevWaits, th); judged && prevProd {
-			row.ToProdPrev = ptr(v)
+			row.ToProdPrev = new(v)
 		}
 		row.PickupN = len(r.pickups)
 		if v, judged, fires := typicalPickup(r.pickups, th); judged {
-			row.Pickup = ptr(v)
+			row.Pickup = new(v)
 			if fires && !gated[dataset.SourceBitbucket] {
 				row.Flags = append(row.Flags, RepoFlag{Key: StateFirstReviewWait, Tone: DotHint, Value: v})
 			}
@@ -696,7 +696,7 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		active := slices.ContainsFunc(r.work, func(t time.Time) bool {
 			return t.Before(end) && (!released || t.After(pl.release.At) || !t.Before(recent))
 		})
-		unjudged := func(reason string) { row.Group, row.Reason = RepoGroupUnjudged, ptr(reason) }
+		unjudged := func(reason string) { row.Group, row.Reason = RepoGroupUnjudged, new(reason) }
 		switch {
 		case r.library:
 			// Never rolled out: no release to be late with.
@@ -738,8 +738,8 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		// group it decides, or nobody working on it.
 		if released && (row.Group == RepoGroupIdle || slices.Contains([]string{RepoGroupNone, RepoGroupRare,
 			RepoGroupRegular}, row.Group)) {
-			row.LastRelease = ptr(pl.release.At)
-			row.DaysSince, row.SinceLowerBound = ptr(calendarDays(pl.release.At, end)), pl.lower
+			row.LastRelease = new(pl.release.At)
+			row.DaysSince, row.SinceLowerBound = new(calendarDays(pl.release.At, end)), pl.lower
 		}
 		// Its releases read as counted: Argo CD reporting the production stage,
 		// an App known to deploy it that is no infrastructure App's only.
@@ -789,11 +789,11 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 func releasesForm(r RepoRow) *string {
 	switch {
 	case r.Releases == 0:
-		return ptr(ReleasesFormNone)
+		return new(ReleasesFormNone)
 	case r.ReleasesPerWeek != nil && *r.ReleasesPerWeek >= 1:
-		return ptr(ReleasesFormPerWeek)
+		return new(ReleasesFormPerWeek)
 	}
-	return ptr(ReleasesFormInWeeks)
+	return new(ReleasesFormInWeeks)
 }
 
 // releaseKey names a deploy of an App to an environment at an instant.
@@ -811,10 +811,7 @@ func compareRepoRows(a, b RepoRow) int {
 		return *v
 	}
 	breach := func(r RepoRow) int {
-		if slices.ContainsFunc(r.Flags, func(f RepoFlag) bool { return f.Tone == DotBreach }) {
-			return 0
-		}
-		return 1
+		return first(slices.ContainsFunc(r.Flags, func(f RepoFlag) bool { return f.Tone == DotBreach }))
 	}
 	c := cmp.Compare(g(a), g(b))
 	if c != 0 {
@@ -905,7 +902,7 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 	freq, tp := m.Delivery.Frequency, m.Throughput
 	var freqTeam *float64
 	if freq.Syncs > 0 {
-		freqTeam = ptr(freq.PerWeek)
+		freqTeam = new(freq.PerWeek)
 	}
 	out := []RepoSpread{
 		newSpread(SpreadReleases, nil, UnitPerWeek, true, rel, nil, freqTeam, freq.Releases),
@@ -929,7 +926,7 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 					if minutes, judged, fires := longBuild(h, th); judged {
 						// Drawn at the minutes it is judged on: 902 s judged as
 						// 15.0 min sits on the 15-minute mark, not past it.
-						verdict, value = DotWithin, ptr(minutes*60)
+						verdict, value = DotWithin, new(minutes*60)
 						if fires {
 							verdict = DotHint
 						}
@@ -952,7 +949,7 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 				case h.Runs >= HotspotMinRuns:
 					verdict = DotNeutral
 				}
-				succ = append(succ, dot(ptr(1-*h.FailureRate), h.Runs, judge(dataset.SourcePipeline, verdict)))
+				succ = append(succ, dot(new(1-*h.FailureRate), h.Runs, judge(dataset.SourcePipeline, verdict)))
 			}
 		}
 		var durMark, succMark *StripMark
@@ -964,11 +961,11 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 		}
 		var success *float64
 		if k.FailureRate != nil {
-			success = ptr(1 - *k.FailureRate)
+			success = new(1 - *k.FailureRate)
 		}
 		out = append(out,
-			newSpread(SpreadBuildDuration, ptr(k.Kind), UnitSeconds, false, dur, durMark, k.Duration.P50, 0),
-			newSpread(SpreadBuildSuccess, ptr(k.Kind), UnitShare, true, succ, succMark, success, 0))
+			newSpread(SpreadBuildDuration, new(k.Kind), UnitSeconds, false, dur, durMark, k.Duration.P50, 0),
+			newSpread(SpreadBuildSuccess, new(k.Kind), UnitShare, true, succ, succMark, success, 0))
 	}
 	return out
 }
@@ -1022,7 +1019,7 @@ func newSpread(key string, kind *string, unit string, higher bool, dots []spread
 			}
 			return *d.value
 		}
-		return cmp.Or(cmp.Compare(boolInt(a.apart || a.value == nil), boolInt(b.apart || b.value == nil)),
+		return cmp.Or(cmp.Compare(first(!a.apart && a.value != nil), first(!b.apart && b.value != nil)),
 			cmp.Compare(val(a), val(b)), cmp.Compare(a.repo, b.repo))
 	})
 	for _, d := range dots {
@@ -1048,17 +1045,10 @@ func newSpread(key string, kind *string, unit string, higher bool, dots []spread
 	}
 	out.Shown = len(distinct) >= 2
 	if len(distinct) == 1 && len(values) >= 2 {
-		out.Same = ptr(values[0])
+		out.Same = new(values[0])
 	}
 	out.Note = spreadNote(dots, out.Typical, team, total)
 	return out
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // spreadNote is what the team's number (team) hides, if anything: one repo
@@ -1086,7 +1076,7 @@ func spreadNote(dots []spreadDot, typical, team *float64, total int) *SpreadNote
 			}
 		}
 		if share := min(1, float64(top.n)/float64(total)); share >= SpreadDominantShare {
-			return &SpreadNote{Kind: NoteDominant, Repo: ptr(top.repo), Share: ptr(share), Of: len(vals),
+			return &SpreadNote{Kind: NoteDominant, Repo: new(top.repo), Share: new(share), Of: len(vals),
 				Additive: true}
 		}
 	}

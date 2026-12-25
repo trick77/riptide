@@ -758,7 +758,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		rt := &RepoTrace{Apps: map[string]time.Time{}}
 		for app, when := range byApp {
 			if rt.DeployedSince == nil || when.Before(*rt.DeployedSince) {
-				rt.DeployedSince = ptr(when)
+				rt.DeployedSince = new(when)
 			}
 			rt.Apps[app] = when.UTC()
 			if apps[app] == nil {

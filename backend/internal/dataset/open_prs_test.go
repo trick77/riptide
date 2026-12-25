@@ -283,7 +283,7 @@ func TestDatasetOpenPRReadySince(t *testing.T) {
 	for _, o := range d.OpenPRs {
 		byID[o.PRID] = o
 	}
-	for id, want := range map[int64]*time.Time{50: ptrTime(days(8)), 51: ptrTime(days(5)), 55: ptrTime(days(3)), 52: nil, 53: ptrTime(days(-20)), 54: nil} {
+	for id, want := range map[int64]*time.Time{50: new(days(8)), 51: new(days(5)), 55: new(days(3)), 52: nil, 53: new(days(-20)), 54: nil} {
 		o, ok := byID[id]
 		if !ok || !o.OpenedAt.Equal(days(-20)) {
 			t.Errorf("#%d = %+v", id, o)
@@ -294,5 +294,3 @@ func TestDatasetOpenPRReadySince(t *testing.T) {
 		}
 	}
 }
-
-func ptrTime(t time.Time) *time.Time { return &t }

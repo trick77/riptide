@@ -221,12 +221,7 @@ func (s *Service) history(ctx context.Context, v View, to time.Time) (metrics.Hi
 			if done[id] || (tone != metrics.ToneAttention && tone != metrics.ToneHint) {
 				continue
 			}
-			p, ok := h.Open[id]
-			if !ok {
-				p.Tone = tone
-			}
-			p.Before = r.before[id]
-			h.Open[id] = p
+			h.Open[id] = metrics.Problem{Before: r.before[id]}
 		}
 	}
 	// In a row means on the window's schedule: a run missed (failed, the
@@ -334,7 +329,7 @@ func (s *Service) run(ctx context.Context, v View, trigger string) error {
 	}
 	// From the claim on, every way out ends the row: one left running shows
 	// a spinner and is claimed, and paid for, again.
-	res := store.AnalysisResult{InputHash: &hash, RulesVersion: ptr(metrics.RulesVersion)}
+	res := store.AnalysisResult{InputHash: &hash, RulesVersion: new(metrics.RulesVersion)}
 	if res.Assessment, err = json.Marshal(a); err != nil {
 		return s.fail(ctx, log, "marshal_input", id, res, err, started)
 	}

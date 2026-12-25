@@ -74,7 +74,7 @@ func assessFixture(t *testing.T, h History) Assessment {
 		var out []dataset.OpenPR
 		for i, d := range []float64{9, 10, 12, 14} {
 			out = append(out, openPR(func(o *dataset.OpenPR) {
-				o.PRID, o.OpenedAt, o.ReadyAt, o.LastEventAt = int64(30+i), before(end, d), ptr(before(end, d)), before(end, 1)
+				o.PRID, o.OpenedAt, o.ReadyAt, o.LastEventAt = int64(30+i), before(end, d), new(before(end, d)), before(end, 1)
 				o.ReadySince = o.ReadyAt
 			}))
 		}
@@ -87,7 +87,7 @@ func assessFixture(t *testing.T, h History) Assessment {
 			at := before(end, float64(3+i))
 			out = append(out, run(func(r *dataset.Run) {
 				r.Repo, r.PipelineName, r.RunID = s(repo), repo+"/master", fmt.Sprintf("%s-%d", repo, i)
-				r.StartedAt, r.FinishedAt, r.DurationS = &at, ptr(at.Add(time.Duration(secs)*time.Second)), n(secs)
+				r.StartedAt, r.FinishedAt, r.DurationS = &at, new(at.Add(time.Duration(secs)*time.Second)), n(secs)
 			}))
 		}
 		return out
@@ -98,19 +98,17 @@ func assessFixture(t *testing.T, h History) Assessment {
 			ready := before(end, float64(2+i%10))
 			out = append(out, pr(func(p *dataset.PR) {
 				p.Repo, p.PRID = repo, int64(100+i)
-				p.OpenedAt, p.ReadyAt, p.FirstCommitAt = &ready, &ready, ptr(ready.Add(-time.Hour))
-				p.ApprovedAt, p.FirstReviewAt = ptr(ready.Add(review)), ptr(ready.Add(review))
-				p.MergedAt = ptr(ready.Add(review + time.Hour))
+				p.OpenedAt, p.ReadyAt, p.FirstCommitAt = &ready, &ready, new(ready.Add(-time.Hour))
+				p.ApprovedAt, p.FirstReviewAt = new(ready.Add(review)), new(ready.Add(review))
+				p.MergedAt = new(ready.Add(review + time.Hour))
 			}))
 		}
 		return out
 	}
 	mk := func(p Period, review time.Duration) *dataset.Dataset {
 		return data(func(ds *dataset.Dataset) {
-			ds.Meta.From, ds.Meta.To = p.From, p.To
-			ds.Meta.DataStart = dataset.SourceTimes{Bitbucket: agoP(200), Pipeline: agoP(200), ArgoCD: agoP(200), Noergler: agoP(200)}
-			ds.Meta.BuildDataFrom, ds.Meta.BuildTypeFrom = agoP(200), agoP(200)
-			ds.Meta.DataEnd.ArgoCD = ptr(before(cur.To, 10))
+			covered(ds, p)
+			ds.Meta.DataEnd.ArgoCD = new(before(cur.To, 10))
 			ds.OpenPRs = jam(p.To)
 			ds.Runs = slices.Concat(runs(p.To, "kasse/kasse-web", 1500), runs(p.To, "kasse/kasse-api", 300),
 				runs(p.To, "kasse/kasse-cli", 200))
@@ -188,8 +186,8 @@ func TestCalmOnlyWhenJudgeable(t *testing.T) {
 			for i, repo := range repos {
 				at := p.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
 				ds.PRs = append(ds.PRs, pr(func(x *dataset.PR) {
-					x.Repo, x.PRID, x.MergedAt, x.OpenedAt, x.ReadyAt = repo, int64(i+1), &at, ptr(at.Add(-time.Hour)), ptr(at.Add(-time.Hour))
-					x.FirstCommitAt, x.FirstReviewAt, x.ApprovedAt = ptr(at.Add(-2*time.Hour)), ptr(at.Add(-time.Hour)), ptr(at.Add(-time.Hour))
+					x.Repo, x.PRID, x.MergedAt, x.OpenedAt, x.ReadyAt = repo, int64(i+1), &at, new(at.Add(-time.Hour)), new(at.Add(-time.Hour))
+					x.FirstCommitAt, x.FirstReviewAt, x.ApprovedAt = new(at.Add(-2*time.Hour)), new(at.Add(-time.Hour)), new(at.Add(-time.Hour))
 				}))
 			}
 		})
@@ -210,19 +208,12 @@ func TestJamToneFromNotable(t *testing.T) {
 			for i := range OpenJamMin {
 				at := end.Add(-time.Duration(9+i) * 24 * time.Hour).UTC()
 				out = append(out, openPR(func(o *dataset.OpenPR) {
-					o.Repo, o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince = repo, int64(len(out)+1), at, ptr(at), ptr(at)
+					o.Repo, o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince = repo, int64(len(out)+1), at, new(at), new(at)
 					o.LastEventAt = end.Add(-24 * time.Hour).UTC()
 				}))
 			}
 		}
 		return out
-	}
-	mk := func(p Period, open []dataset.OpenPR) *dataset.Dataset {
-		return data(func(ds *dataset.Dataset) {
-			ds.Meta.From, ds.Meta.To = p.From, p.To
-			ds.Meta.DataStart = dataset.SourceTimes{Bitbucket: agoP(200), Pipeline: agoP(200), ArgoCD: agoP(200), Noergler: agoP(200)}
-			ds.OpenPRs = open
-		})
 	}
 	for _, c := range []struct {
 		name  string
@@ -232,7 +223,7 @@ func TestJamToneFromNotable(t *testing.T) {
 		{"one more", []string{"kasse/kasse-api"}, ToneHint},
 		{"two more", []string{"kasse/kasse-api", "portal/portal-web"}, ToneAttention},
 	} {
-		a := Assess(mk(cur, jammed(cur.To, c.repos...)), mk(prev, nil), Params{Period: cur, Previous: prev}, History{})
+		a := Assess(openPRData(cur, jammed(cur.To, c.repos...)), openPRData(prev, nil), Params{Period: cur, Previous: prev}, History{})
 		for _, repo := range c.repos {
 			if s := signal(a, "pr_jam:"+repo); s == nil || s.Tone != c.want {
 				t.Errorf("%s: pr_jam:%s = %+v, want %s", c.name, repo, s, c.want)
@@ -249,6 +240,14 @@ func covered(ds *dataset.Dataset, p Period) {
 	ds.Meta.BuildDataFrom, ds.Meta.BuildTypeFrom = agoP(200), agoP(200)
 }
 
+// openPRData is a covered period of open PRs only.
+func openPRData(p Period, open []dataset.OpenPR) *dataset.Dataset {
+	return data(func(ds *dataset.Dataset) {
+		covered(ds, p)
+		ds.OpenPRs = open
+	})
+}
+
 // The assessment reads every repo, not the page's top rows: a repo that
 // stopped failing more ranks below nine wasting more, and is resolved.
 func TestResolvedPastTheCut(t *testing.T) {
@@ -263,7 +262,7 @@ func TestResolvedPastTheCut(t *testing.T) {
 			}
 			out = append(out, run(func(r *dataset.Run) {
 				r.Repo, r.PipelineName, r.RunID = s(repo), repo+"/master", fmt.Sprintf("%s-%d", repo, i)
-				r.StartedAt, r.FinishedAt, r.DurationS, r.Status = &at, ptr(at.Add(10*time.Minute)), n(600), s(status)
+				r.StartedAt, r.FinishedAt, r.DurationS, r.Status = &at, new(at.Add(10*time.Minute)), n(600), s(status)
 			}))
 		}
 		return out
@@ -279,7 +278,7 @@ func TestResolvedPastTheCut(t *testing.T) {
 	}
 	h := History{Runs: 1, Seen: map[string]int{"failing_more:main:kasse/kasse-api": 1},
 		Latest: map[string]string{"failing_more:main:kasse/kasse-api": ToneAttention},
-		Open:   map[string]Problem{"failing_more:main:kasse/kasse-api": {Tone: ToneAttention, Before: ptr(0.0)}}}
+		Open:   map[string]Problem{"failing_more:main:kasse/kasse-api": {Before: new(0.0)}}}
 	a := Assess(mk(cur), mk(prev), Params{Period: cur, Previous: prev}, h)
 	if s := signal(a, "resolved:failing_more:main:kasse/kasse-api"); s == nil || len(s.Facts) != 1 {
 		t.Errorf("resolution past the cut = %+v", s)
@@ -299,7 +298,7 @@ func TestResolvedPastTheCut(t *testing.T) {
 	}
 	// A kind dropped since (steady_slow) resolves nothing.
 	h = History{Runs: 1, Latest: map[string]string{"steady_slow:main:kasse/kasse-api": ToneAttention},
-		Open: map[string]Problem{"steady_slow:main:kasse/kasse-api": {Tone: ToneAttention, Before: ptr(600.0)}}}
+		Open: map[string]Problem{"steady_slow:main:kasse/kasse-api": {Before: new(600.0)}}}
 	a = Assess(mk(cur), mk(prev), Params{Period: cur, Previous: prev}, h)
 	if s := signal(a, "resolved:steady_slow:main:kasse/kasse-api"); s != nil {
 		t.Errorf("a dropped kind resolved: %+v", s)
@@ -309,21 +308,15 @@ func TestResolvedPastTheCut(t *testing.T) {
 // Every repo with an open PR is active, past the open section's top rows.
 func TestActivePastTheOpenCut(t *testing.T) {
 	cur, prev := ClosedPeriod(4, now, zurich), ClosedPrevious(4, now, zurich)
-	mk := func(p Period, open []dataset.OpenPR) *dataset.Dataset {
-		return data(func(ds *dataset.Dataset) {
-			covered(ds, p)
-			ds.OpenPRs = open
-		})
-	}
 	var open []dataset.OpenPR
 	for i := range 10 {
 		at := cur.To.Add(-48 * time.Hour).UTC()
 		open = append(open, openPR(func(o *dataset.OpenPR) {
-			o.Repo, o.PRID, o.OpenedAt, o.ReadyAt, o.LastEventAt = fmt.Sprintf("kasse/r%d", i), int64(i+1), at, ptr(at), at
+			o.Repo, o.PRID, o.OpenedAt, o.ReadyAt, o.LastEventAt = fmt.Sprintf("kasse/r%d", i), int64(i+1), at, new(at), at
 			o.ReadySince = o.ReadyAt
 		}))
 	}
-	a := Assess(mk(cur, open), mk(prev, nil), Params{Period: cur, Previous: prev}, History{})
+	a := Assess(openPRData(cur, open), openPRData(prev, nil), Params{Period: cur, Previous: prev}, History{})
 	if a.Active != 10 {
 		t.Errorf("active = %d, want 10", a.Active)
 	}
@@ -339,9 +332,9 @@ func TestMergedPerWeekCountsEveryMerge(t *testing.T) {
 			for i := range 12 {
 				at := p.To.Add(-time.Duration(2+i) * 24 * time.Hour).UTC()
 				ds.PRs = append(ds.PRs, pr(func(x *dataset.PR) {
-					x.PRID, x.MergedAt, x.OpenedAt = int64(i+1), &at, ptr(at.Add(-time.Hour))
-					x.FirstCommitAt, x.ReadyAt = ptr(at.Add(-2*time.Hour)), ptr(at.Add(-time.Hour))
-					x.FirstReviewAt, x.ApprovedAt = ptr(at.Add(-30*time.Minute)), ptr(at.Add(-30*time.Minute))
+					x.PRID, x.MergedAt, x.OpenedAt = int64(i+1), &at, new(at.Add(-time.Hour))
+					x.FirstCommitAt, x.ReadyAt = new(at.Add(-2*time.Hour)), new(at.Add(-time.Hour))
+					x.FirstReviewAt, x.ApprovedAt = new(at.Add(-30*time.Minute)), new(at.Add(-30*time.Minute))
 					if i < 4 {
 						x.OpenedAt = nil
 					}
@@ -350,7 +343,7 @@ func TestMergedPerWeekCountsEveryMerge(t *testing.T) {
 			for i := range 3 {
 				at := p.To.Add(-48 * time.Hour).UTC()
 				ds.OpenPRs = append(ds.OpenPRs, openPR(func(o *dataset.OpenPR) {
-					o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(50+i), at, ptr(at), ptr(at), at
+					o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(50+i), at, new(at), new(at), at
 				}))
 			}
 		})
@@ -385,16 +378,10 @@ func TestNewJamAgainstZero(t *testing.T) {
 	for i := range OpenJamMin {
 		at := cur.To.Add(-time.Duration(9+i) * 24 * time.Hour).UTC()
 		open = append(open, openPR(func(o *dataset.OpenPR) {
-			o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(i+1), at, ptr(at), ptr(at), cur.To.Add(-24*time.Hour).UTC()
+			o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.LastEventAt = int64(i+1), at, new(at), new(at), cur.To.Add(-24*time.Hour).UTC()
 		}))
 	}
-	mk := func(p Period, open []dataset.OpenPR) *dataset.Dataset {
-		return data(func(ds *dataset.Dataset) {
-			covered(ds, p)
-			ds.OpenPRs = open
-		})
-	}
-	a := Assess(mk(cur, open), mk(prev, nil), Params{Period: cur, Previous: prev}, History{})
+	a := Assess(openPRData(cur, open), openPRData(prev, nil), Params{Period: cur, Previous: prev}, History{})
 	jam := signal(a, "pr_jam:kasse/kasse-api")
 	if jam == nil {
 		t.Fatalf("no jam: %+v", a.Signals)
@@ -403,8 +390,8 @@ func TestNewJamAgainstZero(t *testing.T) {
 		t.Errorf("open_long = %+v, want against 0, worse", l)
 	}
 	// Bitbucket heard of only within the previous period: no comparison.
-	late := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = ptr(prev.From.Add(24 * time.Hour)) }
-	cd, pd := mk(cur, open), mk(prev, nil)
+	late := func(ds *dataset.Dataset) { ds.Meta.DataStart.Bitbucket = new(prev.From.Add(24 * time.Hour)) }
+	cd, pd := openPRData(cur, open), openPRData(prev, nil)
 	late(cd)
 	late(pd)
 	a = Assess(cd, pd, Params{Period: cur, Previous: prev}, History{})
@@ -419,18 +406,18 @@ func TestNewJamAgainstZero(t *testing.T) {
 
 func TestAssessHistory(t *testing.T) {
 	open := map[string]Problem{
-		"pr_jam:kasse/kasse-api":            {Tone: ToneAttention},
-		"failing_more:main:kasse/kasse-cli": {Tone: ToneAttention, Before: ptr(0.0)},
-		"slower_build:main:kasse/kasse-x":   {Tone: ToneAttention, Before: ptr(300.0)}, // no runs now
+		"pr_jam:kasse/kasse-api":            {},
+		"failing_more:main:kasse/kasse-cli": {Before: new(0.0)},
+		"slower_build:main:kasse/kasse-x":   {Before: new(300.0)}, // no runs now
 		// raised when kasse-web built in 1000 s: as slow as last period now,
 		// still half as slow again as before, not resolved
-		"slower_build:main:kasse/kasse-web": {Tone: ToneAttention, Before: ptr(1000.0)},
+		"slower_build:main:kasse/kasse-web": {Before: new(1000.0)},
 		// raised before it was known what it was before: never resolved
-		"failing_more:main:kasse/kasse-api": {Tone: ToneAttention},
+		"failing_more:main:kasse/kasse-api": {},
 	}
 	latest := map[string]string{"change:within_day": ToneGood} // a gone improvement is no news
-	for id, p := range open {
-		latest[id] = p.Tone
+	for id := range open {
+		latest[id] = ToneAttention
 	}
 	a := assessFixture(t, History{Seen: map[string]int{"pr_jam:kasse/kasse-api": 2}, Latest: latest, Open: open})
 	if s := signal(a, "pr_jam:kasse/kasse-api"); s == nil || s.Seen != 2 {
@@ -461,12 +448,12 @@ func TestAssessHistory(t *testing.T) {
 // previous period gone bad, and is never resolved, however many periods it
 // stays there. Back at the value before, it is.
 func TestResolvedOnlyWhenBack(t *testing.T) {
-	same := Change{Verdict: ChangeSame, Directed: true, Magnitude: ptr(MagnitudeSame), Score: ptr(0.0), Prev: ptr(150.0)}
-	better := Change{Verdict: ChangeBetter, Directed: true, Magnitude: ptr(MagnitudeNotable), Score: ptr(0.5), Prev: ptr(150.0)}
+	same := Change{Verdict: ChangeSame, Directed: true, Magnitude: new(MagnitudeSame), Score: new(0.0), Prev: new(150.0)}
+	better := Change{Verdict: ChangeBetter, Directed: true, Magnitude: new(MagnitudeNotable), Score: new(0.5), Prev: new(150.0)}
 	resolved := func(v float64, c Change) bool {
 		a := &assessor{gaps: map[string]bool{},
-			h:    History{Open: map[string]Problem{"change:lead_time": {Tone: ToneAttention, Before: ptr(100.0)}}},
-			team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, ptr(v), c}}}
+			h:    History{Open: map[string]Problem{"change:lead_time": {Before: new(100.0)}}},
+			team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, new(v), c}}}
 		a.changeSignals()
 		a.resolvedSignals()
 		return signal(Assessment{Signals: a.out}, "resolved:change:lead_time") != nil
@@ -493,7 +480,7 @@ func TestJamResolvesClearlyBelow(t *testing.T) {
 		add := func(days float64, last float64, unk bool) {
 			at := cur.To.Add(-time.Duration(days * float64(24*time.Hour))).UTC()
 			out = append(out, openPR(func(o *dataset.OpenPR) {
-				o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.Unknown = int64(len(out)+1), at, ptr(at), ptr(at), unk
+				o.PRID, o.OpenedAt, o.ReadyAt, o.ReadySince, o.Unknown = int64(len(out)+1), at, new(at), new(at), unk
 				o.LastEventAt = cur.To.Add(-time.Duration(last * float64(24*time.Hour))).UTC()
 			}))
 		}
@@ -520,11 +507,9 @@ func TestJamResolvesClearlyBelow(t *testing.T) {
 		{"its PRs inactive now", 0, 0, 4, false},
 		{"two of them left, one unknown", 1, 1, 0, true},
 	} {
-		mk := func(p Period, o []dataset.OpenPR) *dataset.Dataset {
-			return data(func(ds *dataset.Dataset) { covered(ds, p); ds.OpenPRs = o })
-		}
-		h := History{Open: map[string]Problem{"pr_jam:kasse/kasse-api": {Tone: ToneAttention}}}
-		a := Assess(mk(cur, open(c.long, c.unknown, c.inactive)), mk(prev, open(4, 0, 0)), Params{Period: cur, Previous: prev}, h)
+		h := History{Open: map[string]Problem{"pr_jam:kasse/kasse-api": {}}}
+		a := Assess(openPRData(cur, open(c.long, c.unknown, c.inactive)), openPRData(prev, open(4, 0, 0)),
+			Params{Period: cur, Previous: prev}, h)
 		if s := signal(a, "resolved:pr_jam:kasse/kasse-api"); (s != nil) != c.want {
 			t.Errorf("%s: resolved %v, want %v", c.name, s != nil, c.want)
 		}
@@ -536,10 +521,10 @@ func TestJamResolvesClearlyBelow(t *testing.T) {
 // trade-off holding the gain back.
 func TestChangeSignalsSymmetric(t *testing.T) {
 	ch := func(verdict, mag string, score float64) Change {
-		return Change{Verdict: verdict, Directed: true, Magnitude: ptr(mag), Score: ptr(score), Prev: ptr(1.0)}
+		return Change{Verdict: verdict, Directed: true, Magnitude: new(mag), Score: new(score), Prev: new(1.0)}
 	}
 	team := func(metric string, c Change) teamChange {
-		return teamChange{metric, metric, UnitSeconds, dataset.SourceBitbucket, ptr(2.0), c}
+		return teamChange{metric, metric, UnitSeconds, dataset.SourceBitbucket, new(2.0), c}
 	}
 	a := &assessor{gaps: map[string]bool{}, team: []teamChange{
 		team("lead_time", ch(ChangeBetter, MagnitudeMinor, 0.2)),
@@ -547,8 +532,8 @@ func TestChangeSignalsSymmetric(t *testing.T) {
 		team("review_time", ch(ChangeBetter, MagnitudeNotable, 0.4)),
 		team("wip_weeks", ch(ChangeWorse, MagnitudeMinor, -0.2)),
 		team("merged_per_week", ch(ChangeBetter, MagnitudeSame, 0)),
-		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, ptr(2.0), ch(ChangeBetter, MagnitudeNotable, 0.3)},
-		{"deploy_success", "deploy_success", UnitShare, dataset.SourceArgoCD, ptr(0.8), ch(ChangeWorse, MagnitudeNotable, -0.4)},
+		{"deploy_frequency", "deploy_per_week", UnitPerWeek, dataset.SourceArgoCD, new(2.0), ch(ChangeBetter, MagnitudeNotable, 0.3)},
+		{"deploy_success", "deploy_success", UnitShare, dataset.SourceArgoCD, new(0.8), ch(ChangeWorse, MagnitudeNotable, -0.4)},
 	}}
 	a.changeSignals()
 	rank(a.out)
@@ -587,10 +572,10 @@ func TestSeries(t *testing.T) {
 	a.p.Period.Weeks = []Week{week(7), week(14)}
 	// Argo CD reported from the period's first Wednesday on: the previous
 	// week is no week of zero releases, the one it started in counts.
-	a.m.Meta.DataStart.ArgoCD = ptr(w0.AddDate(0, 0, 9))
+	a.m.Meta.DataStart.ArgoCD = new(w0.AddDate(0, 0, 9))
 	a.m.Delivery.Frequency.Weeks = []DeployWeek{{Release: 2}, {Release: 3, Sync: 4}}
 	a.pm.Delivery.Frequency.Weeks = []DeployWeek{{Release: 0}}
-	a.m.Build.Kinds = []BuildStats{{Kind: "feature", Weekly: []*float64{ptr(0.9), nil}}}
+	a.m.Build.Kinds = []BuildStats{{Kind: "feature", Weekly: []*float64{new(0.9), nil}}}
 	vals := func(xs []*float64) []any {
 		out := []any{}
 		for _, x := range xs {
@@ -618,10 +603,10 @@ func TestSeries(t *testing.T) {
 // A worsening an earlier assessment raised that is a gain now, back where
 // it was, is resolved, told once: no good change beside the resolution.
 func TestResolvedGainToldOnce(t *testing.T) {
-	c := Change{Verdict: ChangeBetter, Directed: true, Magnitude: ptr(MagnitudeNotable), Score: ptr(0.6), Prev: ptr(3.0)}
+	c := Change{Verdict: ChangeBetter, Directed: true, Magnitude: new(MagnitudeNotable), Score: new(0.6), Prev: new(3.0)}
 	a := &assessor{gaps: map[string]bool{},
-		h:    History{Open: map[string]Problem{"change:lead_time": {Tone: ToneAttention, Before: ptr(2.0)}}},
-		team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, ptr(2.0), c}}}
+		h:    History{Open: map[string]Problem{"change:lead_time": {Before: new(2.0)}}},
+		team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, new(2.0), c}}}
 	a.changeSignals()
 	a.resolvedSignals()
 	if len(a.out) != 1 || a.out[0].ID != "resolved:change:lead_time" {
@@ -646,10 +631,10 @@ func TestSeenPerTone(t *testing.T) {
 
 // A worsening still worse, only no longer notably, is not done.
 func TestStillWorseNotResolved(t *testing.T) {
-	c := Change{Verdict: ChangeWorse, Directed: true, Magnitude: ptr(MagnitudeMinor), Score: ptr(-0.2), Prev: ptr(3.0)}
+	c := Change{Verdict: ChangeWorse, Directed: true, Magnitude: new(MagnitudeMinor), Score: new(-0.2), Prev: new(3.0)}
 	a := &assessor{gaps: map[string]bool{},
-		h:    History{Open: map[string]Problem{"change:lead_time": {Tone: ToneAttention, Before: ptr(3.5)}}},
-		team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, ptr(3.5), c}}}
+		h:    History{Open: map[string]Problem{"change:lead_time": {Before: new(3.5)}}},
+		team: []teamChange{{"lead_time", "lead_time_p50", UnitSeconds, dataset.SourceArgoCD, new(3.5), c}}}
 	a.changeSignals()
 	a.resolvedSignals()
 	if len(a.out) != 0 {

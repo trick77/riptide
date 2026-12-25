@@ -15,7 +15,7 @@ func weekRuns(repo string, at time.Time, count, red int, status string, d int64)
 	for i := range count {
 		out = append(out, run(func(r *dataset.Run) {
 			r.Repo, r.PipelineName, r.RunID = s(repo), repo+"/master", fmt.Sprint(at.Unix(), i)
-			r.StartedAt, r.FinishedAt, r.DurationS = ptr(at.Add(-time.Minute)), ptr(at), n(d)
+			r.StartedAt, r.FinishedAt, r.DurationS = new(at.Add(-time.Minute)), new(at), n(d)
 			if i < red {
 				r.Status = s(status)
 			}
@@ -61,7 +61,7 @@ func TestHeatmap(t *testing.T) {
 		// a run of an unseen commit, named by its pipeline: kasse/a's row
 		ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
 			r.Repo, r.PipelineName, r.RunID = nil, "a/master", "nil-repo"
-			r.StartedAt, r.FinishedAt, r.DurationS = ptr(mid(3).Add(-time.Minute)), ptr(mid(3)), n(100)
+			r.StartedAt, r.FinishedAt, r.DurationS = new(mid(3).Add(-time.Minute)), new(mid(3)), n(100)
 		}))
 		ds.Runs = append(ds.Runs, weekRuns("kasse/a", mid(2), 5, 1, "UNSTABLE", 100)...)
 		ds.Runs = append(ds.Runs, weekRuns("kasse/a", mid(1), 5, 2, "Failed", 100)...)
@@ -93,12 +93,12 @@ func TestHeatmap(t *testing.T) {
 		}
 	}
 	a, bb, c := heatRowOf(k, "kasse/a"), heatRowOf(k, "kasse/b"), heatRowOf(k, "kasse/c")
-	expectCell(t, "a KW 46", a.Weeks[3], 10, 1, ptr(2))
-	expectCell(t, "a KW 45", a.Weeks[2], 5, 1, ptr(3))
-	expectCell(t, "a KW 44", a.Weeks[1], 5, 2, ptr(4))
+	expectCell(t, "a KW 46", a.Weeks[3], 10, 1, new(2))
+	expectCell(t, "a KW 45", a.Weeks[2], 5, 1, new(3))
+	expectCell(t, "a KW 44", a.Weeks[1], 5, 2, new(4))
 	expectCell(t, "a KW 43", a.Weeks[0], 2, 2, nil)
-	expectCell(t, "b KW 46", bb.Weeks[3], 11, 1, ptr(1))
-	expectCell(t, "b KW 45", bb.Weeks[2], 3, 0, ptr(0))
+	expectCell(t, "b KW 46", bb.Weeks[3], 11, 1, new(1))
+	expectCell(t, "b KW 45", bb.Weeks[2], 3, 0, new(0))
 	expectCell(t, "b KW 44", bb.Weeks[1], 2, 0, nil)
 	expectCell(t, "b KW 43", bb.Weeks[0], 0, 0, nil)
 	expectCell(t, "c KW 46", c.Weeks[3], 1, 0, nil)
@@ -126,24 +126,24 @@ func TestHeatmapWeeksAsWeekly(t *testing.T) {
 		// started on Sunday, ended on Monday: the Monday's week
 		ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
 			r.RunID, r.Status = "straddle", s("FAILURE")
-			r.StartedAt, r.FinishedAt, r.DurationS = ptr(monday.Add(-20*time.Minute)), ptr(monday.Add(10*time.Minute)), n(1800)
+			r.StartedAt, r.FinishedAt, r.DurationS = new(monday.Add(-20*time.Minute)), new(monday.Add(10*time.Minute)), n(1800)
 		}))
 		ds.Runs = append(ds.Runs, weekRuns("kasse/kasse-api", monday.Add(time.Hour), 3, 0, "", 100)...)
 		// still running when the period's data was read: its start
 		ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
 			r.RunID, r.FinishedAt = "open", nil
-			r.StartedAt = ptr(p.Weeks[3].Start.Add(time.Hour))
+			r.StartedAt = new(p.Weeks[3].Start.Add(time.Hour))
 		}))
 		// its event arrived in the period, it ended before: no week
 		ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
 			r.RunID, r.Status = "early", s("FAILURE")
-			r.StartedAt, r.FinishedAt = ptr(p.From.Add(-2*time.Hour)), ptr(p.From.Add(-time.Hour))
+			r.StartedAt, r.FinishedAt = new(p.From.Add(-2*time.Hour)), new(p.From.Add(-time.Hour))
 		}))
 	})
 	b := buildAlone(ds, p, filter{})
 	k := kindOf(b.Hotspots, KindMain)
 	api := heatRowOf(k, "kasse/kasse-api")
-	expectCell(t, "straddle week", api.Weeks[2], 4, 1, ptr(3))
+	expectCell(t, "straddle week", api.Weeks[2], 4, 1, new(3))
 	expectCell(t, "week before", api.Weeks[1], 0, 0, nil)
 	expectCell(t, "open run", api.Weeks[3], 1, 0, nil)
 	for w := range p.Weeks {
@@ -181,7 +181,7 @@ func TestHeatmapOtherRepos(t *testing.T) {
 			}
 			ds.Runs = append(ds.Runs, weekRuns(fmt.Sprintf("kasse/r%d", i), mid, count, red, "FAILURE", d)...)
 		}
-		ds.Meta.BuildDataFrom = ptr(p.Weeks[2].Start)
+		ds.Meta.BuildDataFrom = new(p.Weeks[2].Start)
 	})
 	b := buildAlone(ds, p, filter{})
 	k := kindOf(b.Hotspots, KindMain)
@@ -192,7 +192,7 @@ func TestHeatmapOtherRepos(t *testing.T) {
 	if !other.Other || other.Repo != "" {
 		t.Errorf("last row = %+v", other)
 	}
-	expectCell(t, "other repos", other.Weeks[2], 6, 6, ptr(4))
+	expectCell(t, "other repos", other.Weeks[2], 6, 6, new(4))
 	// Weeks before the run data are unknown, not empty; a week with runs
 	// never is.
 	if b.GapWeeks != 2 || !other.Weeks[0].NoData || !other.Weeks[1].NoData || other.Weeks[2].NoData || other.Weeks[3].NoData {
@@ -222,8 +222,8 @@ func TestHeatStep(t *testing.T) {
 		runs, failed int
 		want         *int
 	}{
-		{0, 0, nil}, {2, 1, nil}, {3, 0, ptr(0)}, {30, 2, ptr(1)}, {10, 1, ptr(2)}, {20, 3, ptr(2)},
-		{5, 1, ptr(3)}, {40, 15, ptr(3)}, {5, 2, ptr(4)}, {3, 3, ptr(4)},
+		{0, 0, nil}, {2, 1, nil}, {3, 0, new(0)}, {30, 2, new(1)}, {10, 1, new(2)}, {20, 3, new(2)},
+		{5, 1, new(3)}, {40, 15, new(3)}, {5, 2, new(4)}, {3, 3, new(4)},
 	} {
 		got := heatStep(c.runs, c.failed)
 		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {

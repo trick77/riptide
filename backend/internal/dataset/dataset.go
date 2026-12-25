@@ -384,7 +384,6 @@ type Approval struct {
 	Opener            string     `db:"opener"`
 	OpenerDisplayName string     `db:"opener_display_name"`
 	MergedAt          *time.Time `db:"merged_at"`
-	ClosedAt          *time.Time `db:"closed_at"`
 	// ApprovedAt is the first approval by a person other than the author.
 	ApprovedAt *time.Time `db:"-"`
 	// Spans are the times a person's approval stood on it, oldest first:
@@ -454,7 +453,7 @@ func approved(as []Approval, automated func(login, displayName string) bool) {
 			at := e.At.UTC()
 			who := strings.ToLower(e.Author)
 			if e.Event == "pr:reviewer:approved" && a.ApprovedAt == nil && person(e.Author, e.DisplayName, e.Bot) {
-				a.ApprovedAt = ptr(at)
+				a.ApprovedAt = new(at)
 			}
 			switch {
 			case e.Approvers != nil:
@@ -502,9 +501,9 @@ func approved(as []Approval, automated func(login, displayName string) bool) {
 func spanned(spans []ApprovalSpan, open *time.Time, on bool, at time.Time) ([]ApprovalSpan, *time.Time) {
 	switch {
 	case on && open == nil:
-		return spans, ptr(at)
+		return spans, new(at)
 	case !on && open != nil:
-		return append(spans, ApprovalSpan{From: *open, To: ptr(at)}), nil
+		return append(spans, ApprovalSpan{From: *open, To: new(at)}), nil
 	}
 	return spans, open
 }
@@ -522,14 +521,10 @@ func (a Approval) ClosedBy(t time.Time) bool {
 	if a.MergedAt != nil && a.MergedAt.Before(t) {
 		return true
 	}
-	if len(a.Closes) == 0 {
-		// Built without its events (a test's row): its close as of now.
-		return a.ClosedAt != nil && a.ClosedAt.Before(t)
-	}
 	var closed *time.Time
 	for _, c := range a.Closes {
 		if c.Before(t) {
-			closed = ptr(c)
+			closed = new(c)
 		}
 	}
 	return closed != nil && !slices.ContainsFunc(a.Reopens, func(r time.Time) bool { return r.After(*closed) && r.Before(t) })
@@ -540,7 +535,7 @@ func (a Approval) ClosedBy(t time.Time) bool {
 func (a Approval) ApprovedSince(t time.Time) *time.Time {
 	for _, s := range a.Spans {
 		if s.From.Before(t) && (s.To == nil || !s.To.Before(t)) {
-			return ptr(s.From)
+			return new(s.From)
 		}
 	}
 	return nil
@@ -551,7 +546,7 @@ func (a Approval) LastActivity(t time.Time) *time.Time {
 	var out *time.Time
 	for _, at := range a.Activity {
 		if at.Before(t) {
-			out = ptr(at)
+			out = new(at)
 		}
 	}
 	return out
@@ -711,9 +706,6 @@ type PR struct {
 	LinesAdded   *int64 `json:"lines_added" db:"lines_added"`
 	LinesRemoved *int64 `json:"lines_removed" db:"lines_removed"`
 	FilesChanged *int64 `json:"files_changed" db:"files_changed"`
-	// TargetBranch is the branch it was merged (or opened) into, lowercased;
-	// nil when the payload names none.
-	TargetBranch *string `json:"target_branch" db:"target_branch"`
 	// OffTrunk: merged into another branch than the repo's trunk (master,
 	// main, or the branch most of its PRs go into; several when tied): a
 	// feature or umbrella branch. Merged work all the same (a PR is a PR,
@@ -848,7 +840,7 @@ func ownFirstCommit(pr *PR, automated func(login, displayName string) bool) {
 			continue
 		}
 		if first == nil || p.First.Before(*first) {
-			first = ptr(p.First.UTC())
+			first = new(p.First.UTC())
 		}
 	}
 	if first != nil {
@@ -1315,7 +1307,7 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		// A branch named after its ticket (KAS-12-login) is a feature's, on
 		// read: change_type is stored at ingest as "other".
 		if pr := &d.PRs[i]; pr.ChangeType != nil && *pr.ChangeType == "other" && parse.TicketBranch(pr.SourceRef) {
-			pr.ChangeType = ptr("feature")
+			pr.ChangeType = new("feature")
 		}
 	}
 	for i := range d.OpenPRs {
@@ -1435,14 +1427,12 @@ func pipelineRepos(ctx context.Context, tx pgx.Tx, d *Dataset, team string) erro
 		}
 		for repo := range bySlug[head] {
 			project, _, _ := strings.Cut(repo, "/")
-			r.Repo, r.Project = ptr(repo), ptr(project)
+			r.Repo, r.Project = new(repo), new(project)
 			r.GitOps = slices.Contains(d.GitOpsRepos, repo)
 		}
 	}
 	return nil
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func deref(s *string) string {
 	if s == nil {
@@ -1470,7 +1460,9 @@ func loadSilences(ctx context.Context, tx pgx.Tx, team string, from, now time.Ti
 	}
 	out := []Silence{}
 	for _, r := range rows {
-		if workingTime(r.From, r.To) >= SilenceMin {
+		// In UTC: the dataset knows no viewer's zone, and two working days
+		// are no instant.
+		if WorkingTime(r.From, r.To, time.UTC) >= SilenceMin {
 			out = append(out, Silence{Source: r.Source, From: r.From.UTC(), To: r.To.UTC(), UnseenRuns: int(r.UnseenRuns),
 				Lost: r.Source == SourceBitbucket && r.UnseenRuns > 0, Ongoing: r.Ongoing})
 		}
@@ -1491,30 +1483,31 @@ func inWindow(silences []Silence, from, to time.Time) []Silence {
 	return out
 }
 
-// workingTime is the part of [from, to) on Monday to Friday, in UTC: the
-// dataset knows no viewer's zone, and two working days are no instant.
-func workingTime(from, to time.Time) time.Duration {
-	from, to = from.UTC(), to.UTC()
+// WorkingTime is the part of [from, to) on Monday to Friday in loc.
+func WorkingTime(from, to time.Time, loc *time.Location) time.Duration {
+	from, to = from.In(loc), to.In(loc)
 	var out time.Duration
-	for day := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC); day.Before(to); day = day.AddDate(0, 0, 1) {
+	for day := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, loc); day.Before(to); day = day.AddDate(0, 0, 1) {
 		if wd := day.Weekday(); wd == time.Saturday || wd == time.Sunday {
 			continue
 		}
-		if s, e := later(day, from), earlier(day.AddDate(0, 0, 1), to); e.After(s) {
+		if s, e := Later(day, from), Earlier(day.AddDate(0, 0, 1), to); e.After(s) {
 			out += e.Sub(s)
 		}
 	}
 	return out
 }
 
-func later(a, b time.Time) time.Time {
+// Later is the later of two instants.
+func Later(a, b time.Time) time.Time {
 	if a.After(b) {
 		return a
 	}
 	return b
 }
 
-func earlier(a, b time.Time) time.Time {
+// Earlier is the earlier of two instants.
+func Earlier(a, b time.Time) time.Time {
 	if a.Before(b) {
 		return a
 	}
@@ -1622,7 +1615,7 @@ func classDeploys(deploys []Deploy, apps []App) {
 		}
 		d.Infra = a.Infra
 		if d.Project == nil && a.Project != nil {
-			d.Project = ptr(*a.Project)
+			d.Project = new(*a.Project)
 		}
 	}
 }

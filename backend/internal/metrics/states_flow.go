@@ -116,10 +116,10 @@ func (a *assessor) approvedWaitingState(at stateAt) []stateEval {
 	e := stateEval{key: StateApprovedWaiting, unit: UnitRepo, source: dataset.SourceBitbucket, tone: ToneHint,
 		facts: "prs", tier: tierLasting, lasting: true,
 		threshold: StateThreshold{Key: "approved_wait_days", Value: th.ApprovedWaitDays, Unit: ThresholdWorkingDays,
-			MinKey: ptr("approved_waiting_prs"), Min: ptr(th.ApprovedWaitingPRs)}}
+			MinKey: new("approved_waiting_prs"), Min: new(th.ApprovedWaitingPRs)}}
 	for _, repo := range slices.Sorted(mapsKeys(by)) {
 		r := by[repo]
-		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: ptr(r.project), Value: round1(r.wait), Count: ptr(r.n),
+		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Value: round1(r.wait), Count: new(r.n),
 			Names: []string{}}, status: unitClear}
 		switch {
 		case r.n >= th.ApprovedWaitingPRs:
@@ -197,33 +197,19 @@ func (a *assessor) mergePauseState(at stateAt) []stateEval {
 	for _, ap := range a.approvals() {
 		waits[ap.Project] = append(waits[ap.Project], ap)
 	}
-	// covered is the share of the week's working time Bitbucket reported
+	// covered is the share of a whole week's working time Bitbucket reported
 	// and the look-back holds, and whether a lost silence took working time
 	// out of it.
 	covered := func(start, end time.Time) (float64, bool) {
 		if bb == nil || !bb.Before(end) || start.Before(a.states.from) {
 			return 0, false
 		}
-		from := start
-		if bb.After(from) {
-			from = *bb
-		}
-		all := workingDays(start, end, loc)
-		if all <= 0 {
-			return 0, false
-		}
+		from := dataset.Later(start, *bb)
 		in, gap := workingDays(from, end, loc), 0.0
 		for _, s := range lost {
-			f, t := s.From, s.To
-			if f.Before(from) {
-				f = from
-			}
-			if t.After(end) {
-				t = end
-			}
-			gap += workingDays(f, t, loc)
+			gap += workingDays(dataset.Later(s.From, from), dataset.Earlier(s.To, end), loc)
 		}
-		return max(in-gap, 0) / all, gap > 0
+		return max(in-gap, 0) / workingDays(start, end, loc), gap > 0
 	}
 	count := func(ts []time.Time, start, end time.Time) int {
 		n := 0
@@ -245,13 +231,13 @@ func (a *assessor) mergePauseState(at stateAt) []stateEval {
 	e := stateEval{key: StateMergePause, unit: UnitProject, source: dataset.SourceBitbucket, tone: ToneAttention,
 		facts: "prs", tier: tierLasting, valueUnit: UnitCount, episodic: true,
 		threshold: StateThreshold{Key: "merge_pause_share", Value: th.MergePauseShare, Unit: ThresholdShare,
-			MinKey: ptr("merge_pause_waiting"), Min: ptr(th.MergePauseWaiting)}}
+			MinKey: new("merge_pause_waiting"), Min: new(th.MergePauseWaiting)}}
 	for _, p := range slices.Sorted(mapsKeys(projects)) {
 		if !a.f.inKey(p) {
 			continue
 		}
 		// A project's PRs are its repos' ("<project>/<repo>").
-		u := stateUnit{StateUnit: StateUnit{Name: p, Project: ptr(p), Names: []string{}, Query: ptr(p + "/")},
+		u := stateUnit{StateUnit: StateUnit{Name: p, Project: new(p), Names: []string{}, Query: new(p + "/")},
 			status: unitIdle}
 		unjudged := false
 		for i, w := range at.period.Weeks {
@@ -317,8 +303,8 @@ func (a *assessor) mergePauseState(at stateAt) []stateEval {
 			}
 			slices.Sort(held)
 			week := w
-			u.status, u.Value, u.Count, u.Typical = unitFires, float64(waiting), ptr(n), ptr(round1(expect))
-			u.Since, u.Week, u.Names, u.Lost = ptr(w.Start), &week, held, gap
+			u.status, u.Value, u.Count, u.Typical = unitFires, float64(waiting), new(n), new(round1(expect))
+			u.Since, u.Week, u.Names, u.Lost = new(w.Start), &week, held, gap
 			u.ongoing = i == last
 			if i == last {
 				e.tier = tierNow

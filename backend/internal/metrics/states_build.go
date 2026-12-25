@@ -54,12 +54,9 @@ func (a *assessor) botLoopState(at stateAt) []stateEval {
 			}
 		}
 		// The runs table finds a branch's builds by their pipeline's name.
-		u := stateUnit{StateUnit: StateUnit{Name: key, Project: project[key], Value: float64(best), Count: ptr(len(rs)),
-			Since: bestFirst, CISeconds: ptr(bestSecs), Names: []string{}, Query: ptr(rs[len(rs)-1].PipelineName)},
-			status: unitClear}
-		if best >= th.BotLoopFailures {
-			u.status = unitFires
-		}
+		u := stateUnit{StateUnit: StateUnit{Name: key, Project: project[key], Value: float64(best), Count: new(len(rs)),
+			Since: bestFirst, CISeconds: new(bestSecs), Names: []string{}, Query: new(rs[len(rs)-1].PipelineName)},
+			status: firesIf(best >= th.BotLoopFailures)}
 		// Still failing at the instant: the loop runs on.
 		u.ongoing = n >= th.BotLoopFailures
 		e.units = append(e.units, u)

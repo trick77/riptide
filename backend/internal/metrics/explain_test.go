@@ -10,23 +10,13 @@ import (
 	"github.com/trick77/riptide/internal/dataset"
 )
 
-func TestPreviousPeriod(t *testing.T) {
-	cur, prev := p4(), PreviousPeriod(4, now, zurich)
-	if !prev.To.Equal(cur.From) || len(prev.Weeks) != 4 || !prev.Weeks[3].End.Equal(cur.From) {
-		t.Fatalf("previous = %+v, current from %v", prev, cur.From)
-	}
-	if prev.Weeks[0].KW != cur.Weeks[0].KW-4 || !near(prev.Span, 4) {
-		t.Errorf("previous weeks = %+v, span %v", prev.Weeks, prev.Span)
-	}
-}
-
 // judge is metric{d, s}.judge, for tables of directions and scales.
 func judge(cur, prev side, d direction, s scale, incomplete bool) Change {
 	return metric{d, s}.judge(cur, prev, incomplete)
 }
 
 func TestJudge(t *testing.T) {
-	v := func(x float64) side { return side{ptr(x), true} }
+	v := func(x float64) side { return side{new(x), true} }
 	cases := []struct {
 		name       string
 		cur, prev  side
@@ -44,7 +34,7 @@ func TestJudge(t *testing.T) {
 		{"97 % to 88 % is worse", v(0.88), v(0.97), up, points, false, ChangeWorse, ""},
 		{"undirected", v(0.5), v(0.2), undirected, points, false, ChangeNone, ReasonUndirected},
 		{"incomplete first", side{nil, false}, v(1), up, relative, true, ChangeNone, ReasonIncomplete},
-		{"low sample", v(1), side{ptr(2.0), false}, up, relative, false, ChangeNone, ReasonLowSample},
+		{"low sample", v(1), side{new(2.0), false}, up, relative, false, ChangeNone, ReasonLowSample},
 		{"no value", v(1), side{nil, true}, up, relative, false, ChangeNone, ReasonNoValue},
 		{"from 0 up", v(1), v(0), up, relative, false, ChangeBetter, ""},
 		{"from 0 down", v(1), v(0), down, relative, false, ChangeWorse, ""},
@@ -70,7 +60,7 @@ func TestJudge(t *testing.T) {
 }
 
 func TestScore(t *testing.T) {
-	v := func(x float64) side { return side{ptr(x), true} }
+	v := func(x float64) side { return side{new(x), true} }
 	cases := []struct {
 		name      string
 		cur, prev side
@@ -123,7 +113,7 @@ func TestScore(t *testing.T) {
 	for _, c := range []Change{
 		judge(v(0.5), v(0.2), undirected, points, false),
 		judge(v(1), v(2), up, relative, true),
-		judge(v(1), side{ptr(2.0), false}, up, relative, false),
+		judge(v(1), side{new(2.0), false}, up, relative, false),
 		judge(v(1), side{nil, true}, up, relative, false),
 	} {
 		if c.Score != nil {
@@ -133,8 +123,8 @@ func TestScore(t *testing.T) {
 }
 
 func TestDirected(t *testing.T) {
-	v := func(x float64) side { return side{ptr(x), true} }
-	few := side{ptr(1.0), false}
+	v := func(x float64) side { return side{new(x), true} }
+	few := side{new(1.0), false}
 	for _, c := range []struct {
 		name string
 		got  Change
@@ -204,7 +194,7 @@ func fourWeeksBack(ds *dataset.Dataset) {
 		if t == nil {
 			return nil
 		}
-		return ptr(t.AddDate(0, 0, -28))
+		return new(t.AddDate(0, 0, -28))
 	}
 	for i := range ds.PRs {
 		p := &ds.PRs[i]
@@ -284,8 +274,8 @@ func TestCompareWithThePreviousPeriod(t *testing.T) {
 		return data(func(ds *dataset.Dataset) {
 			ds.Meta.BuildDataFrom, ds.Meta.BuildTypeFrom = agoP(60), typeFrom
 			for _, r := range runs("kasse/kasse-api", 12, 600, 0, "") {
-				r.StartedAt = ptr(r.StartedAt.Add(-shift))
-				r.FinishedAt = ptr(r.FinishedAt.Add(-shift))
+				r.StartedAt = new(r.StartedAt.Add(-shift))
+				r.FinishedAt = new(r.FinishedAt.Add(-shift))
 				ds.Runs = append(ds.Runs, r)
 			}
 		})
@@ -319,11 +309,11 @@ func TestCompareWithThePreviousPeriod(t *testing.T) {
 // A worsening whose number is now unknown (no PR reached production, so no
 // lead time) is not resolved: nothing says it got better.
 func TestUnknownNumberResolvesNothing(t *testing.T) {
-	same := Change{Verdict: ChangeSame, Directed: true, Magnitude: ptr(MagnitudeSame), Score: ptr(0.0), Prev: ptr(100.0)}
+	same := Change{Verdict: ChangeSame, Directed: true, Magnitude: new(MagnitudeSame), Score: new(0.0), Prev: new(100.0)}
 	resolved := func(v *float64, c Change) bool {
 		a := &assessor{
 			team: []teamChange{{metric: "lead_time", label: "lead_time_p50", unit: UnitSeconds, source: dataset.SourceArgoCD, value: v, c: c}},
-			h:    History{Open: map[string]Problem{"change:lead_time": {Tone: ToneAttention, Before: ptr(100.0)}}},
+			h:    History{Open: map[string]Problem{"change:lead_time": {Before: new(100.0)}}},
 			gaps: map[string]bool{},
 		}
 		a.resolvedSignals()
@@ -332,23 +322,11 @@ func TestUnknownNumberResolvesNothing(t *testing.T) {
 	if resolved(nil, leadTimeMetric.none(ReasonNoValue)) {
 		t.Error("an unknown lead time resolved the worsening")
 	}
-	if resolved(ptr(100.0), leadTimeMetric.none(ReasonLowSample)) {
+	if resolved(new(100.0), leadTimeMetric.none(ReasonLowSample)) {
 		t.Error("a lead time on too few commits resolved the worsening")
 	}
-	if !resolved(ptr(100.0), same) {
+	if !resolved(new(100.0), same) {
 		t.Error("a known lead time back where it was no longer resolves")
-	}
-}
-
-// No stage raises a signal: some stage always takes longest, and its share
-// is a ratio of medians over different PRs. The chain keeps the numbers.
-func TestNoStageSignals(t *testing.T) {
-	chain := Chain{Stages: []Stage{{Key: StageReview, Share: ptr(0.1)}, {Key: StageToProd, Share: ptr(0.9), Hot: true}}}
-	prev := Chain{Stages: []Stage{{Key: StageCoding, Share: ptr(0.9), Hot: true}, {Key: StageToProd, Share: ptr(0.1)}}}
-	a := &assessor{m: Metrics{LeadChain: chain}, pm: Metrics{LeadChain: prev}, ds: data(), prev: data()}
-	a.run()
-	if len(a.out) != 0 {
-		t.Errorf("signals = %+v", a.out)
 	}
 }
 
@@ -408,7 +386,7 @@ func TestRepoHotspotsAndOutlierGroups(t *testing.T) {
 		for i, repo := range []string{"kasse/quick", "kasse/flaky", "kasse/quick"} {
 			ds.Runs = append(ds.Runs, run(func(r *dataset.Run) {
 				r.Repo, r.PipelineName, r.RunID = s(repo), repo+"/master", fmt.Sprint("x", i)
-				r.DurationS, r.StartedAt = n(20000), ptr(ago(3).Add(time.Duration(i)*10*time.Minute))
+				r.DurationS, r.StartedAt = n(20000), new(ago(3).Add(time.Duration(i)*10*time.Minute))
 			}))
 		}
 		// stuck alone, days later: no group
@@ -439,7 +417,7 @@ func TestRepoHotspotsAndOutlierGroups(t *testing.T) {
 		t.Errorf("outlier count = %d", b.Hotspots.OutlierCount)
 	}
 	// An outage of an hour, a run stuck every 25 min: one group, chained.
-	at := func(min int) *time.Time { return ptr(ago(2).Add(time.Duration(min) * time.Minute)) }
+	at := func(min int) *time.Time { return new(ago(2).Add(time.Duration(min) * time.Minute)) }
 	if og := outlierGroups([]Outlier{
 		{Repo: "a", StartedAt: at(0)}, {Repo: "b", StartedAt: at(25)}, {Repo: "a", StartedAt: at(50)},
 		{Repo: "c", StartedAt: at(75)}, {Repo: "d", StartedAt: at(200)},
@@ -448,7 +426,7 @@ func TestRepoHotspotsAndOutlierGroups(t *testing.T) {
 	}
 	// One repo stuck twice is no shared outage.
 	if og := outlierGroups([]Outlier{
-		{Repo: "a", StartedAt: agoP(2)}, {Repo: "a", StartedAt: ptr(ago(2).Add(5 * time.Minute))},
+		{Repo: "a", StartedAt: agoP(2)}, {Repo: "a", StartedAt: new(ago(2).Add(5 * time.Minute))},
 	}); len(og) != 1 || og[0].Shared {
 		t.Errorf("one repo = %+v", og)
 	}

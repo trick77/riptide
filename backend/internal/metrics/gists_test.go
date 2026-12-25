@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -306,9 +305,9 @@ func TestMixGist(t *testing.T) {
 		want string
 	}{
 		{"nothing merged", MixShare{}, "empty"},
-		{"largest first, none at 0", MixShare{Feature: ptr(0.3), Bugfix: ptr(0.0), Hotfix: ptr(0.0), Other: ptr(0.7)},
+		{"largest first, none at 0", MixShare{Feature: new(0.3), Bugfix: new(0.0), Hotfix: new(0.0), Other: new(0.7)},
 			"default share_1[other]=0.7 share_2[feature]=0.3"},
-		{"the top three", MixShare{Feature: ptr(0.4), Bugfix: ptr(0.3), Hotfix: ptr(0.1), Other: ptr(0.2)},
+		{"the top three", MixShare{Feature: new(0.4), Bugfix: new(0.3), Hotfix: new(0.1), Other: new(0.2)},
 			"default share_1[feature]=0.4 share_2[bugfix]=0.3 share_3[other]=0.2"},
 	} {
 		expectGist(t, c.name, mixGist(Review{MixShare: c.mix}), BlockMix, c.want)
@@ -406,8 +405,8 @@ func TestComputeGistsAgainstThePreviousPeriod(t *testing.T) {
 			at := per.From.Add(time.Duration(24+i) * time.Hour)
 			out = append(out, pr(func(x *dataset.PR) {
 				x.PRID, x.LinesAdded, x.LinesRemoved = int64(i+1), n(lines), n(0)
-				x.MergedAt, x.TrunkAt, x.OpenedAt, x.ReadyAt = &at, &at, ptr(at.Add(-4*time.Hour)), ptr(at.Add(-4*time.Hour))
-				x.ApprovedAt, x.FirstReviewAt, x.FirstCommitAt = ptr(at.Add(-2*time.Hour)), nil, ptr(at.Add(-5*time.Hour))
+				x.MergedAt, x.TrunkAt, x.OpenedAt, x.ReadyAt = &at, &at, new(at.Add(-4*time.Hour)), new(at.Add(-4*time.Hour))
+				x.ApprovedAt, x.FirstReviewAt, x.FirstCommitAt = new(at.Add(-2*time.Hour)), nil, new(at.Add(-5*time.Hour))
 			}))
 		}
 		return out
@@ -462,9 +461,11 @@ func TestSignalBlock(t *testing.T) {
 		}
 	}
 	blockless := []string{StateBotLoop, StateUntraced, StateUnattributed, StateNoProdStage, StateBuildsSilent}
-	for _, key := range slices.Sorted(maps.Keys(stateSource)) {
-		if (stateBlock[key] == "") != slices.Contains(blockless, key) {
-			t.Errorf("block of state %s = %q", key, stateBlock[key])
+	for _, r := range (&assessor{}).rules() {
+		for _, key := range r.keys {
+			if (stateBlock[key] == "") != slices.Contains(blockless, key) {
+				t.Errorf("block of state %s = %q", key, stateBlock[key])
+			}
 		}
 	}
 	got := FindingBlocks([]Signal{change("deploy_success"), {Kind: SignalPRJam, Tone: ToneHint}, change("deploy_frequency"),

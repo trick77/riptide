@@ -8,7 +8,25 @@ import (
 	"time"
 
 	"github.com/trick77/riptide/internal/dataset"
+	"github.com/trick77/riptide/internal/store"
 )
+
+// loadStates is load over the first ten days with what the states read:
+// the approvals since approvalsFrom, the branches since branchesFrom.
+func loadStates(t *testing.T, st *store.Store, approvalsFrom, branchesFrom time.Time) *dataset.Dataset {
+	t.Helper()
+	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
+		Now: days(28), States: true, ApprovalsFrom: approvalsFrom, BranchesFrom: branchesFrom, Automated: automated(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
+		Automated: automated(t), Now: days(28), Shared: sh, CountsOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
 
 // The approvals the states read: every PR approved since the period's
 // start less the look-back, whether or not riptide saw it opened; the
@@ -37,16 +55,7 @@ func TestDatasetApprovals(t *testing.T) {
 	s.pr(prEvent{teamName: otherTeam, event: "pr:reviewer:approved", repo: "other/other-api", id: 1, author: "dev-zoe",
 		prAuthor: "dev-yan", at: days(2)})
 
-	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
-		Now: days(28), States: true, ApprovalsFrom: t0, Automated: automated(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
-		Automated: automated(t), Now: days(28), Shared: sh, CountsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := loadStates(t, st, t0, time.Time{})
 	by := map[int64]dataset.Approval{}
 	for _, a := range d.Approvals {
 		by[a.PRID] = a
@@ -58,10 +67,10 @@ func TestDatasetApprovals(t *testing.T) {
 		!a.MergedAt.Equal(days(6)) || a.Bot {
 		t.Errorf("#1 = %+v, want dev-anna's, approved day 3, merged day 6", a)
 	}
-	if a := by[2]; a.ApprovedAt == nil || !a.ApprovedAt.Equal(days(4)) || a.MergedAt != nil || a.ClosedAt != nil {
+	if a := by[2]; a.ApprovedAt == nil || !a.ApprovedAt.Equal(days(4)) || a.MergedAt != nil || a.ClosedBy(days(28)) {
 		t.Errorf("#2 = %+v, want the person's approval on day 4, still open", a)
 	}
-	if a := by[3]; !a.Bot || a.ClosedAt == nil || !a.ClosedAt.Equal(days(5)) {
+	if a := by[3]; !a.Bot || a.ClosedBy(days(5)) || !a.ClosedBy(days(5.1)) {
 		t.Errorf("#3 = %+v, want a bot's PR, declined day 5", a)
 	}
 	// #2's approval stands from day 4: one span, open.
@@ -111,16 +120,7 @@ func TestDatasetApprovalSpans(t *testing.T) {
 		state: "DECLINED", at: days(2.5)})
 	s.pr(prEvent{event: "pr:from_ref_updated", repo: kasseAPI, id: 6, author: "dev-anna", prAuthor: "dev-anna",
 		state: "OPEN", at: days(4)})
-	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
-		Now: days(28), States: true, ApprovalsFrom: t0, Automated: automated(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
-		Automated: automated(t), Now: days(28), Shared: sh, CountsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := loadStates(t, st, t0, time.Time{})
 	by := map[int64]dataset.Approval{}
 	for _, a := range d.Approvals {
 		by[a.PRID] = a
@@ -128,7 +128,7 @@ func TestDatasetApprovalSpans(t *testing.T) {
 	span := func(from float64, to *float64) dataset.ApprovalSpan {
 		s := dataset.ApprovalSpan{From: days(from)}
 		if to != nil {
-			s.To = ptrTime(days(*to))
+			s.To = new(days(*to))
 		}
 		return s
 	}
@@ -156,8 +156,8 @@ func TestDatasetApprovalSpans(t *testing.T) {
 		t.Errorf("#5 needs work %+v spans %+v, want Carl's from day 2 to 4, Ben's approval standing", a.NeedsWork, a.Spans)
 	}
 	// #6 declined on day 2, open again by day 4: closed in between only.
-	if a := by[6]; a.ClosedAt != nil || !a.ClosedBy(days(3)) || a.ClosedBy(days(5)) || a.ClosedBy(days(1.5)) {
-		t.Errorf("#6 closed %v, closes %v reopens %v, want closed on day 3 only", a.ClosedAt, a.Closes, a.Reopens)
+	if a := by[6]; !a.ClosedBy(days(3)) || a.ClosedBy(days(5)) || a.ClosedBy(days(1.5)) {
+		t.Errorf("#6 closes %v reopens %v, want closed on day 3 only", a.Closes, a.Reopens)
 	}
 	if a := by[3]; !same(a.Spans, []dataset.ApprovalSpan{span(1, &two)}) || a.ApprovedSince(days(5)) != nil ||
 		!a.LastActivity(days(5)).Equal(days(3)) {
@@ -346,16 +346,7 @@ func TestDatasetBranches(t *testing.T) {
 		at: days(6)})
 	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 22, author: "dev-anna", branch: "epic/kas-big", target: "master",
 		at: days(8)})
-	sh, err := st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
-		Now: days(28), States: true, Automated: automated(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
-		Automated: automated(t), Now: days(28), Shared: sh, CountsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := loadStates(t, st, time.Time{}, time.Time{})
 	by := map[string]dataset.BranchLife{}
 	for _, b := range d.Branches {
 		by[b.Branch] = b
@@ -392,16 +383,7 @@ func TestDatasetBranches(t *testing.T) {
 		t.Errorf("helper = %+v, want the declared automation's", b)
 	}
 	// Read since BranchesFrom: a branch pushed before it only is none.
-	sh, err = st.Shared(context.Background(), dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)},
-		Now: days(28), States: true, BranchesFrom: days(3), Automated: automated(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err = st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
-		Automated: automated(t), Now: days(28), Shared: sh, CountsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d = loadStates(t, st, time.Time{}, days(3))
 	if slices.ContainsFunc(d.Branches, func(b dataset.BranchLife) bool { return b.Branch == "feature/kas-2" }) {
 		t.Errorf("branches %+v, want none pushed only before BranchesFrom", d.Branches)
 	}

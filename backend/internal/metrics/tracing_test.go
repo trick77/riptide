@@ -38,7 +38,7 @@ func TestProdPlacement(t *testing.T) {
 	traced := func(rels ...dataset.TraceRelease) map[string]dataset.RepoTrace {
 		return map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: agoP(50), Releases: rels}}
 	}
-	develop := func(p *dataset.PR) { p.TrunkBranch = ptr("develop") }
+	develop := func(p *dataset.PR) { p.TrunkBranch = new("develop") }
 	for _, c := range []struct {
 		name          string
 		pr            func(*dataset.PR)
@@ -63,16 +63,16 @@ func TestProdPlacement(t *testing.T) {
 		// The same at the cutoff when its umbrella merges only after it: a
 		// closed period does not move.
 		{"off the trunk, its umbrella merged after the cutoff", func(p *dataset.PR) {
-			p.TrunkAt, p.OffTrunk = ptr(cutoff.Add(time.Hour)), true
+			p.TrunkAt, p.OffTrunk = new(cutoff.Add(time.Hour)), true
 		}, traced(), ProdNotPlaceable, TraceOffTrunk},
 		{"off the trunk, its umbrella merged before the cutoff, no release since", func(p *dataset.PR) { p.OffTrunk = true },
 			traced(), ProdNotYet, ""},
-		{"its umbrella merged after the cutoff", func(p *dataset.PR) { p.TrunkAt = ptr(cutoff.Add(time.Hour)) }, traced(),
+		{"its umbrella merged after the cutoff", func(p *dataset.PR) { p.TrunkAt = new(cutoff.Add(time.Hour)) }, traced(),
 			ProdNotYet, ""},
 		{"no App known to deploy the repo", func(*dataset.PR) {}, map[string]dataset.RepoTrace{}, ProdNotPlaceable,
 			TraceRepoUntraced},
 		{"an App known only after the cutoff", func(*dataset.PR) {},
-			map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: ptr(cutoff.Add(time.Hour))}}, ProdNotPlaceable,
+			map[string]dataset.RepoTrace{"kasse/kasse-api": {DeployedSince: new(cutoff.Add(time.Hour))}}, ProdNotPlaceable,
 			TraceRepoUntraced},
 		{"a release since, unresolved", func(*dataset.PR) {}, traced(release(ago(2))), ProdNotPlaceable,
 			TraceReleaseUnresolved},
@@ -111,11 +111,11 @@ func TestProdPlacement(t *testing.T) {
 			traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotPlaceable, TraceOffTrunk},
 		{"into develop, onward on master after the release", func(p *dataset.PR) {
 			develop(p)
-			p.OnwardAt, p.OnwardBranch = agoP(1), ptr("master")
+			p.OnwardAt, p.OnwardBranch = agoP(1), new("master")
 		}, traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotYet, ""},
 		{"into develop, onward only after the cutoff", func(p *dataset.PR) {
 			develop(p)
-			p.OnwardAt, p.OnwardBranch = ptr(cutoff.Add(time.Hour)), ptr("master")
+			p.OnwardAt, p.OnwardBranch = new(cutoff.Add(time.Hour)), new("master")
 		}, traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotPlaceable, TraceOffTrunk},
 		// A master release tracing could not resolve stays one: it may hold
 		// develop's work brought over by a push.

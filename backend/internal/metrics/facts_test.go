@@ -95,19 +95,9 @@ func TestFacts(t *testing.T) {
 	if fmt.Sprint(runs) != "[3:main:success 2:main:failure 1:main:success 4:main:success]" {
 		t.Errorf("runs = %v", runs)
 	}
-	for _, r := range f.Runs.Rows {
-		if r.GitOps {
-			t.Errorf("run %s gitops", r.RunID)
-		}
-	}
 	// A GitOps repo's run is listed, flagged: by its commit, or by its name
 	// when Bitbucket never saw the commit.
 	ds.GitOpsRepos = []string{"kasse/kasse-gitops"}
-	for _, r := range ComputeFacts(ds, all(), "").Runs.Rows {
-		if r.GitOps {
-			t.Errorf("run %s gitops", r.RunID)
-		}
-	}
 	// No run of the repo resolved: the pipeline's head names it.
 	ds.Runs = append(ds.Runs, run(func(r *dataset.Run) { r.RunID, r.Repo, r.PipelineName = "7", nil, "kasse-gitops/master" }))
 	for _, r := range ComputeFacts(ds, all(), "").Runs.Rows {
@@ -115,14 +105,13 @@ func TestFacts(t *testing.T) {
 			t.Errorf("run %s gitops %v", r.RunID, r.GitOps)
 		}
 	}
-	ds.Runs = append(ds.Runs,
-		run(func(r *dataset.Run) { r.RunID, r.Repo, r.PipelineName = "8", nil, "kasse-gitops/master" }),
-		run(func(r *dataset.Run) { r.RunID, r.GitOps, r.Repo = "9", true, s("kasse/kasse-gitops") }))
+	// One resolved: the name leads to the repo.
+	ds.Runs = append(ds.Runs, run(func(r *dataset.Run) { r.RunID, r.GitOps, r.Repo = "9", true, s("kasse/kasse-gitops") }))
 	flagged := map[string]bool{}
 	for _, r := range ComputeFacts(ds, all(), "").Runs.Rows {
 		flagged[r.RunID] = r.GitOps
 	}
-	if !flagged["8"] || !flagged["9"] || flagged["1"] {
+	if !flagged["7"] || !flagged["9"] || flagged["1"] {
 		t.Errorf("gitops runs = %v", flagged)
 	}
 }

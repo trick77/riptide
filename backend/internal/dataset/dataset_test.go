@@ -48,8 +48,6 @@ func automated(t *testing.T) func(string, string) bool {
 	return cfg.AutomatedAtRead
 }
 
-func ts(t time.Time) *time.Time { return &t }
-
 func eqTime(a, b *time.Time) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -96,15 +94,15 @@ func TestDataset(t *testing.T) {
 			t.Errorf("meta = %+v", m)
 		}
 		ds := m.DataStart
-		if !eqTime(ds.Bitbucket, ts(days(-20))) || !eqTime(ds.ArgoCD, ts(days(-10))) ||
-			!eqTime(ds.Pipeline, ts(days(-5).Add(10*time.Minute))) || !eqTime(ds.Noergler, ts(days(-19))) {
+		if !eqTime(ds.Bitbucket, new(days(-20))) || !eqTime(ds.ArgoCD, new(days(-10))) ||
+			!eqTime(ds.Pipeline, new(days(-5).Add(10*time.Minute))) || !eqTime(ds.Noergler, new(days(-19))) {
 			t.Errorf("data start = %v %v %v %v", ds.Bitbucket, ds.Pipeline, ds.ArgoCD, ds.Noergler)
 		}
 		// A window ending now reads every event, the deploy on day 30 too: a
 		// sender's clock ahead must not hide its latest.
 		de := m.DataEnd
-		if !eqTime(de.Bitbucket, ts(days(6).Add(time.Hour))) || !eqTime(de.ArgoCD, ts(days(30))) ||
-			!eqTime(de.Pipeline, ts(days(9).Add(10*time.Minute))) || !eqTime(de.Noergler, ts(days(1).Add(5*time.Hour))) {
+		if !eqTime(de.Bitbucket, new(days(6).Add(time.Hour))) || !eqTime(de.ArgoCD, new(days(30))) ||
+			!eqTime(de.Pipeline, new(days(9).Add(10*time.Minute))) || !eqTime(de.Noergler, new(days(1).Add(5*time.Hour))) {
 			t.Errorf("data end = %v %v %v %v", de.Bitbucket, de.Pipeline, de.ArgoCD, de.Noergler)
 		}
 		if m.BuildDataFrom == nil || m.BuildTypeFrom == nil {
@@ -168,10 +166,10 @@ func TestDataset(t *testing.T) {
 		}
 		// The bot's comment is not the pickup; the approval, the reviewer's
 		// first touch, is.
-		if !eqTime(p7.OpenedAt, ts(days(1))) || !eqTime(p7.ReadyAt, ts(days(1))) ||
-			!eqTime(p7.FirstReviewAt, ts(days(1).Add(3*time.Hour))) || !eqTime(p7.ApprovedAt, p7.FirstReviewAt) ||
-			!p7.ApprovedOnFirstTouch || !eqTime(p7.MergedAt, ts(days(1).Add(5*time.Hour))) ||
-			!eqTime(p7.FirstCommitAt, ts(hours(19))) {
+		if !eqTime(p7.OpenedAt, new(days(1))) || !eqTime(p7.ReadyAt, new(days(1))) ||
+			!eqTime(p7.FirstReviewAt, new(days(1).Add(3*time.Hour))) || !eqTime(p7.ApprovedAt, p7.FirstReviewAt) ||
+			!p7.ApprovedOnFirstTouch || !eqTime(p7.MergedAt, new(days(1).Add(5*time.Hour))) ||
+			!eqTime(p7.FirstCommitAt, new(hours(19))) {
 			t.Errorf("pr 7 times = %v %v %v %v %v %v", p7.OpenedAt, p7.ReadyAt, p7.FirstReviewAt, p7.ApprovedAt, p7.MergedAt, p7.FirstCommitAt)
 		}
 		// Earliest first.
@@ -182,8 +180,8 @@ func TestDataset(t *testing.T) {
 		// Opened before the window as a draft: keeps its opened_at, the clock
 		// starts at the flip, the draft-phase comment is no pickup.
 		p5 := byKey[kasseAPI+"#5"]
-		if !eqTime(p5.OpenedAt, ts(days(-3))) || !eqTime(p5.ReadyAt, ts(days(-2))) || !eqTime(p5.FirstReviewAt, ts(days(-1))) ||
-			p5.ApprovedOnFirstTouch || !eqTime(p5.FirstCommitAt, ts(days(-4).Add(-2*time.Hour))) ||
+		if !eqTime(p5.OpenedAt, new(days(-3))) || !eqTime(p5.ReadyAt, new(days(-2))) || !eqTime(p5.FirstReviewAt, new(days(-1))) ||
+			p5.ApprovedOnFirstTouch || !eqTime(p5.FirstCommitAt, new(days(-4).Add(-2*time.Hour))) ||
 			strings.Join(p5.JiraKeys, ",") != "KAS-5,KAS-6" || len(p5.Environments) != 0 || p5.Environments == nil {
 			t.Errorf("pr 5 = %+v", p5)
 		}
@@ -248,10 +246,10 @@ func TestDataset(t *testing.T) {
 		// Each PR reached the trunk with its merge commit's push; #7's is the
 		// tip of a push listing four other commits. The seed's PR events
 		// name no target branch: any trunk branch.
-		if p := byID[7]; !eqTime(p.TrunkAt, ts(days(1).Add(5*time.Hour))) || p.TrunkBranch != nil {
+		if p := byID[7]; !eqTime(p.TrunkAt, new(days(1).Add(5*time.Hour))) || p.TrunkBranch != nil {
 			t.Errorf("pr 7 trunk = %v %s", p.TrunkAt, str(p.TrunkBranch))
 		}
-		if p := byID[5]; !eqTime(p.TrunkAt, ts(days(2).Add(time.Hour))) {
+		if p := byID[5]; !eqTime(p.TrunkAt, new(days(2).Add(time.Hour))) {
 			t.Errorf("pr 5 trunk = %v", p.TrunkAt)
 		}
 		// The release commit's compare link, both ends on the trunk: exact.
@@ -263,7 +261,7 @@ func TestDataset(t *testing.T) {
 		// kasse-api's images go to kasse-prod from its first deploy on; the
 		// release that went out after #5 carried nothing of its.
 		rt, ok := d.Traces[kasseAPI]
-		if !ok || !eqTime(rt.DeployedSince, ts(days(-10))) {
+		if !ok || !eqTime(rt.DeployedSince, new(days(-10))) {
 			t.Fatalf("kasse-api trace = %+v", rt)
 		}
 		var rels []string
@@ -402,7 +400,7 @@ func TestDatasetWindow(t *testing.T) {
 	// A past window's source ends at its latest event before the window's
 	// end, the deploy at exactly day 4 aside, so a closed period can tell a
 	// source that went quiet within it; its start stays all history.
-	if !eqTime(d.Meta.DataEnd.ArgoCD, ts(days(3))) || !eqTime(d.Meta.DataStart.ArgoCD, ts(days(-10))) {
+	if !eqTime(d.Meta.DataEnd.ArgoCD, new(days(3))) || !eqTime(d.Meta.DataStart.ArgoCD, new(days(-10))) {
 		t.Errorf("argocd start %v end %v", d.Meta.DataStart.ArgoCD, d.Meta.DataEnd.ArgoCD)
 	}
 	// Nothing at all: every section is an empty list, never null.
@@ -488,8 +486,8 @@ func TestDatasetFirstCommitOnAReusedBranch(t *testing.T) {
 	for _, p := range d.PRs {
 		got[p.PRID] = p.FirstCommitAt
 	}
-	if len(got) != 4 || !eqTime(got[20], ts(days(-71))) || !eqTime(got[21], ts(days(-11))) ||
-		got[40] != nil || !eqTime(got[41], ts(days(-12))) {
+	if len(got) != 4 || !eqTime(got[20], new(days(-71))) || !eqTime(got[21], new(days(-11))) ||
+		got[40] != nil || !eqTime(got[41], new(days(-12))) {
 		t.Errorf("first commits = #20 %v, #21 %v, #40 %v, #41 %v", got[20], got[21], got[40], got[41])
 	}
 }
@@ -575,7 +573,7 @@ func TestDatasetApprovalCountsHumanReviewers(t *testing.T) {
 		t.Fatalf("prs = %+v", d.PRs)
 	}
 	p := d.PRs[0]
-	human := ts(days(1).Add(2 * time.Hour))
+	human := new(days(1).Add(2 * time.Hour))
 	if !eqTime(p.ApprovedAt, human) || !eqTime(p.FirstReviewAt, human) || !p.ApprovedOnFirstTouch || p.Bot {
 		t.Errorf("approved %v, first review %v, first touch %v, bot %v", p.ApprovedAt, p.FirstReviewAt, p.ApprovedOnFirstTouch, p.Bot)
 	}
@@ -609,7 +607,7 @@ func TestDatasetOpenerTouchIgnoresCase(t *testing.T) {
 	if p := d.PRs[0]; p.FirstReviewAt != nil {
 		t.Errorf("first review %v: the opener's own comment", p.FirstReviewAt)
 	}
-	approved := ts(days(2).Add(2 * time.Hour))
+	approved := new(days(2).Add(2 * time.Hour))
 	if p := d.PRs[1]; !eqTime(p.FirstReviewAt, approved) || !eqTime(p.ApprovedAt, approved) || !p.ApprovedOnFirstTouch {
 		t.Errorf("first review %v, approved %v, first touch %v", p.FirstReviewAt, p.ApprovedAt, p.ApprovedOnFirstTouch)
 	}
@@ -670,10 +668,10 @@ func TestDatasetDeclaredBotByDisplayName(t *testing.T) {
 	for _, p := range d.PRs {
 		merged[p.PRID] = p
 	}
-	if p := merged[30]; !eqTime(p.FirstReviewAt, ts(days(1).Add(2*time.Hour))) {
+	if p := merged[30]; !eqTime(p.FirstReviewAt, new(days(1).Add(2*time.Hour))) {
 		t.Errorf("#30 first review = %v", p.FirstReviewAt)
 	}
-	if p := merged[37]; !eqTime(p.FirstReviewAt, ts(days(1).Add(2*time.Hour))) {
+	if p := merged[37]; !eqTime(p.FirstReviewAt, new(days(1).Add(2*time.Hour))) {
 		t.Errorf("#37 first review = %v", p.FirstReviewAt)
 	}
 	if p := merged[32]; !p.Bot {

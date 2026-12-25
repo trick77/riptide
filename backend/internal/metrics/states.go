@@ -340,27 +340,7 @@ func StateLookbackFrom(cur Period) time.Time {
 // workingDays is the Monday-to-Friday time in [from, to) in loc, in days of
 // 24 hours: the waits a person causes count no weekend.
 func workingDays(from, to time.Time, loc *time.Location) float64 {
-	if !to.After(from) {
-		return 0
-	}
-	from, to = from.In(loc), to.In(loc)
-	var out time.Duration
-	for day := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, loc); day.Before(to); day = day.AddDate(0, 0, 1) {
-		if wd := day.Weekday(); wd == time.Saturday || wd == time.Sunday {
-			continue
-		}
-		s, e := day, day.AddDate(0, 0, 1)
-		if from.After(s) {
-			s = from
-		}
-		if to.Before(e) {
-			e = to
-		}
-		if e.After(s) {
-			out += e.Sub(s)
-		}
-	}
-	return out.Hours() / 24
+	return dataset.WorkingTime(from, to, loc).Hours() / 24
 }
 
 // afterWorkingDays is the instant days working days (workingDays') after
@@ -389,14 +369,11 @@ func calendarDays(from, to time.Time) float64 {
 
 // nthBegan is when the nth case of crossings (each the instant one case
 // first counted past the threshold) had crossed: when "at least n cases"
-// began to hold for the cases still counted. Nil with fewer.
+// began to hold for the cases still counted. crossings holds n or more.
 func nthBegan(crossings []time.Time, n int) *time.Time {
-	if n < 1 || len(crossings) < n {
-		return nil
-	}
 	cs := slices.Clone(crossings)
 	slices.SortFunc(cs, func(x, y time.Time) int { return x.Compare(y) })
-	return ptr(cs[n-1])
+	return new(cs[n-1])
 }
 
 // stateAt is an instant the states are judged at, and the view's weeks
@@ -588,18 +565,19 @@ func (a *assessor) judge(e stateEval, named map[string]bool, back []map[string]s
 	var fire []StateUnit
 	card := StateCard{Key: e.key, Unit: e.unit, At: a.p.Period.To, Facts: e.facts, Worst: []StateUnit{}, Units: []StateUnit{}}
 	if e.threshold.Key != "" {
-		card.Threshold = ptr(e.threshold)
+		card.Threshold = new(e.threshold)
 	}
 	units, tone := a.unitsAt(e, named, a.p.Period.To, back)
 	for _, u := range units {
 		// A repo's or an App's rows are found by its name; a state names
 		// another search where the unit's name finds nothing.
 		if u.Query == nil && e.facts != "" && u.Name != "" && (e.unit == UnitRepo || e.unit == UnitApp) {
-			u.Query = ptr(u.Name)
+			u.Query = new(u.Name)
 		}
 		switch u.status {
 		case unitFires:
 			card.Judged++
+			// The contract's array: a rule that names nothing sends [], not null.
 			if u.Names == nil {
 				u.Names = []string{}
 			}
@@ -649,9 +627,7 @@ func (a *assessor) judge(e stateEval, named map[string]bool, back []map[string]s
 			plain(id+".threshold", "state_threshold", thresholdFactUnit(e.threshold.Unit), &e.threshold.Value))
 	}
 	// Breadth first, then the distance past the threshold.
-	if card.Judged > 0 {
-		s.score = float64(card.Count)/float64(card.Judged)*100 + min(worst/max(e.threshold.Value, 1), 99)
-	}
+	s.score = float64(card.Count)/float64(card.Judged)*100 + min(worst/max(e.threshold.Value, 1), 99)
 	a.add(s)
 }
 
@@ -697,9 +673,6 @@ func (a *assessor) unitsAt(e stateEval, named map[string]bool, end time.Time,
 func (a *assessor) heldTwoSprints(key string, u stateUnit, end time.Time, back []map[string]stateEval) bool {
 	if u.began != nil {
 		return end.Sub(*u.began) >= 2*SprintDays*24*time.Hour
-	}
-	if len(back) < lastingSamples {
-		return false
 	}
 	for _, evals := range back {
 		e, ok := evals[key]
@@ -796,15 +769,11 @@ func (a *assessor) settled(prev stateEval, named map[string]bool, cur stateEval,
 	id := SignalState + ":" + prev.key
 	switch {
 	case len(unjudged) > 0:
-		card := StateCard{Key: StateUnmeasurable, Unit: prev.unit, At: a.p.Period.To, Was: ptr(prev.key),
+		card := StateCard{Key: StateUnmeasurable, Unit: prev.unit, At: a.p.Period.To, Was: new(prev.key),
 			Count: len(unjudged), Unjudged: len(unjudged), Worst: []StateUnit{}, Units: []StateUnit{},
 			ValueUnit: UnitCount}
 		for _, name := range unjudged {
-			u := StateUnit{Name: name, Names: []string{}}
-			if prev.unit == UnitTeam {
-				u.Name = ""
-			}
-			card.Units = append(card.Units, u)
+			card.Units = append(card.Units, StateUnit{Name: name, Names: []string{}})
 		}
 		card.Worst = card.Units[:min(len(card.Units), 3)]
 		card.More = len(card.Units) - len(card.Worst)
@@ -814,7 +783,7 @@ func (a *assessor) settled(prev stateEval, named map[string]bool, cur stateEval,
 			Facts: []Fact{plain(sid+".count", "state_units", UnitCount, f64(len(unjudged)))},
 		})
 	case clear == len(named) && red:
-		s := Signal{ID: SignalResolved + ":" + id, Kind: SignalResolved, Tone: ToneGood, Weight: 2, Metric: ptr(id),
+		s := Signal{ID: SignalResolved + ":" + id, Kind: SignalResolved, Tone: ToneGood, Weight: 2, Metric: new(id),
 			Source: prev.source}
 		s.Facts = []Fact{plain(s.ID+".count", "state_units", UnitCount, f64(len(named)))}
 		a.add(s)
@@ -907,15 +876,6 @@ func (a *assessor) foldChanges() {
 		drop = append(drop, s.ID)
 	}
 	a.out = slices.DeleteFunc(a.out, func(s Signal) bool { return slices.Contains(drop, s.ID) })
-}
-
-// stateSource is each state's source, for a resolution's gate.
-var stateSource = map[string]string{
-	StateNoRelease: dataset.SourceArgoCD, StateReleaseDue: dataset.SourceArgoCD,
-	StateNotOnProd: dataset.SourceArgoCD, StateSlowToProd: dataset.SourceArgoCD,
-	StateMergePause: dataset.SourceBitbucket, StateApprovedWaiting: dataset.SourceBitbucket,
-	StateBotLoop:  dataset.SourcePipeline,
-	StateUntraced: dataset.SourceArgoCD, StateUnattributed: dataset.SourceArgoCD, StateNoProdStage: dataset.SourceArgoCD,
 }
 
 // stateInput is what the states read across the windows, each row once:

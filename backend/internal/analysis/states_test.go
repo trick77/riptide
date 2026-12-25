@@ -27,7 +27,7 @@ func stateSig(key, tone string, units ...string) metrics.Signal {
 	c.Worst = c.Units[:min(3, len(c.Units))]
 	id := metrics.SignalState + ":" + key
 	return metrics.Signal{ID: id, Kind: metrics.SignalState, Tone: tone, State: c,
-		Facts: []metrics.Fact{{ID: id + ".count", Label: "state_units", Unit: metrics.UnitCount, Value: ptr(1.0)}}}
+		Facts: []metrics.Fact{{ID: id + ".count", Label: "state_units", Unit: metrics.UnitCount, Value: new(1.0)}}}
 }
 
 // The model reads a state's counts, never its units' names: the page names
@@ -262,7 +262,7 @@ func TestVocabularyIsThePages(t *testing.T) {
 	}
 	raw, _, err := buildDigest(metrics.Assessment{Signals: []metrics.Signal{
 		stateSig(metrics.StateNoRelease, metrics.ToneAttention, "lager"),
-		{ID: "pr_jam:kasse/kasse-api", Kind: metrics.SignalPRJam, Tone: metrics.ToneAttention, Repo: ptr("kasse/kasse-api"),
+		{ID: "pr_jam:kasse/kasse-api", Kind: metrics.SignalPRJam, Tone: metrics.ToneAttention, Repo: new("kasse/kasse-api"),
 			Facts: []metrics.Fact{}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -325,8 +325,8 @@ func TestHistoryStateSeen(t *testing.T) {
 		stateSig(metrics.StateNotOnProd, metrics.ToneAttention, "kasse/kasse-api", "lager/lager-api")}})
 	at := to.AddDate(0, 0, -7)
 	st.rows = append(st.rows, store.Analysis{ID: 1, Team: view.Team, Weeks: view.Weeks, Status: "done",
-		Trigger: TriggerScheduled, PeriodTo: at, Assessment: raw, FinishedAt: ptr(at.Add(time.Hour)),
-		RulesVersion: ptr(metrics.RulesVersion)})
+		Trigger: TriggerScheduled, PeriodTo: at, Assessment: raw, FinishedAt: new(at.Add(time.Hour)),
+		RulesVersion: new(metrics.RulesVersion)})
 	h, err := s.history(context.Background(), view, to)
 	if err != nil {
 		t.Fatal(err)

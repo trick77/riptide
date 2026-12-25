@@ -92,24 +92,6 @@ func TestDeployFailingBeforePeriod(t *testing.T) {
 	}
 }
 
-// A repo whose trunk is develop (where its PRs go): its develop builds are
-// its trunk's.
-func TestTrunkFailingOnDevelop(t *testing.T) {
-	ds := stateData(func(d *dataset.Dataset) {
-		dev := func(r *dataset.Run) {
-			r.PipelineName, r.Branch, r.BranchKind = "kasse-api/develop", "develop", dataset.BranchKind("develop")
-		}
-		d.Runs = []dataset.Run{mainRun(1, false, 9, dev), mainRun(2, true, 7, dev), mainRun(3, true, 6, dev),
-			mainRun(4, true, 5, dev), mainRun(5, false, 4, dev)}
-		for i := range 3 {
-			d.PRs = append(d.PRs, merged(int64(i+1), 3, func(p *dataset.PR) { p.TrunkBranch = s("develop") }))
-		}
-	})
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateTrunkFailing); x == nil || *x.State.Units[0].Count != 3 {
-		t.Errorf("develop = %+v, want kasse-api's trunk failing 3 times", x)
-	}
-}
-
 // A 26-week view reads its previous 26 weeks too; no state looks further
 // back than StateLookbackWeeks: a PR merged 40 weeks ago and never shipped
 // is no unit's oldest, the same in every view.
@@ -128,30 +110,17 @@ func TestStateLookbackBound(t *testing.T) {
 }
 
 // A covering state's worsening folds when the units of all covering red
-// states name every driver; a hint never covers.
+// states name every driver.
 func TestFoldChangesUnion(t *testing.T) {
-	card := func(key, tone string, units ...string) Signal {
-		c := &StateCard{Key: key}
-		for _, u := range units {
-			c.Units = append(c.Units, StateUnit{Name: u})
-		}
-		return Signal{ID: SignalState + ":" + key, Kind: SignalState, Tone: tone, State: c}
-	}
-	change := Signal{ID: "change:review_time", Kind: SignalChange, Tone: ToneAttention, Metric: ptr("review_time"),
+	change := Signal{ID: "change:review_time", Kind: SignalChange, Tone: ToneAttention, Metric: new("review_time"),
 		Drivers: []Driver{{Repo: "kasse/kasse-api"}, {Repo: "lager/lager-api"}}}
 	a := &assessor{out: []Signal{
 		card(StateFirstReviewWait, ToneAttention, "kasse/kasse-api"),
 		card(StateApprovedWaiting, ToneAttention, "lager/lager-api"), change,
-		card(StateBranchFailing, ToneHint, "kasse/kasse-api:feature/x"),
-		{ID: "change:build_success:feature", Kind: SignalChange, Tone: ToneAttention, Metric: ptr("build_success:feature")},
 	}}
 	a.foldChanges()
-	ids := sigIDs(a.out)
-	if slices.Contains(ids, "change:review_time") {
+	if ids := sigIDs(a.out); slices.Contains(ids, "change:review_time") {
 		t.Errorf("review change kept, its drivers both named: %v", ids)
-	}
-	if !slices.Contains(ids, "change:build_success:feature") {
-		t.Errorf("a hint folded a red change: %v", ids)
 	}
 }
 

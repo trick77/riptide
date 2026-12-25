@@ -164,10 +164,11 @@ func openAge(pr dataset.OpenPR, at time.Time) *float64 {
 	if pr.Draft || pr.ReadySince == nil {
 		return nil
 	}
-	return ptr(max(at.Sub(*pr.ReadySince).Seconds(), 0))
+	return new(max(at.Sub(*pr.ReadySince).Seconds(), 0))
 }
 
-// orZero is a median's value for a sort, a repo of drafts alone at 0.
+// orZero is a number's value for a sort, one without a value (the median of
+// a repo of drafts alone) at 0.
 func orZero(v *float64) float64 {
 	if v == nil {
 		return 0

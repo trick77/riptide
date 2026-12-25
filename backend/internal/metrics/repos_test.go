@@ -362,7 +362,7 @@ func TestRepoViewMatchesStates(t *testing.T) {
 	for i := range 5 {
 		ready := endAgo(15 + float64(i))
 		ds.PRs = append(ds.PRs, merged(int64(40+i), 5, onRepo("kasse/kasse-ui"), func(p *dataset.PR) {
-			p.ReadyAt, p.FirstReviewAt = ptr(ready), ptr(afterWorkingDays(ready, 3, zurich))
+			p.ReadyAt, p.FirstReviewAt = new(ready), new(afterWorkingDays(ready, 3, zurich))
 		}))
 	}
 	// Feature builds of 20 minutes in lager-api.
@@ -404,7 +404,7 @@ func TestRepoViewMatchesStates(t *testing.T) {
 		t.Errorf("not on prod: row %+v, state %v", r.Flags, u.Value)
 	}
 	expectFlagsMatch(t, v, a)
-	dur := spreadOf(t, v, SpreadBuildDuration, ptr(KindFeature))
+	dur := spreadOf(t, v, SpreadBuildDuration, new(KindFeature))
 	i := slices.IndexFunc(dur.Dots, func(d RepoDot) bool { return d.Repo == "lager/lager-api" })
 	if u := unit(StateLongBuilds, "lager/lager-api"); i < 0 || round1(*dur.Dots[i].Value/60) != u.Value ||
 		dur.Dots[i].Verdict != DotHint || dur.Mark == nil || dur.Mark.Value != 900 {
@@ -430,7 +430,7 @@ func TestRepoViewGates(t *testing.T) {
 			for i := range 5 {
 				ready := endAgo(15 + float64(i))
 				d.PRs = append(d.PRs, merged(int64(10+i), 12, func(p *dataset.PR) {
-					p.ReadyAt, p.FirstReviewAt = ptr(ready), ptr(afterWorkingDays(ready, 3, zurich))
+					p.ReadyAt, p.FirstReviewAt = new(ready), new(afterWorkingDays(ready, 3, zurich))
 				}))
 			}
 			mod(d)
@@ -738,7 +738,7 @@ func TestRepoViewBuildMinutes(t *testing.T) {
 			}))
 		}
 	})
-	s := spreadOf(t, repoViewOf(ds, &dataset.Dataset{Meta: ds.Meta}), SpreadBuildDuration, ptr(KindFeature))
+	s := spreadOf(t, repoViewOf(ds, &dataset.Dataset{Meta: ds.Meta}), SpreadBuildDuration, new(KindFeature))
 	if len(s.Dots) != 1 || *s.Dots[0].Value != 900 || s.Dots[0].Verdict != DotWithin || *s.Dots[0].X != s.Mark.X {
 		t.Errorf("strip = %+v", s)
 	}
@@ -746,7 +746,7 @@ func TestRepoViewBuildMinutes(t *testing.T) {
 
 func TestStripScale(t *testing.T) {
 	// Close values stay close: 902 s against a 900 s mark, 3.0 against 3.1.
-	sc := stripScale([]float64{902}, ptr(900.0), UnitSeconds, false)
+	sc := stripScale([]float64{902}, new(900.0), UnitSeconds, false)
 	a, _ := sc.position(902, false)
 	m, _ := sc.position(900, false)
 	if math.Abs(a-m) > 0.05 || m <= 0 || m >= 1 {
@@ -775,7 +775,7 @@ func TestStripScale(t *testing.T) {
 		t.Errorf("zero at %v clamped %v", x, clamped)
 	}
 	// A narrow spread stays linear and takes in the threshold.
-	sc = stripScale([]float64{6, 9}, ptr(14.0), UnitDays, false)
+	sc = stripScale([]float64{6, 9}, new(14.0), UnitDays, false)
 	if sc.Log || sc.Hi < 14 {
 		t.Errorf("linear with mark: %+v", sc)
 	}
@@ -803,12 +803,12 @@ func TestSpreadOneValue(t *testing.T) {
 		return spreadDot{repo: repo, value: v, n: 1, verdict: DotNeutral, apart: apart}
 	}
 	s := newSpread(SpreadPickup, nil, UnitWorkingDays, false,
-		[]spreadDot{d("a", ptr(0.0), false), d("b", ptr(0.0), false), d("c", ptr(0.0), false)}, nil, nil, 0)
+		[]spreadDot{d("a", new(0.0), false), d("b", new(0.0), false), d("c", new(0.0), false)}, nil, nil, 0)
 	if s.Shown || s.Same == nil || *s.Same != 0 || s.Judged != 3 {
 		t.Errorf("one value = %+v", s)
 	}
 	s = newSpread(SpreadReleases, nil, UnitPerWeek, true,
-		[]spreadDot{d("a", ptr(0.5), false), d("b", nil, true), d("c", nil, true)}, nil, nil, 1)
+		[]spreadDot{d("a", new(0.5), false), d("b", nil, true), d("c", nil, true)}, nil, nil, 1)
 	if s.Shown || s.Same != nil || s.Apart != 2 {
 		t.Errorf("one placed = %+v", s)
 	}
@@ -816,32 +816,32 @@ func TestSpreadOneValue(t *testing.T) {
 
 func TestSpreadNote(t *testing.T) {
 	d := func(v float64, n int) spreadDot {
-		return spreadDot{repo: "r", value: ptr(v), n: n, verdict: DotNeutral}
+		return spreadDot{repo: "r", value: new(v), n: n, verdict: DotNeutral}
 	}
 	// One repo carries 20 of the team's 24 releases.
-	note := spreadNote([]spreadDot{d(5, 20), d(0.5, 2), d(0.5, 2)}, ptr(0.5), ptr(6.0), 24)
+	note := spreadNote([]spreadDot{d(5, 20), d(0.5, 2), d(0.5, 2)}, new(0.5), new(6.0), 24)
 	if note == nil || note.Kind != NoteDominant || !near(*note.Share, 20.0/24) {
 		t.Errorf("dominant = %+v", note)
 	}
 	// Of the team's own count, not the strip's sum: 20 of 50 dominates
 	// nothing, though the three repos on the strip add up to 24.
-	if note := spreadNote([]spreadDot{d(5, 20), d(0.5, 2), d(0.5, 2)}, ptr(0.5), ptr(6.0), 50); note == nil ||
+	if note := spreadNote([]spreadDot{d(5, 20), d(0.5, 2), d(0.5, 2)}, new(0.5), new(6.0), 50); note == nil ||
 		note.Kind != NoteFar {
 		t.Errorf("of the team's 50 = %+v", note)
 	}
-	note = spreadNote([]spreadDot{d(1, 1), d(1.2, 1), d(5, 1), d(0.2, 1)}, ptr(1.1), nil, 0)
+	note = spreadNote([]spreadDot{d(1, 1), d(1.2, 1), d(5, 1), d(0.2, 1)}, new(1.1), nil, 0)
 	if note == nil || note.Kind != NoteFar || note.Near != 2 || note.Above != 1 || note.Below != 1 || note.Of != 4 {
 		t.Errorf("far = %+v", note)
 	}
 	// Close together, but the team adds them up to far more.
-	note = spreadNote([]spreadDot{d(1, 4), d(1, 4), d(1, 4)}, ptr(1.0), ptr(3.0), 12)
+	note = spreadNote([]spreadDot{d(1, 4), d(1, 4), d(1, 4)}, new(1.0), new(3.0), 12)
 	if note == nil || note.Kind != NotePooled || !note.Additive {
 		t.Errorf("pooled = %+v", note)
 	}
-	if note := spreadNote([]spreadDot{d(1, 1), d(9, 1)}, ptr(5.0), ptr(5.0), 0); note != nil {
+	if note := spreadNote([]spreadDot{d(1, 1), d(9, 1)}, new(5.0), new(5.0), 0); note != nil {
 		t.Errorf("two repos say nothing: %+v", note)
 	}
-	if note := spreadNote([]spreadDot{d(1, 1), d(1.1, 1), d(1.2, 1)}, ptr(1.1), ptr(1.0), 0); note != nil {
+	if note := spreadNote([]spreadDot{d(1, 1), d(1.1, 1), d(1.2, 1)}, new(1.1), new(1.0), 0); note != nil {
 		t.Errorf("nothing to say: %+v", note)
 	}
 }
@@ -865,7 +865,7 @@ func TestTrends(t *testing.T) {
 	})
 	running := RunningPeriod(stEnd.Add(50*time.Hour), zurich)
 	run := &dataset.Dataset{Meta: ds.Meta, PRs: []dataset.PR{pr(func(p *dataset.PR) {
-		p.MergedAt = ptr(stEnd.Add(30 * time.Hour))
+		p.MergedAt = new(stEnd.Add(30 * time.Hour))
 		p.LinesAdded, p.LinesRemoved = n(70), n(30)
 	})}}
 	m := Compute(ds, &dataset.Dataset{Meta: ds.Meta}, run, Params{Period: stCur, Previous: stPrev, Running: running})
