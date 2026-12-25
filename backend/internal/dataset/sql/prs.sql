@@ -82,7 +82,11 @@ prs AS (
          min(e.occurred_at) FILTER (WHERE e.event_type = 'pr:merged') AS merged_at,
          max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:declined') AS declined_at,
          max(e.occurred_at) FILTER (WHERE e.event_type = 'pr:deleted') AS deleted_at,
-         max(e.occurred_at) FILTER (WHERE e.event_type IN ('pr:opened', 'pr:reopened')) AS last_opened_at,
+         -- Bitbucket sends no event for a reopening: the next event carrying
+         -- the PR open shows it (as open_prs.sql reads it).
+         max(e.occurred_at) FILTER (WHERE upper(e.pr->>'state') = 'OPEN'
+                                      AND e.event_type NOT IN ('pr:merged', 'pr:declined', 'pr:deleted'))
+             AS last_open_at,
          max(e.pr->'properties'->'mergeCommit'->>'id')
              FILTER (WHERE e.event_type = 'pr:merged') AS merge_commit,
          -- The branch it went into, as merged: a PR may be retargeted.
@@ -160,7 +164,9 @@ branch_pushes AS MATERIALIZED (
   SELECT e.id, e.repo_full_name, e.branch_name, e.occurred_at AS pushed_at,
          coalesce(e.author, '') AS author, coalesce(e.author_display_name, '') AS author_display_name,
          (SELECT min((c->>'authorTimestamp')::bigint)
-            FROM jsonb_array_elements(e.payload->'commits') c) AS first_ms
+            -- one odd payload must not fail every read
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'commits') = 'array'
+                                           THEN e.payload->'commits' END) c) AS first_ms
   FROM bitbucket_events e
   JOIN (SELECT DISTINCT repo_full_name, source_branch FROM bounded) br
     ON e.repo_full_name = br.repo_full_name AND e.branch_name = br.source_branch
@@ -252,7 +258,7 @@ SELECT c.repo_full_name AS repo,
          WHEN c.deleted_at IS NOT NULL THEN 'deleted'
          -- a declined PR reopened later is open again
          WHEN c.declined_at IS NOT NULL
-              AND c.declined_at >= coalesce(c.last_opened_at, '-infinity') THEN 'declined'
+              AND c.declined_at >= coalesce(c.last_open_at, '-infinity') THEN 'declined'
          ELSE 'open'
        END AS state,
        -- when a declined or deleted PR closed, as its state says; NULL for
@@ -261,7 +267,7 @@ SELECT c.repo_full_name AS repo,
          WHEN c.merged_at IS NOT NULL THEN NULL
          WHEN c.deleted_at IS NOT NULL THEN c.deleted_at
          WHEN c.declined_at IS NOT NULL
-              AND c.declined_at >= coalesce(c.last_opened_at, '-infinity') THEN c.declined_at
+              AND c.declined_at >= coalesce(c.last_open_at, '-infinity') THEN c.declined_at
        END AS closed_at,
        c.opened_at,
        c.ready_at,
