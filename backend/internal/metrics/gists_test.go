@@ -363,6 +363,18 @@ func TestFactsGistCountsTheTables(t *testing.T) {
 		expectGist(t, "product "+product, factsGist(period, week, filter{product: product}), BlockFacts, want)
 	}
 	expectGist(t, "team", factsGist(period, week, filter{}), BlockFacts, "default prs=6 runs=3 deploys=3")
+	// Only the period's run names this week's repository, only this week's
+	// deploy the period's project.
+	unnamed := data(func(ds *dataset.Dataset) {
+		ds.Runs = []dataset.Run{run(func(r *dataset.Run) { r.RunID, r.Repo, r.Project = "77", nil, nil })}
+		ds.Apps = []dataset.App{{Name: "lager-prod", Project: s("kasse")}}
+	})
+	before := data(func(ds *dataset.Dataset) {
+		ds.Runs = []dataset.Run{run()}
+		ds.Deploys = []dataset.Deploy{deploy(func(d *dataset.Deploy) { d.App, d.Project = "lager-prod", nil })}
+	})
+	expectGist(t, "named across the windows", factsGist(before, unnamed, filter{product: "kasse"}), BlockFacts,
+		"default prs=0 runs=2 deploys=1")
 	expectGist(t, "no running week", factsGist(period, nil, filter{product: "kasse"}), BlockFacts,
 		"default prs=3 runs=1 deploys=1")
 	expectGist(t, "nothing", factsGist(data(), data(), filter{}), BlockFacts, "empty")
@@ -381,17 +393,28 @@ func TestComputeGists(t *testing.T) {
 	if got := blocks(Compute(ds, noPrevious(ds), nil, all()).Gists); !slices.Equal(got, gistBlocks) {
 		t.Errorf("blocks = %v, want %v", got, gistBlocks)
 	}
-	none := data(func(ds *dataset.Dataset) { ds.Meta.DataStart = dataset.SourceTimes{} })
-	m := Compute(none, noPrevious(none), nil, all())
-	if got := blocks(m.Gists); !slices.Equal(got, gistBlocks) {
-		t.Errorf("blocks without data = %v", got)
-	}
-	for _, g := range m.Gists {
-		want := GistEmpty
-		if g.Block == BlockDeploys {
-			want = GistNotReporting
+	bySource := []string{BlockThroughput, BlockOpenPRs, BlockBuildDuration, BlockBuildAgents, BlockBuildHotspots, BlockDeploys, BlockMix}
+	for _, c := range []struct {
+		name      string
+		start     *time.Time
+		reporting bool
+	}{{"never reported", nil, false}, {"reported after the end", new(all().Period.To.Add(time.Hour)), false},
+		{"reporting, no data", agoP(200), true}} {
+		none := data(func(ds *dataset.Dataset) {
+			ds.Meta.DataStart = dataset.SourceTimes{Bitbucket: c.start, Pipeline: c.start, ArgoCD: c.start}
+			ds.Meta.BuildDataFrom = c.start
+		})
+		m := Compute(none, noPrevious(none), nil, all())
+		if got := blocks(m.Gists); !slices.Equal(got, gistBlocks) {
+			t.Errorf("%s: blocks = %v", c.name, got)
 		}
-		expectGist(t, "no data", g, g.Block, want)
+		for _, g := range m.Gists {
+			want := GistEmpty
+			if !c.reporting && slices.Contains(bySource, g.Block) {
+				want = GistNotReporting
+			}
+			expectGist(t, c.name, g, g.Block, want)
+		}
 	}
 }
 

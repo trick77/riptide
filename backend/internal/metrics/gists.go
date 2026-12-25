@@ -140,7 +140,7 @@ func gist(block, key string, facts ...GistFact) Gist {
 // facts tables' sizes, the pipeline's silence at the period's end.
 func gists(ds, prev, running *dataset.Dataset, m, pm Metrics, f filter) []Gist {
 	silent := silentEnd(ds.Meta.DataEnd.Pipeline, m.Period.To)
-	return []Gist{
+	out := []Gist{
 		throughputGist(m, pm),
 		reposGist(m.Repos),
 		flowGist(m, pm, lostEvents(ds, prev)),
@@ -154,6 +154,23 @@ func gists(ds, prev, running *dataset.Dataset, m, pm Metrics, f filter) []Gist {
 		costsGist(m.Costs),
 		factsGist(ds, running, f),
 	}
+	// Nothing to show because nobody reported is no "none in the period".
+	bitbucket, ci := ds.Meta.DataStart.Bitbucket, ds.Meta.BuildDataFrom
+	for i := range out {
+		g, reported := &out[i], true
+		switch g.Block {
+		case BlockThroughput, BlockMix:
+			reported = startedBefore(bitbucket, m.Period.To)
+		case BlockOpenPRs:
+			reported = startedBefore(bitbucket, m.OpenPRs.At)
+		case BlockBuildDuration, BlockBuildAgents, BlockBuildHotspots:
+			reported = startedBefore(ci, m.Period.To)
+		}
+		if g.Key == GistEmpty && !reported {
+			g.Key = GistNotReporting
+		}
+	}
+	return out
 }
 
 func throughputGist(m, pm Metrics) Gist {
@@ -455,12 +472,17 @@ func costsGist(c Costs) Gist {
 
 // factsGist is how many rows the facts tables list without a search: the
 // period's and, as they do, the running week's (ComputeFacts), counted off
-// the two windows the page reads anyway.
+// the two windows the page reads anyway. The tables read them as one: a run
+// without a repository takes the one its pipeline's runs in either window
+// have, a deploy without a project its App's as of now.
 func factsGist(ds, running *dataset.Dataset, f filter) Gist {
 	windows, end := []*dataset.Dataset{ds}, ds
+	all := &dataset.Dataset{Runs: slices.Clone(ds.Runs)}
 	if running != nil {
-		windows, end = []*dataset.Dataset{ds, running}, running
+		windows, end = []*dataset.Dataset{ds.Classified(running.Apps), running}, running
+		all.Runs = append(all.Runs, running.Runs...)
 	}
+	dataset.RunRepos(all)
 	prs, runs, deploys := 0, 0, 0
 	// A PR opened in the period and merged this week, or still open, is one
 	// row.
@@ -480,15 +502,15 @@ func factsGist(ds, running *dataset.Dataset, f filter) Gist {
 		for _, pr := range w.PRs {
 			count(prKey(pr), pr.Project, pr.Bot)
 		}
-		for _, r := range w.Runs {
-			if f.in(r.Project) {
-				runs++
-			}
-		}
 		for _, d := range w.Deploys {
 			if f.in(d.Project) {
 				deploys++
 			}
+		}
+	}
+	for _, r := range all.Runs {
+		if f.in(r.Project) {
+			runs++
 		}
 	}
 	if prs+runs+deploys == 0 {

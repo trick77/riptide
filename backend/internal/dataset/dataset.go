@@ -1226,7 +1226,7 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		}
 	}
 
-	runRepos(d)
+	RunRepos(d)
 	if err := pipelineRepos(ctx, tx, d, p.Team); err != nil {
 		return nil, err
 	}
@@ -1281,13 +1281,13 @@ func changeType(stored *string, sourceRef string) *string {
 	return stored
 }
 
-// runRepos gives a run without a repository the one other runs of the same
+// RunRepos gives a run without a repository the one other runs of the same
 // pipeline found in Bitbucket: a run that failed before its checkout has no
 // commit to look it up by, and the project exclusion, the product filter and
 // the GitOps flag would otherwise never see it (an excluded project's agent
 // failures would count as the team's). A pipeline name two repositories
 // share stays without.
-func runRepos(d *Dataset) {
+func RunRepos(d *Dataset) {
 	type found struct{ repo, project *string }
 	by, ambiguous := map[string]found{}, map[string]bool{}
 	key := func(r Run) string { return r.Source + "#" + r.PipelineName }
@@ -1584,7 +1584,7 @@ func (d *Dataset) Classified(apps []App) *Dataset {
 // person's PR from a bot's branch (people) owns its PR-<n> builds and its
 // branch's builds over its life, started before its opening too; the same
 // branch's builds for the bot's PRs before or after it stay the bot's. A
-// run whose repository is unknown (runRepos, pipelineRepos found none)
+// run whose repository is unknown (RunRepos, pipelineRepos found none)
 // cannot be matched to a PR and stays the bot's by its prefix.
 func markBotRuns(d *Dataset, prefixes []string, bots, botPRs map[string]bool, people peoples) {
 	// open_prs.sql falls back to the payload for the opener of a PR only its
