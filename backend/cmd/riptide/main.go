@@ -21,7 +21,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"sync"
 	"time"
@@ -45,13 +44,9 @@ const usage = "usage: riptide [serve|migrate|version|check-onboarding|analyse|-h
 const serviceName = "riptide"
 
 func main() {
-	cmd := "serve"
+	cmd, args := "serve", []string(nil)
 	if len(os.Args) > 1 {
-		cmd = os.Args[1]
-	}
-	var args []string
-	if len(os.Args) > 2 {
-		args = os.Args[2:]
+		cmd, args = os.Args[1], os.Args[2:]
 	}
 	var err error
 	switch cmd {
@@ -66,8 +61,8 @@ func main() {
 			return analyse(s, log, args, os.Stdout)
 		})
 	case "check-onboarding":
-		err = withSettings(func(s settings.Settings, log *slog.Logger) error {
-			return checkOnboarding(s, log, args, os.Stdout)
+		err = withSettings(func(s settings.Settings, _ *slog.Logger) error {
+			return checkOnboarding(s, args, os.Stdout)
 		})
 		if errors.Is(err, errSourcesMissing) {
 			os.Exit(1)
@@ -118,14 +113,17 @@ func setupLog(w io.Writer, s settings.Settings) *slog.Logger {
 }
 
 // probe asks one of kit's probes on the address serve binds and returns
-// the exit code: the container's exec probe in a distroless image.
+// the exit code: the container's exec probe in a distroless image. The
+// probes answer a loopback peer only: LocalURL dials 127.0.0.1 for a wildcard
+// bind and any other as is, a loopback one, since settings.Load refuses the
+// rest.
 func probe(path string, stderr io.Writer) int {
 	s, err := loadSettings()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "riptide:", err)
 		return 1
 	}
-	return healthcheck(probeURL(s.ListenAddr, path), stderr)
+	return healthcheck(httpx.LocalURL(s.ListenAddr, path), stderr)
 }
 
 // probeTimeout outlasts /readyz's own check budget: kit's Healthcheck gives
@@ -153,23 +151,6 @@ func healthcheck(url string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// probeURL is the loopback URL of serve's listener. kit's probes answer a
-// loopback peer only, and httpx.LocalURL rewrites only a wildcard host: a
-// concrete BACKEND_LISTEN_ADDR IP would make the probe a remote caller and
-// get a 404. A loopback bind ([::1], localhost) is dialled as is, since it
-// does not listen on 127.0.0.1. A concrete non-loopback bind has no loopback
-// listener at all; settings.Load refuses one.
-func probeURL(listenAddr, path string) string {
-	host, port, err := net.SplitHostPort(listenAddr)
-	if err != nil {
-		return httpx.LocalURL(listenAddr, path)
-	}
-	if ip, err := netip.ParseAddr(host); (err == nil && ip.Unmap().IsLoopback()) || host == "localhost" {
-		return httpx.LocalURL(listenAddr, path)
-	}
-	return httpx.LocalURL(":"+port, path)
 }
 
 // migrate applies pending migrations and exits; it runs before serve.

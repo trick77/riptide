@@ -20,7 +20,7 @@ var errSourcesMissing = errors.New("sources missing")
 // pipelines and apps reported recently. It fails when Bitbucket, the CI
 // pipelines or Argo CD sent nothing at all in the window; noergler is
 // optional and only listed.
-func checkOnboarding(s settings.Settings, log *slog.Logger, args []string, out io.Writer) error {
+func checkOnboarding(s settings.Settings, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("check-onboarding", flag.ContinueOnError)
 	team := fs.String("team", "", "only this team's events")
 	since := fs.Duration("since", time.Hour, "how far back to look")
@@ -53,7 +53,6 @@ func checkOnboarding(s settings.Settings, log *slog.Logger, args []string, out i
 	}
 	if len(missing) > 0 {
 		_, _ = fmt.Fprintf(out, "\nNo events in the last %s from: %v\n", *since, missing)
-		log.Debug("check_onboarding_missing", "sources", missing)
 		return errSourcesMissing
 	}
 	_, _ = fmt.Fprintf(out, "\nBitbucket, pipeline and Argo CD all reporting.\n")
