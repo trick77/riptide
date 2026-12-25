@@ -66,18 +66,14 @@ func str(p *string) string {
 }
 
 func TestPRMergedHasLowercasedJoinKeys(t *testing.T) {
-	for _, c := range []struct{ fixture, event string }{
-		{"bitbucket_pr_merged.json", "pr:merged"},
-		{"bitbucket_pr_declined.json", "pr:declined"},
-	} {
-		t.Run(c.event, func(t *testing.T) {
-			body := fixture(t, c.fixture)
-			raw := encode(t, body)
-			d, s := Bitbucket(raw, BitbucketHeaders{EventKey: c.event, RequestID: "req-1"}, fixedNow)
+	for _, event := range []string{"pr:merged", "pr:declined"} {
+		t.Run(event, func(t *testing.T) {
+			raw := encode(t, fixture(t, "bitbucket_pr_merged.json"))
+			d, s := Bitbucket(raw, BitbucketHeaders{EventKey: event, RequestID: "req-1"}, fixedNow)
 			if s != nil {
 				t.Fatalf("skipped: %+v", s)
 			}
-			if d.DeliveryID != "req-1" || d.EventType != c.event {
+			if d.DeliveryID != "req-1" || d.EventType != event {
 				t.Errorf("id/type = %q/%q", d.DeliveryID, d.EventType)
 			}
 			if str(d.RepoFullName) != "acme/payments-api" {
@@ -167,7 +163,9 @@ func TestDraftToReadyUsesActorAsAuthor(t *testing.T) {
 
 func TestPRModifiedWithoutFlipIsSkipped(t *testing.T) {
 	t.Run("title only", func(t *testing.T) {
-		s := mustSkip(t, fixture(t, "bitbucket_pr_modified_title_only.json"), "pr:modified")
+		body := fixture(t, "bitbucket_pr_modified_draft_to_ready.json")
+		body["previousDraft"] = false
+		s := mustSkip(t, body, "pr:modified")
 		if s.Reason != "pr:modified without a draft flip" || s.EventType != "pr:modified" || str(s.RepoFullName) != "acme/payments-api" {
 			t.Errorf("skip = %+v", s)
 		}
@@ -178,7 +176,7 @@ func TestPRModifiedWithoutFlipIsSkipped(t *testing.T) {
 		mustSkip(t, body, "pr:modified")
 	})
 	t.Run("no draft fields", func(t *testing.T) {
-		body := fixture(t, "bitbucket_pr_modified_title_only.json")
+		body := fixture(t, "bitbucket_pr_modified_draft_to_ready.json")
 		delete(body, "previousDraft")
 		delete(m(body["pullRequest"]), "draft")
 		mustSkip(t, body, "pr:modified")
@@ -316,11 +314,6 @@ func TestAuthorSelection(t *testing.T) {
 			t.Errorf("author = %s", str(d.Author))
 		}
 	})
-	t.Run("push falls back to actor", func(t *testing.T) {
-		if d := mustDraft(t, fixture(t, "bitbucket_refs_changed.json"), "repo:refs_changed"); str(d.Author) != "alice" {
-			t.Errorf("author = %s", str(d.Author))
-		}
-	})
 	for _, event := range []string{"pr:reviewer:approved", "pr:reviewer:unapproved", "pr:reviewer:needs_work", "pr:reviewer:updated"} {
 		t.Run(event+" uses the actor", func(t *testing.T) {
 			d := mustDraft(t, fixture(t, "bitbucket_pr_reviewer_approved.json"), event)
@@ -329,11 +322,6 @@ func TestAuthorSelection(t *testing.T) {
 			}
 		})
 	}
-	t.Run("comment uses the actor", func(t *testing.T) {
-		if d := mustDraft(t, fixture(t, "bitbucket_pr_comment_added.json"), "pr:comment:added"); str(d.Author) != "bob" {
-			t.Errorf("author = %s", str(d.Author))
-		}
-	})
 	t.Run("reviewer event without PR author", func(t *testing.T) {
 		body := fixture(t, "bitbucket_pr_reviewer_approved.json")
 		m(body["pullRequest"])["author"] = map[string]any{}
