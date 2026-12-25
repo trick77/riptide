@@ -8,8 +8,9 @@
 --               compare link (deploy_commit_ranges' first step)
 --   publishes   the repos a CI run built an image in, deployed or not: a repo
 --               building one not deployed yet is a deployable repo not traced
---               yet, in doubt no library. A run's repo by one index probe of
---               its commit (sql/runs.sql's attribution).
+--               yet, in doubt no library. A run's repo by an index probe of
+--               its commit and its PR head (sql/runs.sql's attribution: a
+--               merge the CI made itself is a commit Bitbucket never saw).
 --   rolled_out  some run built an image Argo CD deployed, by its full
 --               reference (docs/correlating-deploys-to-commits.md): with
 --               traced, the team's tracing works at all
@@ -23,10 +24,10 @@ WITH deployed AS MATERIALIZED (
   WHERE a.team = $1 AND a.operation_phase = 'Succeeded'
 ),
 publishing AS MATERIALIZED (
-  SELECT p.commit_sha, bool_or(p.image_refs::text[] && (SELECT coalesce(array_agg(image), '{}') FROM deployed)) AS rolled_out
+  SELECT p.commit_sha, p.head_sha, bool_or(p.image_refs::text[] && (SELECT coalesce(array_agg(image), '{}') FROM deployed)) AS rolled_out
   FROM pipeline_events p
   WHERE p.team = $1 AND p.phase = 'COMPLETED' AND p.commit_sha IS NOT NULL AND cardinality(p.image_refs) > 0
-  GROUP BY p.commit_sha
+  GROUP BY p.commit_sha, p.head_sha
 )
 SELECT (SELECT coalesce(array_agg(image ORDER BY image), '{}') FROM deployed)::text[] AS images,
        -- Each deployed revision's events once, each body cast to text once
@@ -41,6 +42,7 @@ SELECT (SELECT coalesce(array_agg(image ORDER BY image), '{}') FROM deployed)::t
           FROM publishing x
           CROSS JOIN LATERAL (SELECT b.repo_full_name AS repo
                                 FROM bitbucket_events b
-                               WHERE b.commit_sha = x.commit_sha AND b.repo_full_name IS NOT NULL
+                               WHERE b.commit_sha IN (x.commit_sha, x.head_sha) AND b.repo_full_name IS NOT NULL
+                               ORDER BY b.commit_sha IS NOT DISTINCT FROM x.head_sha DESC, b.occurred_at
                                LIMIT 1) r)::text[] AS publishes,
        EXISTS (SELECT 1 FROM publishing WHERE rolled_out) AS rolled_out

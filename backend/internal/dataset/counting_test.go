@@ -636,6 +636,14 @@ func TestDatasetLibraries(t *testing.T) {
 	s.run(run{pipeline: "kasse-new/master", runID: "1", status: "SUCCESS", commit: freshCommit, started: days(2),
 		images: []string{"reg/kasse-new:0.1"}})
 	merged(fresh, 4)
+	// Its only image is a PR build's, of a merge the CI made: Bitbucket saw
+	// the PR's head alone.
+	const prBuilt = "kasse/kasse-pr-built"
+	s.push(prBuilt, "feature/l-8", days(2), commit{sha: strings.Repeat("b7", 20), authored: days(2)})
+	s.run(run{pipeline: "kasse-pr-built/PR-8", runID: "1", status: "SUCCESS", commit: strings.Repeat("b8", 20), started: days(2),
+		images: []string{"reg/preview:8"}})
+	s.exec(`UPDATE pipeline_events SET head_sha = $1 WHERE pipeline_name = 'kasse-pr-built/PR-8'`, strings.Repeat("b7", 20))
+	merged(prBuilt, 8)
 	s.push(lib, "master", days(2), commit{sha: libCommit, authored: days(2)})
 	s.run(run{pipeline: "kasse-lib/master", runID: "1", status: "SUCCESS", commit: libCommit, started: days(2)})
 	// Deployed by its image, its GitOps commits naming no compare link.
@@ -662,7 +670,7 @@ func TestDatasetLibraries(t *testing.T) {
 		}
 	}
 	want := map[string]bool{lib: true, web: false, docs: true, fresh: false, kasseAPI: false, kasseOps: false,
-		batch: false, client: true, port: false}
+		batch: false, client: true, port: false, prBuilt: false}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("libraries = %v, want %v", got, want)
 	}
