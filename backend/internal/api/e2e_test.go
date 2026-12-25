@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -174,6 +176,25 @@ func TestE2EPipeline(t *testing.T) {
 		AND started_at = '2026-04-28T10:05:00Z' AND image_refs = '{}' AND actor_account_kind IS NULL
 		AND build_type IS NULL`); n != 1 {
 		t.Error("tekton row wrong")
+	}
+}
+
+// The parser's bounds for a number in a body are Postgres': the largest and
+// the finest it lets through are stored, the next ones are a 422, not a 500.
+func TestE2ENumberRange(t *testing.T) {
+	h, _ := dbHarness(t)
+	for i, c := range []struct {
+		num    string
+		status int
+	}{
+		{"9.9e131071", http.StatusAccepted}, {"1e-16383", http.StatusAccepted}, {"0e200000", http.StatusAccepted},
+		{"1e131072", http.StatusUnprocessableEntity}, {"10e-16384", http.StatusUnprocessableEntity},
+	} {
+		b := fixture(t, "pipeline_jenkins_completed.json")
+		b["run_id"], b["extra"] = strconv.Itoa(i), json.RawMessage(c.num)
+		if w := h.bearer(t, "/webhooks/pipeline", checkoutJenkins, b); w.Code != c.status {
+			t.Errorf("%s: status %d, want %d: %s", c.num, w.Code, c.status, w.Body)
+		}
 	}
 }
 
