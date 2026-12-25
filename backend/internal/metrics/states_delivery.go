@@ -173,7 +173,9 @@ func toProdCandidate(pr dataset.PR, traces map[string]dataset.RepoTrace, infra m
 }
 
 // toProdDays is the days from a PR's arrival on the trunk to at, its first
-// production deploy.
+// production deploy. Never asked where that deploy is a lower bound of what
+// it shipped (dataset.EnvironmentDeploy.LowerBound): the PR may have gone out
+// unseen long before, and near the data's start most have.
 func toProdDays(pr dataset.PR, at time.Time) float64 {
 	return at.Sub(*trunkArrival(pr)).Hours() / 24
 }
@@ -218,7 +220,7 @@ func (a *assessor) notOnProdStates(at stateAt) []stateEval {
 		}
 		pl := a.states.placed(pr, end)
 		r.add(pr, pl)
-		if pl.state == ProdOnProd && at.period.In(pr.MergedAt) && pl.at != nil {
+		if pl.state == ProdOnProd && at.period.In(pr.MergedAt) && pl.at != nil && !pl.lowerBound {
 			r.waits = append(r.waits, toProdDays(pr, *pl.at))
 		}
 	}

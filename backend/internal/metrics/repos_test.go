@@ -194,6 +194,32 @@ func TestRepoViewGroupsAndRanking(t *testing.T) {
 	}
 }
 
+// A wait known only as an upper bound is in no typical time to production.
+func TestRepoViewToProdLowerBound(t *testing.T) {
+	ds := repoData()
+	n := 0
+	for i := range ds.PRs {
+		if ds.PRs[i].Repo == "lager/lager-api" && n < 2 {
+			ds.PRs[i].Environments[0].LowerBound = true
+			n++
+		}
+	}
+	if r := rowOf(t, repoViewOf(ds, repoPrev(ds)), "lager/lager-api"); r.ToProd != nil || r.ToProdN != 4 {
+		t.Errorf("lager-api to prod = %v of %d, want none judged on the 4 known waits", r.ToProd, r.ToProdN)
+	}
+}
+
+// A state's fact carries its threshold's unit: working days are never
+// worded as days.
+func TestThresholdFactUnit(t *testing.T) {
+	for in, want := range map[string]string{ThresholdDays: UnitDays, ThresholdWorkingDays: UnitWorkingDays,
+		ThresholdShare: UnitShare, ThresholdCount: UnitCount} {
+		if got := thresholdFactUnit(in); got != want {
+			t.Errorf("thresholdFactUnit(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // A release of the period's rolled out first to one App and later to
 // another counts once, in the week of its first deploy, as the team's
 // frequency counts it.
