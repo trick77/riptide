@@ -382,6 +382,7 @@ export const de = {
       no_previous: "{{merged}} gemerged, typisch {{batch_size}} pro PR.",
       no_size: "{{merged}} gemerged[[merged]], keine PR-Grösse bekannt.",
       no_size_no_previous: "{{merged}} gemerged, keine PR-Grösse bekannt.",
+      not_reporting: "Bitbucket liefert für das Team keine Daten.",
       empty: "Im Zeitraum wurde kein PR gemerged.",
     },
     repos: {
@@ -409,6 +410,7 @@ export const de = {
     open_prs: {
       default: "{{open}} offen, {{long}} davon seit {{long_days}} oder länger.",
       none_long: "{{open}} offen, 0 davon seit {{long_days}} oder länger.",
+      not_reporting: "Bitbucket liefert für das Team keine Daten.",
       empty: "Gerade ist kein PR offen.",
     },
     build_duration: {
@@ -419,6 +421,7 @@ export const de = {
       no_slowest: "{{duration_name}}: typisch {{duration}}, aus {{runs}}.",
       no_duration:
         "{{runs_name}}: {{runs}}, 0 davon erfolgreich, darum keine typische Dauer.",
+      not_reporting: "Die CI liefert für das Team keine Daten.",
       empty: "Keine Builds im Zeitraum.",
     },
     build_agents: {
@@ -426,6 +429,7 @@ export const de = {
         "{{wait_name}}: typisch {{wait}} auf einen Build-Agent gewartet ({{runs}}), typische Dauer {{duration}}.",
       long_wait:
         "{{wait_name}}: typisch {{wait}} auf einen Build-Agent gewartet ({{runs}}), ein grosser Teil der typischen Dauer von {{duration}}.",
+      not_reporting: "Die CI liefert für das Team keine Daten.",
       empty: "Kein Build meldet, wann er einen Build-Agent bekam.",
     },
     build_hotspots: {
@@ -436,6 +440,7 @@ export const de = {
       none: "{{compared_name}}: {{compared}} mit der Vorperiode verglichen, 0 davon als Hotspot markiert.",
       not_compared:
         "{{runs_name}}: {{runs}}, kein Repo mit der Vorperiode vergleichbar.",
+      not_reporting: "Die CI liefert für das Team keine Daten.",
       empty: "Keine Builds im Zeitraum.",
     },
     deploys: {
@@ -448,6 +453,7 @@ export const de = {
     },
     mix: {
       default: "Von den gemergten PRs: {{share_list}}.",
+      not_reporting: "Bitbucket liefert für das Team keine Daten.",
       empty: "Im Zeitraum wurde kein PR gemerged.",
     },
     costs: {

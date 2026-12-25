@@ -385,6 +385,7 @@ export const en = {
       no_previous: "{{merged}} merged, typically {{batch_size}} per PR.",
       no_size: "{{merged}} merged[[merged]], no PR size known.",
       no_size_no_previous: "{{merged}} merged, no PR size known.",
+      not_reporting: "Bitbucket sends no data for the team.",
       empty: "No PR was merged in the period.",
     },
     repos: {
@@ -412,6 +413,7 @@ export const en = {
     open_prs: {
       default: "{{open}} open, {{long}} of them for {{long_days}} or longer.",
       none_long: "{{open}} open, 0 of them for {{long_days}} or longer.",
+      not_reporting: "Bitbucket sends no data for the team.",
       empty: "No PR is open right now.",
     },
     build_duration: {
@@ -422,6 +424,7 @@ export const en = {
       no_slowest: "{{duration_name}}: typically {{duration}}, from {{runs}}.",
       no_duration:
         "{{runs_name}}: {{runs}}, 0 of them successful, so no typical duration.",
+      not_reporting: "The CI sends no data for the team.",
       empty: "No builds in the period.",
     },
     build_agents: {
@@ -429,6 +432,7 @@ export const en = {
         "{{wait_name}}: typically {{wait}} waiting for a build agent ({{runs}}), typical duration {{duration}}.",
       long_wait:
         "{{wait_name}}: typically {{wait}} waiting for a build agent ({{runs}}), a large part of the typical duration of {{duration}}.",
+      not_reporting: "The CI sends no data for the team.",
       empty: "No build reports when it got a build agent.",
     },
     build_hotspots: {
@@ -439,6 +443,7 @@ export const en = {
       none: "{{compared_name}}: {{compared}} compared with the previous period, 0 of them marked as a hotspot.",
       not_compared:
         "{{runs_name}}: {{runs}}, no repo comparable with the previous period.",
+      not_reporting: "The CI sends no data for the team.",
       empty: "No builds in the period.",
     },
     deploys: {
@@ -451,6 +456,7 @@ export const en = {
     },
     mix: {
       default: "Of the merged PRs: {{share_list}}.",
+      not_reporting: "Bitbucket sends no data for the team.",
       empty: "No PR was merged in the period.",
     },
     costs: {

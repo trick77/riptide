@@ -899,12 +899,15 @@ that compares never has a null `prev` there. `name` is in brackets.
 | | `not_compared` | `runs` (run kind) |
 | `deploys` | `default` | `deploys` (stage), `releases` |
 | | `maybe_unattributed` (a project view) | `unattributed` (stage) |
-| | `not_reporting` (Argo CD) | |
 | `mix` | `default` | `share_1`..`share_3` (change type) |
 | `costs` | `default` | `total`, `per_pr` |
 | | `no_merged` | `total` |
 | `facts` | `default` | `prs`, `runs`, `deploys` |
 
+- `not_reporting`, without facts, stands for `empty` where the block's
+  source had not reported by the period's end: Argo CD (`deploys`),
+  Bitbucket (`throughput`, `mix`, `open_prs`), the CI (the `build_*`
+  blocks). Nobody saw that there was none.
 - `repos` counts the ranking's rows; `repo_n` are the first flagged ones in
   its order, not its first rows (a repo never rolled out ranks high without
   a flag). `none_flagged` says how many could not be judged: it is no

@@ -210,7 +210,15 @@ describe("gist", () => {
           "maybe_unattributed",
           [f("unattributed", "count", 5, { name: "prod" })],
         ],
-        ["deploys", "not_reporting", []],
+        ...[
+          "throughput",
+          "open_prs",
+          "build_duration",
+          "build_agents",
+          "build_hotspots",
+          "deploys",
+          "mix",
+        ].map((b): [string, string, GistFact[]] => [b, "not_reporting", []]),
         ["costs", "no_merged", [f("total", "usd", 5)]],
       ];
       for (const [block, key, list] of keys) {
@@ -220,7 +228,7 @@ describe("gist", () => {
         expect(text, `${block}.${key}`).not.toMatch(
           /\{\{|\[\[|gist\.|undefined/,
         );
-        if (block.startsWith("build_") && key !== "empty")
+        if (block.startsWith("build_") && list.length > 0)
           expect(text, `${block}.${key}`).toMatch(/^Feature/);
       }
     },
