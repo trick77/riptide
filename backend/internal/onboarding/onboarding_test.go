@@ -221,7 +221,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 	f.repos["PLAT"] = []string{"a"}
 	f.hook("PLAT/a", "riptide", oldURL)
 	if r := o.Onboard(t.Context(), proj); r.Status != "ok" || !strings.HasPrefix(r.Detail, "dry run") ||
-		!slices.Equal(r.RepoHooks, []string{"a"}) {
+		!strings.Contains(r.Detail, "would prune 1") || !slices.Equal(r.RepoHooks, []string{"a"}) {
 		t.Fatalf("project: %+v", r)
 	}
 	f.hook("PLAT", "riptide", wantURL)
@@ -267,16 +267,6 @@ func TestPrefixedPublicURL(t *testing.T) {
 	}
 	if r := o.Remove(t.Context(), proj); r.Status != "ok" || len(f.hooks["PLAT"]) != 0 {
 		t.Fatalf("remove: %+v", r)
-	}
-}
-
-func TestDryRunSaysWouldPrune(t *testing.T) {
-	f, o := setup(t)
-	o.DryRun = true
-	f.repos["PLAT"] = []string{"a"}
-	f.hook("PLAT/a", "riptide", oldURL)
-	if r := o.Onboard(t.Context(), proj); !strings.Contains(r.Detail, "would prune 1") {
-		t.Fatalf("onboard: %+v", r)
 	}
 }
 

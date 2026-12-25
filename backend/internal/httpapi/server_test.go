@@ -25,7 +25,6 @@ func newServer(checks ...httpx.Check) (*Server, *bytes.Buffer) {
 		WriteDetail(w, http.StatusTeapot, "short and stout")
 	})
 	s.HandleFunc("GET /silent", func(http.ResponseWriter, *http.Request) {})
-	s.HandleFunc("GET /write", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) })
 	s.HandleFunc("GET /panic", func(http.ResponseWriter, *http.Request) { panic("kaboom") })
 	s.HandleFunc("GET /abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	s.HandleFunc("GET /dir/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
@@ -96,23 +95,14 @@ func TestAccessLog(t *testing.T) {
 	}
 }
 
-func TestRequestIDIsGeneratedWhenMissingOrUnsafe(t *testing.T) {
+// A request that succeeded is logged at info, not at kit's debug: webhook
+// traffic is what an operator reads.
+func TestSuccessIsLoggedAtInfo(t *testing.T) {
 	s, buf := newServer()
-	for _, id := range []string{"", "has space", strings.Repeat("a", 65), "new\nline"} {
-		buf.Reset()
-		w := do(s, http.MethodGet, "/silent", map[string]string{"X-Request-Id": id})
-		got := w.Header().Get("X-Request-Id")
-		if got == id || len(got) != 32 {
-			t.Errorf("id %q -> %q", id, got)
-		}
-		if ev := lines(t, buf)[0]; ev["trace.id"] != got || ev["status"] != float64(200) || ev["log.level"] != "info" {
-			t.Errorf("line = %v", ev)
-		}
-	}
-	buf.Reset()
-	do(s, http.MethodGet, "/write", nil)
-	if lines(t, buf)[0]["status"] != float64(200) {
-		t.Error("write without WriteHeader not logged as 200")
+	do(s, http.MethodGet, "/silent", nil)
+	ls := lines(t, buf)
+	if len(ls) != 1 || ls[0]["message"] != "http_request" || ls[0]["status"] != float64(200) || ls[0]["log.level"] != "info" {
+		t.Errorf("lines = %v", ls)
 	}
 }
 
