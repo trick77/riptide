@@ -204,6 +204,39 @@ describe("state cards", () => {
         expect([key, /\{\{|undefined|null|NaN/.test(s)]).toEqual([key, false]);
     }
   });
+
+  // One of anything, and four figures of it: a unit, its base, both
+  // thresholds.
+  const plural = {
+    de: /(?<![\d.])1 (?!aller |der )[\p{L}-]*\s?(?:Arbeitstage|Tage|PRs|Builds|Release-Builds|Deploys|Releases|Zeilen|Minuten|Versuche|Branches)/u,
+    en: /(?<![\d.])1 (?!time |of )(?:\p{L}+ ){0,2}(?:days|PRs|builds|deploys|releases|lines|minutes|attempts|branches|times)\b/u,
+  };
+  it.each(["de", "en"] as const)("count one in the singular in %s", (lng) => {
+    const t = i18n.getFixedT(lng);
+    for (const key of keys) {
+      const c = card(key);
+      const th = c.threshold && { ...c.threshold, value: 1, min: 1, within: 1 };
+      const one = { ...c, threshold: th };
+      for (const measure of ["oldest", "typical"] as const) {
+        const u = unit({ value: 1, count: 1, of: 1, measure });
+        const s = stateUnitText(t, one, u, "PROD");
+        expect([key, plural[lng].exec(s)?.[0]]).toEqual([key, undefined]);
+      }
+      const s = thresholdText(t, one, "PROD");
+      expect([key, plural[lng].exec(s)?.[0]]).toEqual([key, undefined]);
+    }
+  });
+  it.each(["de", "en"] as const)("write counts Swiss in %s", (lng) => {
+    const t = i18n.getFixedT(lng);
+    for (const key of keys) {
+      const c = card(key);
+      const u = unit({ value: 1234, count: 1234, of: 1234 });
+      expect([key, stateUnitText(t, c, u, "PROD")]).toEqual([
+        key,
+        expect.not.stringContaining("1234"),
+      ]);
+    }
+  });
 });
 
 // The configured spans print, not words standing for them; one case or
@@ -476,6 +509,12 @@ describe("catalogs", () => {
     for (const [k, v] of Object.entries(enLeaves)) {
       expect([k, placeholders(deLeaves[k])]).toEqual([k, placeholders(v)]);
     }
+  });
+
+  // {{count}} alone prints 1234, not 1’234.
+  it("format every count", () => {
+    for (const [k, v] of Object.entries(enLeaves))
+      expect([k, v.includes("{{count}}")]).toEqual([k, false]);
   });
 
   it("write Swiss German: double s, never eszett", () => {

@@ -21,10 +21,11 @@ import type {
 import { Build } from "./Build";
 import { DayCalendar } from "./calendar";
 import { Costs } from "./Costs";
+import { Mix } from "./Deploys";
 import { ciHours, dur, fullDate, num } from "./format";
 import { Flow } from "./Flow";
 import { FoldsContext } from "./folds";
-import { initialLanguage } from "./i18n";
+import { initialLanguage, setLanguage } from "./i18n";
 import { keepLabels } from "./marimekko";
 import { parseState, stateQuery } from "./state";
 import { Strip } from "./strip";
@@ -4031,8 +4032,11 @@ describe("calendar", () => {
     );
     // Per weekday over the whole days with data: today is not over.
     const rate = within(table).getByRole("row", { name: /^pro ganzen Tag/ });
-    expect(rate).toHaveTextContent("0.25: 1 an 4 Tagen");
-    expect(rate).toHaveTextContent("0.00: 0 an 3 Tagen");
+    expect(rate).toHaveTextContent("0.25: 1 Release an 4 Tagen");
+    expect(rate).toHaveTextContent("0.00: 0 Releases an 3 Tagen");
+    expect(
+      within(cal).getByTitle("Mi: 1 Release an 4 ganzen Tagen mit Daten"),
+    ).toBeInTheDocument();
   });
 
   it("caps the shade at four and more", () => {
@@ -4078,6 +4082,120 @@ describe("calendar", () => {
 
 // What the data cannot tell, said as such: never a calm word where nothing
 // could be measured or compared, never a count that hides what it leaves out.
+// One of a thing in the singular, four figures of it with the Swiss
+// separator, in the language where the noun would tell.
+describe("counts in the text", () => {
+  beforeEach(() => setLanguage("en"));
+  afterEach(() => act(() => setLanguage("de")));
+
+  const page = (n: number) => {
+    const m = metrics();
+    const kinds = m.build.kinds.map((k) => ({
+      ...k,
+      runs: n,
+      no_verdict: n,
+      outlier_runs: n,
+      waiting: { ...spread(n, 60) },
+      building: { ...spread(n, 60) },
+      duration: spread(n, 600),
+      prefixes: [{ prefix: "story/", runs: n }],
+    }));
+    render(
+      <Unfolded>
+        <Flow
+          onFacts={() => {}}
+          m={{
+            ...m,
+            review: {
+              ...m.review,
+              approved: n,
+              approved_on_first_touch: n,
+              within_day: { count: n, n, rate: 1 },
+              cycle_histogram: {
+                ...m.review.cycle_histogram,
+                human: [n, 0, 0, 0, 0, 0],
+              },
+            },
+          }}
+        />
+        <Build
+          onFacts={() => {}}
+          m={{
+            ...m,
+            build: { ...m.build, kinds },
+            comparison: {
+              ...m.comparison,
+              build: m.comparison.build.map((c) => ({
+                ...c,
+                compared: n,
+                slower: n,
+                failing_more: 0,
+              })),
+            },
+          }}
+        />
+        <Mix
+          m={{
+            ...m,
+            review: {
+              ...m.review,
+              merged: n,
+              untracked: n,
+              mix_total: { feature: n, bugfix: 0, hotfix: 0, other: 0 },
+            },
+          }}
+        />
+        <BatchTile
+          m={{
+            ...m,
+            throughput: {
+              ...m.throughput,
+              batch_size: { n, p50: n, p90: n },
+              batch_files: { n, p50: n, p90: n },
+              coverage: {
+                ...m.throughput.coverage,
+                sized: { count: n, n, rate: 1 },
+              },
+            },
+          }}
+        />
+      </Unfolded>,
+    );
+    return document.body.textContent;
+  };
+
+  it("reads one in the singular", () => {
+    const text = page(1);
+    for (const s of [
+      "from 1 line · typically 1 file · size known for 1 of 1 PR",
+      " · 1 outlier (",
+      "Of 1 repo, 1 got slower",
+      "1 of 1 approved PR.",
+      "1 of 1 PR by people",
+    ])
+      expect(text).toContain(s);
+  });
+
+  it("writes four figures Swiss", () => {
+    const text = page(1234);
+    const n = num(1234);
+    for (const s of [
+      `from ${n} lines · typically ${n} files · size known for ${n} of ${n} PRs`,
+      `${n} builds + ${n} without a result · ${n} outliers (`,
+      `story/ (${n})`,
+      `Feature ${n}`,
+      `(${n} of ${n}): key forgotten`,
+      `${n} of ${n} approved PRs.`,
+      `${n} of ${n} PRs by people`,
+    ])
+      expect(text).toContain(s);
+    expect(text).not.toContain("1234");
+    expect(
+      screen.getByRole("img", { name: /^Time from opening to merge/ }),
+    ).toHaveAccessibleName(expect.stringContaining(`${n},`));
+  });
+});
+
 describe("limits", () => {
   const quietless = (o: Partial<AnalysisStatus["assessment"]>) => {
     const a = assessment();

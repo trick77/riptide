@@ -82,14 +82,15 @@ export const de = {
       idle: "kein gemergter PR seit dem letzten Release des Projekts und keiner in {{breach}} Tagen",
     },
     flag: {
-      no_release_one: "seit {{lower}}{{count}} Tag kein Release",
-      no_release_other: "seit {{lower}}{{count}} Tagen kein Release",
-      release_due_one: "letztes Release vor {{lower}}{{count}} Tag",
-      release_due_other: "letztes Release vor {{lower}}{{count}} Tagen",
-      not_on_prod_one: "ältester PR seit {{count}} Tag nicht auf {{prod}}",
-      not_on_prod_other: "ältester PR seit {{count}} Tagen nicht auf {{prod}}",
-      slow_to_prod: "typisch {{days}} Tage bis {{prod}}",
-      first_review_wait: "typisch {{days}} Arbeitstage bis zum ersten Review",
+      no_release_one: "seit {{lower}}{{count, num}} Tag kein Release",
+      no_release_other: "seit {{lower}}{{count, num}} Tagen kein Release",
+      release_due_one: "letztes Release vor {{lower}}{{count, num}} Tag",
+      release_due_other: "letztes Release vor {{lower}}{{count, num}} Tagen",
+      not_on_prod_one: "ältester PR seit {{count, num}} Tag nicht auf {{prod}}",
+      not_on_prod_other:
+        "ältester PR seit {{count, num}} Tagen nicht auf {{prod}}",
+      slow_to_prod: "typisch {{wait}} bis {{prod}}",
+      first_review_wait: "typisch {{wait}} bis zum ersten Review",
       lowerBound: "mindestens ",
     },
     reason: {
@@ -107,40 +108,42 @@ export const de = {
     rel: {
       none: "keines im Zeitraum",
       perWeek: "{{n}} pro Woche",
-      inWeeks_one: "{{count}} Release in {{weeks}}",
-      inWeeks_other: "{{count}} Releases in {{weeks}}",
-      weeks_one: "{{count}} Woche",
-      weeks_other: "{{count}} Wochen",
+      inWeeks_one: "{{count, num}} Release in {{weeks}}",
+      inWeeks_other: "{{count, num}} Releases in {{weeks}}",
+      weeks_one: "{{count, num}} Woche",
+      weeks_other: "{{count, num}} Wochen",
       never: "noch kein {{prod}}-Release des Projekts",
-      last_one: "Projekt: letztes vor {{count}} Tag",
-      last_other: "Projekt: letztes vor {{count}} Tagen",
-      lastLower_one: "Projekt: letztes vor mindestens {{count}} Tag",
-      lastLower_other: "Projekt: letztes vor mindestens {{count}} Tagen",
+      last_one: "Projekt: letztes vor {{count, num}} Tag",
+      last_other: "Projekt: letztes vor {{count, num}} Tagen",
+      lastLower_one: "Projekt: letztes vor mindestens {{count, num}} Tag",
+      lastLower_other: "Projekt: letztes vor mindestens {{count, num}} Tagen",
     },
     lying: "kein PR auf {{prod}}",
-    thinCell_one: "zu wenige ({{count}} PR)",
-    thinCell_other: "zu wenige ({{count}} PRs)",
-    notYet_one: "{{count}} PR noch nicht auf {{prod}}",
-    notYet_other: "{{count}} PRs noch nicht auf {{prod}}",
+    thinCell_one: "zu wenige ({{count, num}} PR)",
+    thinCell_other: "zu wenige ({{count, num}} PRs)",
+    notYet_one: "{{count, num}} PR noch nicht auf {{prod}}",
+    notYet_other: "{{count, num}} PRs noch nicht auf {{prod}}",
     rowTitle: "PRs von {{repo}} in den Daten zeigen",
     mergedAria: "Gemergte PRs pro Woche in {{repo}}",
-    restOf_one: "und {{count}} weiteres Repo dieser Gruppe:",
-    restOf_other: "und {{count}} weitere Repos dieser Gruppe:",
-    andMore: "und {{n}} weitere",
-    all: "alle {{n}} zeigen",
-    less: "nur die ersten {{n}} zeigen",
-    countAll_one: "{{count}} Repo.",
-    countAll_other: "{{count}} Repos.",
-    countOpen: "{{n}} von {{total}} Repos gezeigt.",
+    restOf_one: "und {{count, num}} weiteres Repo dieser Gruppe:",
+    restOf_other: "und {{count, num}} weitere Repos dieser Gruppe:",
+    andMore: "und {{n, num}} weitere",
+    all: "alle {{n, num}} zeigen",
+    less: "nur die ersten {{n, num}} zeigen",
+    countAll_one: "{{count, num}} Repo.",
+    countAll_other: "{{count, num}} Repos.",
+    countOpen: "{{n, num}} von {{total, num}} Repos gezeigt.",
     order:
       "Reihenfolge: zuerst die Repos, deren Projekt seit über {{breach}} Tagen kein Release hat, dann die, deren Projekt noch nie nach {{prod}} kam, die mit einem Release des Projekts vor {{from}}–{{breach}} Tagen, die nicht beurteilbaren und die übrigen (wer die Abmachung zur Zeit bis {{prod}} verletzt, zuerst); am Schluss Libraries und Repos ohne Aktivität.",
     unit: {
       perWeek: "{{n}} pro Woche",
-      workingDays: "{{n}} Arbeitstage",
-      lines: "{{n}} Zeilen",
+      lines_one: "{{count, num}} Zeile",
+      lines_other: "{{count, num}} Zeilen",
     },
-    stripAria:
-      "{{label}}: ein Punkt pro Repo, {{n}} Repos. Pfeiltasten wechseln das Repo, Enter zeigt seine PRs.",
+    stripAria_one:
+      "{{label}}: ein Punkt pro Repo, {{count, num}} Repo. Pfeiltasten wechseln das Repo, Enter zeigt seine PRs.",
+    stripAria_other:
+      "{{label}}: ein Punkt pro Repo, {{count, num}} Repos. Pfeiltasten wechseln das Repo, Enter zeigt seine PRs.",
     verdict: {
       breach: "Abmachung verletzt",
       hint: "Hinweis",
@@ -148,31 +151,32 @@ export const de = {
       neutral: "",
     },
     typicalMark: "typisch",
-    same_one: "{{count}} Repo: {{value}}",
-    same_other: "Alle {{count}} Repos: {{value}}",
-    apartLine_one: "{{count}} Repo hat im Zeitraum nichts ausgerollt.",
-    apartLine_other: "{{count}} Repos haben im Zeitraum nichts ausgerollt.",
-    typical_one: "Das typische Repo: {{value}}, aus {{count}} Repo",
-    typical_other: "Das typische Repo: {{value}}, aus {{count}} Repos",
+    same_one: "{{count, num}} Repo: {{value}}",
+    same_other: "Alle {{count, num}} Repos: {{value}}",
+    apartLine_one: "{{count, num}} Repo hat im Zeitraum nichts ausgerollt.",
+    apartLine_other:
+      "{{count, num}} Repos haben im Zeitraum nichts ausgerollt.",
+    typical_one: "Das typische Repo: {{value}}, aus {{count, num}} Repo",
+    typical_other: "Das typische Repo: {{value}}, aus {{count, num}} Repos",
     apart: {
       releases: "kein Release im Zeitraum",
       to_prod: "kein PR ausgerollt",
     },
     n: {
-      releases_one: "{{count}} Release im Zeitraum",
-      releases_other: "{{count}} Releases im Zeitraum",
-      to_prod_one: "{{count}} PR",
-      to_prod_other: "{{count}} PRs",
-      merged_one: "{{count}} gemergter PR",
-      merged_other: "{{count}} gemergte PRs",
-      batch_one: "{{count}} PR mit bekannter Grösse",
-      batch_other: "{{count}} PRs mit bekannter Grösse",
-      pickup_one: "{{count}} PR",
-      pickup_other: "{{count}} PRs",
-      build_duration_one: "{{count}} erfolgreicher Build",
-      build_duration_other: "{{count}} erfolgreiche Builds",
-      build_success_one: "{{count}} Build",
-      build_success_other: "{{count}} Builds",
+      releases_one: "{{count, num}} Release im Zeitraum",
+      releases_other: "{{count, num}} Releases im Zeitraum",
+      to_prod_one: "{{count, num}} PR",
+      to_prod_other: "{{count, num}} PRs",
+      merged_one: "{{count, num}} gemergter PR",
+      merged_other: "{{count, num}} gemergte PRs",
+      batch_one: "{{count, num}} PR mit bekannter Grösse",
+      batch_other: "{{count, num}} PRs mit bekannter Grösse",
+      pickup_one: "{{count, num}} PR",
+      pickup_other: "{{count, num}} PRs",
+      build_duration_one: "{{count, num}} erfolgreicher Build",
+      build_duration_other: "{{count, num}} erfolgreiche Builds",
+      build_success_one: "{{count, num}} Build",
+      build_success_other: "{{count, num}} Builds",
     },
     cases: {
       releases: "Releases",
@@ -185,19 +189,21 @@ export const de = {
     },
     note: {
       dominant: "{{repo}} allein bringt {{share}} aller {{cases}} des Teams.",
-      far_one: "{{count}} von {{of}} Repos liegt nahe beim typischen Repo",
-      far_other: "{{count}} von {{of}} Repos liegen nahe beim typischen Repo",
-      above: "{{count}} weit darüber",
-      below: "{{count}} weit darunter",
+      far_one:
+        "{{count, num}} von {{of, num}} Repos liegt nahe beim typischen Repo",
+      far_other:
+        "{{count, num}} von {{of, num}} Repos liegen nahe beim typischen Repo",
+      above: "{{count, num}} weit darüber",
+      below: "{{count, num}} weit darunter",
       pooled:
         "Die Zahl des Teams nimmt alle {{cases}} in einen Topf: Repos mit vielen davon bestimmen sie. Das typische Repo liegt bei {{value}}.",
       pooledAdded:
         "Die Zahl des Teams zählt alle Repos zusammen; das typische Repo allein kommt auf {{value}}.",
     },
     thin_one:
-      "{{count}} Repo mit zu wenigen {{cases}} für einen typischen Wert",
+      "{{count, num}} Repo mit zu wenigen {{cases}} für einen typischen Wert",
     thin_other:
-      "{{count}} Repos mit zu wenigen {{cases}} für einen typischen Wert",
+      "{{count, num}} Repos mit zu wenigen {{cases}} für einen typischen Wert",
     strip: {
       releases: "Pro Repo: Releases nach {{prod}} pro Woche",
       toProd: "Pro Repo: vom Merge bis {{prod}}, typisch",
@@ -213,9 +219,9 @@ export const de = {
     cwSpan: "KW {{from}}–{{to}}",
     cwSpanYears: "KW {{from}}/{{fromYear}}–KW {{to}}/{{toYear}}",
     hours: "{{n}} h",
-    nOf: "{{n}} von {{total}}",
-    nPRs_one: "{{count}} PR",
-    nPRs_other: "{{count}} PRs",
+    nOf: "{{n, num}} von {{total, num}}",
+    nPRs_one: "{{count, num}} PR",
+    nPRs_other: "{{count, num}} PRs",
     lever: "Was die Zahl bewegt",
     typical: "{{unit}}, typisch",
     slowest: "die langsamsten 10 %: über {{p90}}",
@@ -226,14 +232,14 @@ export const de = {
     noDirection: "kein Ziel",
     withoutBots: "ohne Bots",
     withoutGitOps: "ohne GitOps-Repos",
-    releases_one: "{{count}} Release",
-    releases_other: "{{count}} Releases",
-    resyncs_one: "{{count}} Deploy ohne neue Version",
-    resyncs_other: "{{count}} Deploys ohne neue Version",
-    firstDeploys_one: "{{count}} erstes Deploy",
-    firstDeploys_other: "{{count}} erste Deploys",
-    revisions_one: "{{count}} Änderung im GitOps-Repo",
-    revisions_other: "{{count}} Änderungen im GitOps-Repo",
+    releases_one: "{{count, num}} Release",
+    releases_other: "{{count, num}} Releases",
+    resyncs_one: "{{count, num}} Deploy ohne neue Version",
+    resyncs_other: "{{count, num}} Deploys ohne neue Version",
+    firstDeploys_one: "{{count, num}} erstes Deploy",
+    firstDeploys_other: "{{count, num}} erste Deploys",
+    revisions_one: "{{count, num}} Änderung im GitOps-Repo",
+    revisions_other: "{{count, num}} Änderungen im GitOps-Repo",
   },
   units: {
     s: "{{n}} s",
@@ -254,12 +260,12 @@ export const de = {
     compared: "Vergleichszeitraum",
     running:
       "Laufende Woche, KW {{kw}}, bis jetzt: {{releases}}, {{merged}}, {{runs}}. Sie zählt in keiner Zahl dieser Seite mit; nur die offenen PRs zeigen den Stand von jetzt.",
-    runningReleases_one: "{{count}} Release",
-    runningReleases_other: "{{count}} Releases",
-    runningMerged_one: "{{count}} PR gemerged",
-    runningMerged_other: "{{count}} PRs gemerged",
-    runningRuns_one: "{{count}} Build",
-    runningRuns_other: "{{count}} Builds",
+    runningReleases_one: "{{count, num}} Release",
+    runningReleases_other: "{{count, num}} Releases",
+    runningMerged_one: "{{count, num}} PR gemerged",
+    runningMerged_other: "{{count, num}} PRs gemerged",
+    runningRuns_one: "{{count, num}} Build",
+    runningRuns_other: "{{count, num}} Builds",
     runningView: "Ansehen →",
     source: "seit {{since}}, zuletzt {{at}}",
     sourceNone: "keine Daten",
@@ -275,8 +281,8 @@ export const de = {
     product: "Projekt",
     allProducts: "Alle Projekte",
     holds: "Repos und Apps von {{product}}",
-    repos_one: "{{count}} Repo",
-    repos_other: "{{count}} Repos",
+    repos_one: "{{count, num}} Repo",
+    repos_other: "{{count, num}} Repos",
     reposHead: "Repos",
     appsHead: "Argo-CD-Apps",
     none: "keine",
@@ -497,9 +503,9 @@ export const de = {
       },
       next: "Nächste: {{date}}",
       older_one:
-        "Diese Einschätzung ist vom {{date}}. Seither ist {{count}} Woche dazugekommen.",
+        "Diese Einschätzung ist vom {{date}}. Seither ist {{count, num}} Woche dazugekommen.",
       older_other:
-        "Diese Einschätzung ist vom {{date}}. Seither sind {{count}} Wochen dazugekommen.",
+        "Diese Einschätzung ist vom {{date}}. Seither sind {{count, num}} Wochen dazugekommen.",
       nextStep: "Nächster Schritt",
       derivation: "Herleitung",
       restHead: "Repos ohne Befund oder ohne Urteil",
@@ -573,7 +579,10 @@ export const de = {
       // a text. "Abmachung" is the team's own agreement (owner, 2026-11);
       // "Gemeldet ab" a threshold that is no agreement.
       state: {
-        // A span in a state's words: {{n}} is the backend's value.
+        // A state's words hold the unit's number as a span (days, wdDat, …)
+        // or with its own noun: valueN is value_one / value_other by the
+        // value, ofN its base, minN the second threshold, singular for one.
+        // {{n}} is the backend's value.
         span: {
           minutes_one: "{{n}} Minute",
           minutes_other: "{{n}} Minuten",
@@ -610,7 +619,7 @@ export const de = {
           botBranch_one: "{{k}} von {{n}} Bot-Branch",
           botBranch_other: "{{k}} von {{n}} Bot-Branches",
         },
-        more: "{{count}} mehr anzeigen",
+        more: "{{count, num}} mehr anzeigen",
         less: "weniger zeigen",
         since: "seit dem {{date}}",
         sinceAtLeast: "spätestens seit dem {{date}}",
@@ -625,9 +634,9 @@ export const de = {
         no_release: {
           title: "Lange kein Release nach {{prod}}",
           unit_one:
-            "letztes Release vor {{n}} Tagen ({{names}}), seither {{count}} PR gemerged",
+            "letztes Release vor {{daysDat}} ({{names}}), seither {{count, num}} PR gemerged",
           unit_other:
-            "letztes Release vor {{n}} Tagen ({{names}}), seither {{count}} PRs gemerged",
+            "letztes Release vor {{daysDat}} ({{names}}), seither {{count, num}} PRs gemerged",
           threshold_one:
             "Abmachung: mindestens ein Release nach {{prod}} pro Sprint. Gemeldet, wenn mehr als {{n}} Tag kein Release kam.",
           threshold_other:
@@ -636,7 +645,7 @@ export const de = {
         },
         release_due: {
           title: "Release nach {{prod}} bald fällig",
-          unit: "letztes Release vor {{n}} Tagen ({{names}})",
+          unit: "letztes Release vor {{daysDat}} ({{names}})",
           threshold_one:
             "Abmachung: mindestens ein Release nach {{prod}} pro Sprint. Ein Hinweis, wenn mehr als {{n}} Tag kein Release kam.",
           threshold_other:
@@ -646,9 +655,9 @@ export const de = {
         not_on_prod: {
           title: "Gemergte PRs lange nicht auf {{prod}}",
           unit_one:
-            "{{count}} gemergter PR noch nicht auf {{prod}}, seit {{n}} Tagen",
+            "{{count, num}} gemergter PR noch nicht auf {{prod}}, seit {{daysDat}}",
           unit_other:
-            "{{count}} gemergte PRs noch nicht auf {{prod}}, der älteste seit {{n}} Tagen",
+            "{{count, num}} gemergte PRs noch nicht auf {{prod}}, der älteste seit {{daysDat}}",
           threshold_one:
             "Abmachung: höchstens {{n}} Tag vom Merge bis {{prod}}.",
           threshold_other:
@@ -658,9 +667,9 @@ export const de = {
         slow_to_prod: {
           title: "Lange Wartezeit vom Merge bis {{prod}}",
           unit_one:
-            "typisch {{n}} Tage vom Merge bis {{prod}}, aus {{count}} PR",
+            "typisch {{days}} vom Merge bis {{prod}}, aus {{count, num}} PR",
           unit_other:
-            "typisch {{n}} Tage vom Merge bis {{prod}}, aus {{count}} PRs",
+            "typisch {{days}} vom Merge bis {{prod}}, aus {{count, num}} PRs",
           threshold_one:
             "Abmachung: höchstens {{n}} Tag vom Merge bis {{prod}}. Beurteilt ab {{minN}}.",
           threshold_other:
@@ -672,13 +681,15 @@ export const de = {
         merge_pause: {
           title: "Kaum gemerged, obwohl freigegebene PRs warteten",
           unit_one:
-            "KW {{week}}: {{count}} PR gemerged statt typisch {{typical}}, während am Ende der Woche {{n}} freigegebene PRs offen waren ({{names}})",
+            "KW {{week}}: {{count, num}} PR gemerged statt typisch {{typical}}, während am Ende der Woche {{valueN}} ({{names}})",
           unit_other:
-            "KW {{week}}: {{count}} PRs gemerged statt typisch {{typical}}, während am Ende der Woche {{n}} freigegebene PRs offen waren ({{names}})",
+            "KW {{week}}: {{count, num}} PRs gemerged statt typisch {{typical}}, während am Ende der Woche {{valueN}} ({{names}})",
           unitLost_one:
-            "KW {{week}}: {{count}} PR gemerged statt typisch {{typical}} (ohne die Tage, an denen Bitbucket keine Daten lieferte), während am Ende der Woche {{n}} freigegebene PRs offen waren ({{names}})",
+            "KW {{week}}: {{count, num}} PR gemerged statt typisch {{typical}} (ohne die Tage, an denen Bitbucket keine Daten lieferte), während am Ende der Woche {{valueN}} ({{names}})",
           unitLost_other:
-            "KW {{week}}: {{count}} PRs gemerged statt typisch {{typical}} (ohne die Tage, an denen Bitbucket keine Daten lieferte), während am Ende der Woche {{n}} freigegebene PRs offen waren ({{names}})",
+            "KW {{week}}: {{count, num}} PRs gemerged statt typisch {{typical}} (ohne die Tage, an denen Bitbucket keine Daten lieferte), während am Ende der Woche {{valueN}} ({{names}})",
+          value_one: "{{n}} freigegebener PR offen war",
+          value_other: "{{n}} freigegebene PRs offen waren",
           threshold:
             "Gemeldet, wenn eine Woche höchstens {{n}} der typischen Merges hat, während am Ende der Woche {{minN}} oder mehr offen waren.",
           min_one: "{{n}} freigegebener PR",
@@ -688,9 +699,9 @@ export const de = {
         approved_waiting: {
           title: "Freigegeben, aber nicht gemerged",
           unit_one:
-            "{{count}} freigegebener PR wartet auf den Merge, seit {{n}} Arbeitstagen",
+            "{{count, num}} freigegebener PR wartet auf den Merge, seit {{wdDat}}",
           unit_other:
-            "{{count}} freigegebene PRs warten auf den Merge, der älteste seit {{n}} Arbeitstagen",
+            "{{count, num}} freigegebene PRs warten auf den Merge, der älteste seit {{wdDat}}",
           threshold_one:
             "Gemeldet ab {{minN}} pro Repo mit mehr als {{n}} Arbeitstag Wartezeit auf den Merge.",
           threshold_other:
@@ -701,7 +712,9 @@ export const de = {
         },
         bot_loop: {
           title: "Bot-Branch verbraucht CI-Zeit mit fehlgeschlagenen Builds",
-          unit: "{{n}} fehlgeschlagene Builds in Folge, {{ci}} CI-Zeit",
+          unit: "{{valueN}} in Folge, {{ci}} CI-Zeit",
+          value_one: "{{n}} fehlgeschlagener Build",
+          value_other: "{{n}} fehlgeschlagene Builds",
           threshold_one: "Gemeldet ab {{n}} fehlgeschlagenen Build in Folge.",
           threshold_other:
             "Gemeldet ab {{n}} fehlgeschlagenen Builds in Folge.",
@@ -709,10 +722,10 @@ export const de = {
         },
         untraced: {
           title: "Nicht messbar, ob gemergte PRs auf {{prod}} sind",
-          unit_one:
-            "{{n}} von {{of}} gemergten PRs nicht zuordenbar: {{reason}}",
-          unit_other:
-            "{{n}} von {{of}} gemergten PRs nicht zuordenbar, meist: {{reason}}",
+          unit_one: "{{n}} von {{ofN}} nicht zuordenbar: {{reason}}",
+          unit_other: "{{n}} von {{ofN}} nicht zuordenbar, meist: {{reason}}",
+          of_one: "{{n}} gemergten PR",
+          of_other: "{{n}} gemergten PRs",
           rule: "Für diese PRs lässt sich nicht sagen, ob und wann sie auf {{prod}} kamen. Die Abmachung zur Zeit bis {{prod}} ist dort nicht messbar.",
         },
         unattributed: {
@@ -729,9 +742,9 @@ export const de = {
         deploy_failing: {
           title: "Letztes Deploy nach {{prod}} fehlgeschlagen",
           unit_one:
-            "seit {{daysDat}} kein erfolgreiches Deploy, {{count}} Versuch",
+            "seit {{wdDat}} kein erfolgreiches Deploy, {{count, num}} Versuch",
           unit_other:
-            "seit {{daysDat}} kein erfolgreiches Deploy, {{count}} Versuche",
+            "seit {{wdDat}} kein erfolgreiches Deploy, {{count, num}} Versuche",
           threshold_one:
             "Gemeldet ab {{n}} Arbeitstag ohne erfolgreiches Deploy.",
           threshold_other:
@@ -740,20 +753,26 @@ export const de = {
         },
         deploy_failures: {
           title: "Deploys nach {{prod}} scheitern immer wieder",
-          unit: "{{n}}-mal scheiterten Deploys hintereinander, jedes Mal bis wieder eines gelang; {{count}} Deploys im Zeitraum",
-          threshold: "Gemeldet ab {{n}}-mal im Zeitraum.",
+          unit_one:
+            "{{valueN}} scheiterten Deploys hintereinander, jedes Mal bis wieder eines gelang; {{count, num}} Deploy im Zeitraum",
+          unit_other:
+            "{{valueN}} scheiterten Deploys hintereinander, jedes Mal bis wieder eines gelang; {{count, num}} Deploys im Zeitraum",
+          value_one: "{{n}}-mal",
+          value_other: "{{n}}-mal",
+          threshold_one: "Gemeldet ab {{n}}-mal im Zeitraum.",
+          threshold_other: "Gemeldet ab {{n}}-mal im Zeitraum.",
           rule: "Mehrere gescheiterte Versuche hintereinander zählen einmal.",
         },
         first_review_wait: {
           title: "PRs warten auf ein erstes Review",
           unitOldest_one:
-            "{{count}} PR wartet auf ein erstes Review, seit {{n}} Arbeitstagen",
+            "{{count, num}} PR wartet auf ein erstes Review, seit {{wdDat}}",
           unitOldest_other:
-            "{{count}} PRs warten auf ein erstes Review, der älteste seit {{n}} Arbeitstagen",
+            "{{count, num}} PRs warten auf ein erstes Review, der älteste seit {{wdDat}}",
           unitTypical_one:
-            "erstes Review typisch nach {{n}} Arbeitstagen, aus {{count}} PR",
+            "erstes Review typisch nach {{wdDat}}, aus {{count, num}} PR",
           unitTypical_other:
-            "erstes Review typisch nach {{n}} Arbeitstagen, aus {{count}} PRs",
+            "erstes Review typisch nach {{wdDat}}, aus {{count, num}} PRs",
           threshold_one:
             "Gemeldet ab {{minN}} mit mehr als {{n}} Arbeitstag Wartezeit, oder wenn das erste Review typisch so lange dauert.",
           threshold_other:
@@ -765,9 +784,9 @@ export const de = {
         trunk_failing: {
           title: "Builds auf dem Default-Branch lange fehlgeschlagen",
           unit_one:
-            "{{days}} lang fehlgeschlagen, {{count}} fehlgeschlagener Build",
+            "{{wd}} lang fehlgeschlagen, {{count, num}} fehlgeschlagener Build",
           unit_other:
-            "{{days}} lang fehlgeschlagen, {{count}} fehlgeschlagene Builds",
+            "{{wd}} lang fehlgeschlagen, {{count, num}} fehlgeschlagene Builds",
           threshold_one: "Gemeldet ab {{minN}} über mehr als {{n}} Arbeitstag.",
           threshold_other:
             "Gemeldet ab {{minN}} über mehr als {{n}} Arbeitstage.",
@@ -777,7 +796,9 @@ export const de = {
         },
         branch_failing: {
           title: "Builds eines Branches scheitern immer wieder",
-          unit: "{{n}} fehlgeschlagene Builds in Folge",
+          unit: "{{valueN}} in Folge",
+          value_one: "{{n}} fehlgeschlagener Build",
+          value_other: "{{n}} fehlgeschlagene Builds",
           threshold_one:
             "Gemeldet ab {{n}} fehlgeschlagenen Build in Folge über mindestens {{within}}.",
           threshold_other:
@@ -786,7 +807,11 @@ export const de = {
         },
         flaky_builds: {
           title: "Unzuverlässige Builds",
-          unit: "{{kind}}: {{n}} von {{of}} fehlgeschlagenen Builds liefen beim nächsten Versuch ohne Änderung durch",
+          unit: "{{kind}}: {{n}} von {{ofN}} {{valueN}} beim nächsten Versuch ohne Änderung durch",
+          value_one: "lief",
+          value_other: "liefen",
+          of_one: "{{n}} fehlgeschlagenen Build",
+          of_other: "{{n}} fehlgeschlagenen Builds",
           threshold:
             "Gemeldet ab {{minN}}, wenn solche mindestens {{n}} aller fehlgeschlagenen Builds ausmachen.",
           min_one: "{{n}} solchen Build",
@@ -796,9 +821,9 @@ export const de = {
         long_builds: {
           title: "Builds dauern lang",
           unit_one:
-            "{{kind}}: typisch {{n}} Minuten, aus {{count}} erfolgreichen Build",
+            "{{kind}}: typisch {{minutes}}, aus {{count, num}} erfolgreichen Build",
           unit_other:
-            "{{kind}}: typisch {{n}} Minuten, aus {{count}} erfolgreichen Builds",
+            "{{kind}}: typisch {{minutes}}, aus {{count, num}} erfolgreichen Builds",
           threshold_one:
             "Gemeldet, wenn ein erfolgreicher Build typisch länger als {{n}} Minute dauert, aus mindestens {{minN}}.",
           threshold_other:
@@ -809,7 +834,9 @@ export const de = {
         },
         release_failing: {
           title: "Release-Builds scheitern",
-          unit: "{{count}} von {{of}} Release-Builds fehlgeschlagen ({{n}})",
+          unit: "{{count, num}} von {{ofN}} fehlgeschlagen ({{n}})",
+          of_one: "{{n}} Release-Build",
+          of_other: "{{n}} Release-Builds",
           threshold:
             "Gemeldet ab {{minN}}, wenn fehlgeschlagene mindestens {{n}} aller Release-Builds ausmachen.",
           min_one: "{{n}} fehlgeschlagenen Release-Build",
@@ -819,9 +846,11 @@ export const de = {
         builds_silent: {
           title: "CI meldet für ein Repo keine Builds mehr",
           unit_one:
-            "{{n}} PRs gemerged, kein Build gemeldet; in den {{withinDat}} davor {{count}} Build",
+            "{{valueN}} gemerged, kein Build gemeldet; in den {{withinDat}} davor {{count, num}} Build",
           unit_other:
-            "{{n}} PRs gemerged, kein Build gemeldet; in den {{withinDat}} davor {{count}} Builds",
+            "{{valueN}} gemerged, kein Build gemeldet; in den {{withinDat}} davor {{count, num}} Builds",
+          value_one: "{{n}} PR",
+          value_other: "{{n}} PRs",
           threshold_one:
             "Gemeldet ab {{minN}} im letzten {{n}} Arbeitstag ohne gemeldeten Build.",
           threshold_other:
@@ -832,7 +861,12 @@ export const de = {
         },
         big_prs: {
           title: "Viele grosse PRs",
-          unit: "{{count}} von {{of}} PRs ändern mehr als {{lines}} Zeilen ({{n}})",
+          unit_one:
+            "{{count, num}} von {{ofN}} ändert mehr als {{minN}} ({{n}})",
+          unit_other:
+            "{{count, num}} von {{ofN}} ändern mehr als {{minN}} ({{n}})",
+          of_one: "{{n}} PR",
+          of_other: "{{n}} PRs",
           threshold:
             "Gemeldet, wenn mindestens {{n}} der PRs mehr als {{minN}} ändern.",
           min_one: "{{n}} Zeile",
@@ -855,7 +889,9 @@ export const de = {
         },
         unapproved: {
           title: "Ohne Freigabe gemerged",
-          unit: "{{count}} von {{of}} gemergten PRs ohne Freigabe einer Person ({{n}})",
+          unit: "{{count, num}} von {{ofN}} ohne Freigabe einer Person ({{n}})",
+          of_one: "{{n}} gemergten PR",
+          of_other: "{{n}} gemergten PRs",
           threshold:
             "Gemeldet ab {{minN}} pro Repo, wenn mindestens {{n}} ohne Freigabe sind.",
           min_one: "{{n}} gemergten PR",
@@ -875,9 +911,9 @@ export const de = {
         branch_life: {
           title: "Branches leben lange, bevor der PR bereit ist",
           unit_one:
-            "typisch {{n}} Arbeitstage vom ersten Commit, bis der PR bereit ist, aus {{count}} PR",
+            "typisch {{wd}} vom ersten Commit, bis der PR bereit ist, aus {{count, num}} PR",
           unit_other:
-            "typisch {{n}} Arbeitstage vom ersten Commit, bis der PR bereit ist, aus {{count}} PRs",
+            "typisch {{wd}} vom ersten Commit, bis der PR bereit ist, aus {{count, num}} PRs",
           threshold_one:
             "Gemeldet ab typisch mehr als {{n}} Arbeitstag, aus mindestens {{minN}}.",
           threshold_other:
@@ -889,9 +925,9 @@ export const de = {
         branch_open: {
           title: "Branches ohne PR, lange in Arbeit",
           unit_one:
-            "{{count}} Branch ohne PR in Arbeit, seit {{n}} Tagen ({{names}})",
+            "{{count, num}} Branch ohne PR in Arbeit, seit {{daysDat}} ({{names}})",
           unit_other:
-            "{{count}} Branches ohne PR in Arbeit, der älteste seit {{n}} Tagen ({{names}})",
+            "{{count, num}} Branches ohne PR in Arbeit, der älteste seit {{daysDat}} ({{names}})",
           threshold_one:
             "Gemeldet ab einem Branch ohne PR, an dem seit mehr als {{n}} Tag gearbeitet wird, zuletzt vor höchstens {{withinDat}} gepusht.",
           threshold_other:
@@ -900,9 +936,10 @@ export const de = {
         },
         branch_silent: {
           title: "Branches ohne PR, lange still",
-          unit_one: "{{count}} Branch ohne PR nicht mehr gepusht ({{names}})",
+          unit_one:
+            "{{count, num}} Branch ohne PR nicht mehr gepusht ({{names}})",
           unit_other:
-            "{{count}} Branches ohne PR nicht mehr gepusht ({{names}})",
+            "{{count, num}} Branches ohne PR nicht mehr gepusht ({{names}})",
           threshold_one:
             "Gemeldet ab {{minN}} pro Repo, seit mehr als {{n}} Tag nicht gepusht.",
           threshold_other:
@@ -932,23 +969,23 @@ export const de = {
         unjudged_one: "Repo mit zu wenig Daten",
         unjudged_other: "Repos mit zu wenig Daten",
       },
-      calmLine_one: "Von {{count}} aktiven Repo: {{parts}}.",
-      calmLine_other: "Von {{count}} aktiven Repos: {{parts}}.",
-      calmPart: "{{count}} ohne Befund",
-      unjudgedPart: "{{count}} mit zu wenig Daten für ein Urteil",
+      calmLine_one: "Von {{count, num}} aktiven Repo: {{parts}}.",
+      calmLine_other: "Von {{count, num}} aktiven Repos: {{parts}}.",
+      calmPart: "{{count, num}} ohne Befund",
+      unjudgedPart: "{{count, num}} mit zu wenig Daten für ein Urteil",
       idleLine_one:
         "{{n}} Repo ohne Aktivität, das in der Vorperiode aktiv war.",
       idleLine_other:
         "{{n}} Repos ohne Aktivität, die in der Vorperiode aktiv waren.",
       noGain: "Keine Verbesserung, die als Beleg zählt.",
       stuckBelow: "Ohne eigene Karte: Die Befunde stehen weiter unten.",
-      waitingAll_one: "{{count}} wartet auf {{what}}",
-      waitingAll_other: "alle {{count}} warten auf {{what}}",
-      waitingOn: "wartet auf {{what}}: {{count}}",
-      allDraft_one: "{{count}} ist ein Entwurf",
-      allDraft_other: "alle {{count}} sind Entwürfe",
-      seen_one: "schon {{count}} Mal davor",
-      seen_other: "schon {{count}} Mal davor",
+      waitingAll_one: "{{count, num}} wartet auf {{what}}",
+      waitingAll_other: "alle {{count, num}} warten auf {{what}}",
+      waitingOn: "wartet auf {{what}}: {{count, num}}",
+      allDraft_one: "{{count, num}} ist ein Entwurf",
+      allDraft_other: "alle {{count, num}} sind Entwürfe",
+      seen_one: "schon {{count, num}} Mal davor",
+      seen_other: "schon {{count, num}} Mal davor",
       kind: {
         pr_jam: "PR-Stau",
         slower_build: "langsamer geworden",
@@ -1068,8 +1105,8 @@ export const de = {
       dora: "DORA · Deployment frequency",
       question: "Wie oft kommt neuer Code nach {{prod}}?",
       unit: "pro Woche, im Schnitt",
-      note_one: "{{count}} Release im Zeitraum",
-      note_other: "{{count}} Releases im Zeitraum",
+      note_one: "{{count, num}} Release im Zeitraum",
+      note_other: "{{count, num}} Releases im Zeitraum",
       noDeploys: "keine Deploys im Zeitraum",
       notReporting: "Argo CD liefert für das Team noch keine Daten",
       direction: "öfter ist besser",
@@ -1091,9 +1128,10 @@ export const de = {
         "kleinere Änderungen, automatisierte Deploys, kein fester Release-Termin.",
       def: "Erfolgreiche Deploys nach {{prod}} mit neuer Version: Die Version unterscheidet sich vom vorherigen Deploy derselben App, oder es ist das erste Deploy einer App, die live geht. Eine Änderung im GitOps-Repo, die mehrere Apps aktualisiert, zählt einmal. Geteilt durch die Wochen im Zeitraum, in denen Argo CD Daten lieferte. Deploys von Infrastruktur-Apps zählen nicht: Sie gehören zu keinem Projekt des Teams.",
       basis: "{{releases}}, {{resyncs}} und {{firstSeen}}, aus {{syncs}}.",
-      basisFirst_one: " Davon {{count}} Release als erstes Deploy einer App.",
+      basisFirst_one:
+        " Davon {{count, num}} Release als erstes Deploy einer App.",
       basisFirst_other:
-        " Davon {{count}} Releases als erstes Deploy einer App.",
+        " Davon {{count, num}} Releases als erstes Deploy einer App.",
       filterSucceeded: "nur erfolgreiche Deploys",
       filterStage: "nur {{prod}}",
       filterImages: "nur mit neuer Version",
@@ -1117,8 +1155,9 @@ export const de = {
       question:
         "Wie lange dauert es, bis die Arbeit eines PRs bei den Nutzern ankommt?",
       noHuman: "kein gemergter PR bis {{prod}} verfolgt",
-      slowest_one: "die langsamsten 10 %: über {{p90}} · aus {{count}} PR",
-      slowest_other: "die langsamsten 10 %: über {{p90}} · aus {{count}} PRs",
+      slowest_one: "die langsamsten 10 %: über {{p90}} · aus {{count, num}} PR",
+      slowest_other:
+        "die langsamsten 10 %: über {{p90}} · aus {{count, num}} PRs",
       directionWhy: "schnellere Rückmeldung von echten Nutzern",
       lowSample: "Weniger als {{n}} PRs: wenig belastbar",
       means:
@@ -1129,9 +1168,9 @@ export const de = {
         "die Abschnitte, in denen die meiste Zeit liegt. Welche es sind, zeigt «Wo wartet eine Änderung?» weiter unten.",
       def: "Pro PR vom ersten Commit bis zum ersten Deploy nach {{prod}}, das ihn enthält. Gezählt werden die PRs, die im Zeitraum gemerged wurden und bis zu seinem Ende auf {{prod}} waren. PRs von Bots und von Libraries zählen nicht.",
       basis_one:
-        "Aus {{count}} PR, gemerged im Zeitraum und bis zu seinem Ende auf {{prod}}.",
+        "Aus {{count, num}} PR, gemerged im Zeitraum und bis zu seinem Ende auf {{prod}}.",
       basis_other:
-        "Aus {{count}} PRs, gemerged im Zeitraum und bis zu seinem Ende auf {{prod}}.",
+        "Aus {{count, num}} PRs, gemerged im Zeitraum und bis zu seinem Ende auf {{prod}}.",
       filterBots: "ohne Bots",
       coverage_one:
         "{{traced, num}} von {{count, num}} gemergten PR bis {{prod}} verfolgt: erkannt am Vergleichs-Link im Release-Commit oder an der Version, die ein Build gebaut hat. Ein Release ohne beides fehlt hier.",
@@ -1150,8 +1189,8 @@ export const de = {
       dora: "keine DORA-Metrik",
       question: "Klappt der Rollout selbst?",
       unit: "der Deploys",
-      note_one: "{{failed}} von {{count}} Deploy fehlgeschlagen",
-      note_other: "{{failed}} von {{count}} Deploys fehlgeschlagen",
+      note_one: "{{failed, num}} von {{count, num}} Deploy fehlgeschlagen",
+      note_other: "{{failed, num}} von {{count, num}} Deploys fehlgeschlagen",
       direction: "höher ist besser",
       means:
         "Ob der Rollout selbst klappt: Ein abgebrochenes oder fehlgeschlagenes Deploy heisst, jemand muss eingreifen.",
@@ -1160,8 +1199,10 @@ export const de = {
       lever:
         "Konfiguration, Ressourcen und Abhängigkeiten der Apps; die fehlgeschlagenen Deploys stehen unten unter «Daten», meist ist es dieselbe App oder dieselbe Ursache.",
       def: "Anteil der Deploys nach {{prod}}, die Argo CD als erfolgreich meldet, an allen abgeschlossenen Deploys. Fehlgeschlagene und mit Fehler abgebrochene zählen als fehlgeschlagen. Keine DORA-Metrik: Die Change fail rate zählt Deploys, nach denen jemand eingreifen muss, auch wenn das Deploy selbst gelang.",
-      basis:
-        "{{finished}} abgeschlossene Deploys, davon {{failed}} fehlgeschlagen.",
+      basis_one:
+        "{{count, num}} abgeschlossenes Deploy, davon {{failed, num}} fehlgeschlagen.",
+      basis_other:
+        "{{count, num}} abgeschlossene Deploys, davon {{failed, num}} fehlgeschlagen.",
       filterFinished: "nur abgeschlossene Deploys",
       coverage:
         "Nur Deploys, die Argo CD gemeldet hat; Deploys von Infrastruktur-Apps zählen nicht.",
@@ -1222,8 +1263,8 @@ export const de = {
       "{{count, num}} PR in Libraries, wird nicht ausgerollt und zählt bei der Zeit bis {{prod}} nicht mit.",
     library_other:
       "{{count, num}} PRs in Libraries, werden nicht ausgerollt und zählen bei der Zeit bis {{prod}} nicht mit.",
-    perRepo_one: "Pro Repo ({{count}} Repo)",
-    perRepo_other: "Pro Repo ({{count}} Repos)",
+    perRepo_one: "Pro Repo ({{count, num}} Repo)",
+    perRepo_other: "Pro Repo ({{count, num}} Repos)",
     colRepo: "Repo",
     colMerged: "Gemerged",
     colOnProd: "Auf {{prod}}",
@@ -1257,8 +1298,8 @@ export const de = {
     review: {
       label: "Zeit bis zur Freigabe",
       question: "Wie lange wartet ein PR auf die erste Freigabe?",
-      note_one: "die langsamsten 10 %: über {{p90}} · {{count}} PR",
-      note_other: "die langsamsten 10 %: über {{p90}} · {{count}} PRs",
+      note_one: "die langsamsten 10 %: über {{p90}} · {{count, num}} PR",
+      note_other: "die langsamsten 10 %: über {{p90}} · {{count, num}} PRs",
       means:
         "Wie lange ein fertiger PR auf die erste Freigabe wartet. In dieser Zeit liegt die Arbeit still, und der Autor beginnt oft schon etwas Neues.",
       watch:
@@ -1266,8 +1307,8 @@ export const de = {
       lever:
         "Ob das Team Review-Zeiten vereinbart hat, wie klein die PRs sind und ob beim Öffnen gleich ein Reviewer genannt wird.",
       def: "Vom Moment, in dem der PR bereit ist (geöffnet, bei einem Entwurf: als bereit markiert), bis zur ersten Freigabe durch einen Reviewer, der ein Mensch ist.",
-      basis_one: "{{count}} PR mit Freigabe.",
-      basis_other: "{{count}} PRs mit Freigabe.",
+      basis_one: "{{count, num}} PR mit Freigabe.",
+      basis_other: "{{count, num}} PRs mit Freigabe.",
       filterReviewer: "Reviewer ist nicht der Autor",
       coverage: "Vollständig, soweit Bitbucket Daten lieferte.",
     },
@@ -1282,15 +1323,16 @@ export const de = {
       lever:
         "Diskussionen ausserhalb von Bitbucket, Pairing, kleine PRs, die keinen Kommentar brauchen.",
       def: "Anteil der freigegebenen PRs, bei denen die Freigabe der erste Kontakt des Reviewers mit dem PR ist.",
-      basis: "{{n}} von {{total}} freigegebenen PRs.",
+      basis_one: "{{n, num}} von {{count, num}} freigegebenen PR.",
+      basis_other: "{{n, num}} von {{count, num}} freigegebenen PRs.",
       filterComments: "ohne Kommentare von Bots",
       coverage: "Mündliche Reviews und Pairing sieht riptide nicht.",
     },
     cycle: {
       label: "Innert 24 h gemerged",
       question: "Wie viele PRs sind innert 24 h nach dem Öffnen gemerged?",
-      unit_one: "{{n}} von {{count}} PR",
-      unit_other: "{{n}} von {{count}} PRs",
+      unit_one: "{{n, num}} von {{count, num}} PR",
+      unit_other: "{{n, num}} von {{count, num}} PRs",
       direction: "mehr ist besser",
       directionWhy: "kleine PRs, schnelles Review",
       means:
@@ -1299,7 +1341,10 @@ export const de = {
         "viele PRs über {{days}} Tage offen sind: Das sind meist grosse PRs oder solche, die auf jemanden warten.",
       lever: "kleinere PRs, früh angefragte Reviews.",
       def: "Pro PR die Zeit vom Öffnen bis zum Merge. Typisch dauert das {{p50}}, die langsamsten 10 % über {{p90}}.",
-      basis: "{{count}} von {{n}} PRs von Menschen, gemerged im Zeitraum.",
+      basis_one:
+        "{{n, num}} von {{count, num}} PR von Menschen, gemerged im Zeitraum.",
+      basis_other:
+        "{{n, num}} von {{count, num}} PRs von Menschen, gemerged im Zeitraum.",
       filterMerged: "im Zeitraum gemerged",
       coverage:
         "PRs, die vor dem Beginn der Daten geöffnet wurden, fehlen: Wann sie geöffnet wurden, ist nicht bekannt. Beim Öffnen gesehen: {{seen, num}} von {{total, num}}, die gemerged wurden.",
@@ -1341,7 +1386,12 @@ export const de = {
       framework: "DORA-Capability · Working in small batches",
       question: "Wie gross ist ein typischer PR?",
       unit: "geänderte Zeilen pro PR, typisch",
-      note: "die grössten 10 %: ab {{p90}} Zeilen · typisch {{files}} Dateien · Grösse bekannt bei {{n}} von {{total}} PRs",
+      note_one:
+        "die grössten 10 %: ab {{p90}} · typisch {{files}} · Grösse bekannt bei {{n, num}} von {{count, num}} PR",
+      note_other:
+        "die grössten 10 %: ab {{p90}} · typisch {{files}} · Grösse bekannt bei {{n, num}} von {{count, num}} PRs",
+      files_one: "{{count, num}} Datei",
+      files_other: "{{count, num}} Dateien",
       none: "Keine PR-Grössen im Zeitraum.",
       direction: "kleiner ist besser",
     },
@@ -1353,10 +1403,10 @@ export const de = {
       label: "Repos im Stau",
       question:
         "In wie vielen Repos sind {{min}} oder mehr PRs seit {{days}} Tagen oder länger offen?",
-      unit_one: "mit {{count}} lang offenen PR",
-      unit_other: "mit {{count}} lang offenen PRs",
-      note_one: "insgesamt {{count}} PR lang offen",
-      note_other: "insgesamt {{count}} PRs lang offen",
+      unit_one: "mit {{count, num}} lang offenen PR",
+      unit_other: "mit {{count, num}} lang offenen PRs",
+      note_one: "insgesamt {{count, num}} PR lang offen",
+      note_other: "insgesamt {{count, num}} PRs lang offen",
       direction: "weniger ist besser",
       directionWhy:
         "mehrere liegengebliebene PRs im selben Repo sind ein Stau; ein einzelner ist ein Einzelfall",
@@ -1370,9 +1420,9 @@ export const de = {
     },
     longWaitOn: "Die lang offenen warten auf:",
     inactive_one:
-      "{{count}} PR inaktiv: seit {{days}} Tagen nichts mehr in Bitbucket, darum in keiner Zahl oben. Ein Merge, den Bitbucket nicht meldete, sähe gleich aus.",
+      "{{count, num}} PR inaktiv: seit {{days}} Tagen nichts mehr in Bitbucket, darum in keiner Zahl oben. Ein Merge, den Bitbucket nicht meldete, sähe gleich aus.",
     inactive_other:
-      "{{count}} PRs inaktiv: seit {{days}} Tagen nichts mehr in Bitbucket, darum in keiner Zahl oben. Ein Merge, den Bitbucket nicht meldete, sähe gleich aus.",
+      "{{count, num}} PRs inaktiv: seit {{days}} Tagen nichts mehr in Bitbucket, darum in keiner Zahl oben. Ein Merge, den Bitbucket nicht meldete, sähe gleich aus.",
     unknown_one:
       "{{count, num}} PR mit unbekanntem Zustand: Zuletzt gesehen vor einem Ausfall, in dem Bitbucket keine Daten lieferte; ob er seither gemerged oder geschlossen wurde, ist unbekannt. In keiner Zahl oben.",
     unknown_other:
@@ -1404,8 +1454,8 @@ export const de = {
       lever:
         "Ob beim Öffnen ein Reviewer genannt wird, ob alte PRs im Daily zur Sprache kommen und ob PRs, die niemand mehr braucht, geschlossen werden.",
       def: "PRs, die jetzt offen sind, auch die in der laufenden Woche geöffneten; verglichen mit denen, die am Ende der Vorperiode offen waren. Das Alter zählt ab dem letzten Wechsel auf «bereit für Review», sonst ab dem Öffnen: Zeit als Entwurf zählt nicht, ein Entwurf hat kein Alter. Lang offen ab {{days}} Tagen, Stau ab {{min}} lang offenen im selben Repo. Ein Entwurf ist nie lang offen und nie vergessen: Er wartet auf seinen Autor. Pro Repo das typische Alter, nie das des ältesten: Ein einzelner PR soll es nicht bestimmen.",
-      basis_one: "{{count}} offener PR, Stand {{at}}.",
-      basis_other: "{{count}} offene PRs, Stand {{at}}.",
+      basis_one: "{{count, num}} offener PR, Stand {{at}}.",
+      basis_other: "{{count, num}} offene PRs, Stand {{at}}.",
       coverage:
         "Ein PR, dessen Merge oder Schliessen Bitbucket nie gemeldet hat, bleibt offen, bis er nach {{inactive}} Tagen ohne Ereignis als inaktiv zählt; allein macht er nie einen Stau. Kam sein letztes Ereignis vor einem Ausfall, in dem Bitbucket keine Daten lieferte, obwohl Builds liefen, und seither keines mehr, ist sein Zustand unbekannt: Er zählt nicht als offen. Ein PR ohne jedes Ereignis seit Beginn der Daten fehlt.",
     },
@@ -1429,14 +1479,14 @@ export const de = {
     none: "kein Release",
     four: "4 und mehr",
     noData: "keine Daten",
-    weekdayCell_one: "{{perDay}}: {{releases}} an {{count}} Tag",
-    weekdayCell_other: "{{perDay}}: {{releases}} an {{count}} Tagen",
+    weekdayCell_one: "{{perDay}}: {{releases}} an {{count, num}} Tag",
+    weekdayCell_other: "{{perDay}}: {{releases}} an {{count, num}} Tagen",
     weekdayTitle_one:
-      "{{day}}: {{releases}} Releases an {{count}} ganzen Tag mit Daten",
+      "{{day}}: {{releases}} an {{count, num}} ganzen Tag mit Daten",
     weekdayTitle_other:
-      "{{day}}: {{releases}} Releases an {{count}} ganzen Tagen mit Daten",
-    noDataDays_one: "{{count}} Tag ohne Daten",
-    noDataDays_other: "{{count}} Tage ohne Daten",
+      "{{day}}: {{releases}} an {{count, num}} ganzen Tagen mit Daten",
+    noDataDays_one: "{{count, num}} Tag ohne Daten",
+    noDataDays_other: "{{count, num}} Tage ohne Daten",
     perDay: "pro ganzen Tag mit Daten",
     tableCaption: "Releases nach {{prod}} pro Tag; {{noData}}",
     week: "Woche",
@@ -1459,21 +1509,21 @@ export const de = {
     lead: "Nach Präfix des Branches, als Anteil an den PRs, nicht an der Zeit.",
     fwImpact: "Impact, Näherung für «Zeit für Neues»",
     cardTitle: "PRs nach Art, gemerged im Zeitraum",
-    cardSub_one: "{{count}} PR im Zeitraum, ohne Bots",
-    cardSub_other: "{{count}} PRs im Zeitraum, ohne Bots",
+    cardSub_one: "{{count, num}} PR im Zeitraum, ohne Bots",
+    cardSub_other: "{{count, num}} PRs im Zeitraum, ohne Bots",
     aria: "Arbeitsmix: {{parts}}",
-    barTitle_one: "{{label}}: {{count}} PR, {{share}}",
-    barTitle_other: "{{label}}: {{count}} PRs, {{share}}",
+    barTitle_one: "{{label}}: {{count, num}} PR, {{share}}",
+    barTitle_other: "{{label}}: {{count, num}} PRs, {{share}}",
     untracked: "{{rate}} ohne Jira-Key",
     untrackedText:
-      "({{n}} von {{total}}): Key vergessen oder ungeplante Arbeit?",
+      "({{n, num}} von {{total, num}}): Key vergessen oder ungeplante Arbeit?",
   },
   heat: {
     title: "Anteil fehlgeschlagener Builds pro Repo und Woche",
     sub: "Eine rote Zeile heisst: dieses Repo. Eine rote Spalte heisst: alle gleichzeitig, eher die Infrastruktur.",
     aria: "Anteil fehlgeschlagener Builds pro Repo und Woche, {{kind}}",
-    failed_one: "{{failed}} von {{count}} Build fehlgeschlagen",
-    failed_other: "{{failed}} von {{count}} Builds fehlgeschlagen",
+    failed_one: "{{failed, num}} von {{count, num}} Build fehlgeschlagen",
+    failed_other: "{{failed, num}} von {{count, num}} Builds fehlgeschlagen",
     noVerdict: "unter {{min}} Builds: kein Urteil",
     none: "keine Builds",
     zero: "0 %",
@@ -1497,40 +1547,47 @@ export const de = {
     noBranch: "ohne Branch im Pipeline-Namen",
     featureMissingTitle: "Feature- und Bugfix-Builds: kein Build erkannt",
     featureMissing_one:
-      "Erkannt werden Branches mit feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ und Builds von PRs. {{count}} Build auf einem Branch ohne bekanntes Präfix steht unter «Übrige Branches» (release/, docs/, doc/, nächtliche Builds und Bots nicht mitgezählt), vermutlich ein Feature-Build des Teams.",
+      "Erkannt werden Branches mit feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ und Builds von PRs. {{count, num}} Build auf einem Branch ohne bekanntes Präfix steht unter «Übrige Branches» (release/, docs/, doc/, nächtliche Builds und Bots nicht mitgezählt), vermutlich ein Feature-Build des Teams.",
     featureMissing_other:
-      "Erkannt werden Branches mit feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ und Builds von PRs. {{count}} Builds auf Branches ohne bekanntes Präfix stehen unter «Übrige Branches» (release/, docs/, doc/, nächtliche Builds und Bots nicht mitgezählt), vermutlich die Feature-Builds des Teams.",
+      "Erkannt werden Branches mit feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ und Builds von PRs. {{count, num}} Builds auf Branches ohne bekanntes Präfix stehen unter «Übrige Branches» (release/, docs/, doc/, nächtliche Builds und Bots nicht mitgezählt), vermutlich die Feature-Builds des Teams.",
     sparkAria: "Anteil erfolgreicher Builds pro Woche, {{kind}}: {{parts}}",
     successful: "erfolgreich",
     leadSub: "Anteil erfolgreicher Builds pro Woche, {{span}}",
     leadAria: "{{kind}}: Anteil erfolgreicher Builds pro Woche",
     viewFailed: "Fehlgeschlagene Builds ansehen",
     typicalDuration: "typischer erfolgreicher Build, alle Repos",
-    repos:
-      "Von {{compared}} Repos sind {{slower}} langsamer, {{failing}} fehleranfälliger geworden als in der Vorperiode",
+    repos_one:
+      "Von {{count, num}} Repo {{slower, num}} langsamer, {{failing, num}} fehleranfälliger geworden als in der Vorperiode",
+    repos_other:
+      "Von {{count, num}} Repos sind {{slower, num}} langsamer, {{failing, num}} fehleranfälliger geworden als in der Vorperiode",
     reposNone: "Repos: kein Vergleich mit der Vorperiode",
     redRuns: "in fehlgeschlagenen Builds, von {{h}} CI-Zeit",
-    waitingTitle:
-      "Typischer Wert über {{n}} von {{total}} Builds: Nur diese melden, wann sie einen Build-Agent bekamen",
+    waitingTitle_one:
+      "Typischer Wert über {{n, num}} von {{count, num}} Build: Nur dieser meldet, wann er einen Build-Agent bekam",
+    waitingTitle_other:
+      "Typischer Wert über {{n, num}} von {{count, num}} Builds: Nur diese melden, wann sie einen Build-Agent bekamen",
     scale: "KW {{kw}} · erfolgreich, Skala {{low}}–100 %",
-    runs_one: "{{count}} Build",
-    runs_other: "{{count}} Builds",
-    noVerdict: " + {{n}} ohne Ergebnis",
-    outliers: " · {{n}} Ausreisser ({{h}}) nicht in Dauer und CI-Zeit",
+    runs_one: "{{count, num}} Build",
+    runs_other: "{{count, num}} Builds",
+    noVerdict: " + {{n, num}} ohne Ergebnis",
+    outliers_one:
+      " · {{count, num}} Ausreisser ({{h}}) nicht in Dauer und CI-Zeit",
+    outliers_other:
+      " · {{count, num}} Ausreisser ({{h}}) nicht in Dauer und CI-Zeit",
     flaky_one:
-      "{{count}} fehlgeschlagener Build unzuverlässig: danach auf demselben Commit erfolgreich ({{share}} der fehlgeschlagenen, {{h}})",
+      "{{count, num}} fehlgeschlagener Build unzuverlässig: danach auf demselben Commit erfolgreich ({{share}} der fehlgeschlagenen, {{h}})",
     flaky_other:
-      "{{count}} fehlgeschlagene Builds unzuverlässig: danach auf demselben Commit erfolgreich ({{share}} der fehlgeschlagenen, {{h}})",
+      "{{count, num}} fehlgeschlagene Builds unzuverlässig: danach auf demselben Commit erfolgreich ({{share}} der fehlgeschlagenen, {{h}})",
     flakyNone:
       "Kein fehlgeschlagener Build war danach auf demselben Commit erfolgreich",
     flakyNoRed: "Kein fehlgeschlagener Build, also auch kein unzuverlässiger",
-    unjudged_one: " · {{count}} Build ohne Commit nicht beurteilt",
-    unjudged_other: " · {{count}} Builds ohne Commit nicht beurteilt",
+    unjudged_one: " · {{count, num}} Build ohne Commit nicht beurteilt",
+    unjudged_other: " · {{count, num}} Builds ohne Commit nicht beurteilt",
     flakyRate: "Unzuverlässig: {{rate}} der Builds mit Commit",
     viewFlaky: "Unzuverlässige Builds ansehen →",
     flakyTitle:
       "Unzuverlässig: Ein Build schlägt fehl, ein späterer Build derselben Pipeline auf demselben Commit ist erfolgreich. Eine Untergrenze: Wiederholungen innerhalb eines Builds, nur einmal gebaute Commits und Wiederholungen nach dem Ende des Zeitraums fehlen. Ob Tests oder Infrastruktur scheiterten, zeigen die Daten nicht.",
-    repoFlaky: "{{n}} unzuverlässig",
+    repoFlaky: "{{n, num}} unzuverlässig",
     repoFlakyTitle:
       "{{h}} davon in Builds, die ein späterer Build auf demselben Commit erfolgreich machte",
     failingMore: "Fehleranfälliger geworden",
@@ -1554,8 +1611,10 @@ export const de = {
     fineText: "{{p50}}, {{rate}} fehlgeschlagen",
     fineWait: " · {{wait}} Warten, {{build}} Bauen",
     repoWait: "Typisch {{wait}} Warten auf einen Build-Agent, {{build}} Bauen",
-    group_one: "{{count}} Build aus {{repos}} Repos startete {{when}}",
-    group_other: "{{count}} Builds aus {{repos}} Repos starteten {{when}}",
+    group_one:
+      "{{count, num}} Build aus {{repos, num}} Repos startete {{when}}",
+    group_other:
+      "{{count, num}} Builds aus {{repos, num}} Repos starteten {{when}}",
     groupSameDay: "am {{day}} zwischen {{from}} und {{to}}",
     groupSpan: "zwischen {{from}} und {{to}}",
     groupRest:
@@ -1606,9 +1665,9 @@ export const de = {
     stuckSub:
       "Builds über {{factor}}× der typischen Dauer ihrer Art und über {{min}}",
     stuck_one: "1 Build hing",
-    stuck_other: "{{count}} Builds hingen",
+    stuck_other: "{{count, num}} Builds hingen",
     stuckRest: " im Zeitraum. Ihre Zeit zählt weder in Dauer noch CI-Zeit.",
-    showLongest: "Die längsten {{n}} anzeigen",
+    showLongest: "Die längsten {{n, num}} anzeigen",
     showAll: "Builds anzeigen",
     noOutliers: "Keine Ausreisser im Zeitraum.",
     stuckRule:
@@ -1633,8 +1692,8 @@ export const de = {
         "schraffiert: fehlgeschlagen (unzuverlässige eingeschlossen), ohne Ausreisser",
       repoFailed: "{{repo}}: {{h}}, davon {{failed}} fehlgeschlagen",
       repoFailedShort: " · {{h}} fehlgeschlagen",
-      reposOther_one: "{{count}} weiteres",
-      reposOther_other: "{{count}} weitere",
+      reposOther_one: "{{count, num}} weiteres",
+      reposOther_other: "{{count, num}} weitere",
       reposAria: "CI-Zeit nach Repo: {{parts}}",
       rule: "Fehlgeschlagen: FAILURE, UNSTABLE, Failed. Unzuverlässig: ebenso fehlgeschlagen, doch ein späterer Build derselben Pipeline war auf demselben Commit erfolgreich. Ohne Ergebnis: ABORTED, NOT_BUILT, bei Tekton None, Timeouts in Jenkins eingeschlossen. Ausreisser: {{outliers}} (ein Repo mit genug eigenen Builds zudem über seiner eigenen typischen Dauer). Ein Ausreisser zählt nur als Ausreisser, egal mit welchem Ergebnis; darum sind hier die Stunden der Ausreisser dabei, die die Karten oben weglassen. Die Bänder jeder Art zeigen ihre eigene Aufteilung, die Höhe eines Knotens nur die Menge: kein Vergleich zwischen den Arten.",
     },
@@ -1652,18 +1711,19 @@ export const de = {
     legend:
       "Pfeil: Vorperiode → jetzt; ein Punkt im oder am Kreis: kaum bewegt · voller Kreis ohne Punkt: nur die typische Dauer oder nur der Anteil fehlgeschlagener Builds vergleichbar · Kreisfläche: Anteil an der CI-Zeit dieser Art · rot: langsamer oder fehleranfälliger geworden, wie unten · gestrichelt: kein Vergleich.",
     unplotted_one:
-      "{{count}} Repo dieser Art ist nicht eingezeichnet: ausserhalb der Liste, ohne Build mit Ergebnis oder ohne typische Dauer.",
+      "{{count, num}} Repo dieser Art ist nicht eingezeichnet: ausserhalb der Liste, ohne Build mit Ergebnis oder ohne typische Dauer.",
     unplotted_other:
-      "{{count}} Repos dieser Art sind nicht eingezeichnet: ausserhalb der Liste, ohne Build mit Ergebnis oder ohne typische Dauer.",
+      "{{count, num}} Repos dieser Art sind nicht eingezeichnet: ausserhalb der Liste, ohne Build mit Ergebnis oder ohne typische Dauer.",
   },
   costs: {
     title: "Was kosten die KI-Reviews?",
     lead: "Ausgaben der automatischen Reviews im Zeitraum.",
     spend: "Ausgaben",
-    spendNote_one: "davon {{merged}} für {{count}} PR, der gemerged wurde",
-    spendNote_other: "davon {{merged}} für {{count}} PRs, die gemerged wurden",
-    promotionNote_one: "{{promotion}} für {{count}} Promotion-Review",
-    promotionNote_other: "{{promotion}} für {{count}} Promotion-Reviews",
+    spendNote_one: "davon {{merged}} für {{count, num}} PR, der gemerged wurde",
+    spendNote_other:
+      "davon {{merged}} für {{count, num}} PRs, die gemerged wurden",
+    promotionNote_one: "{{promotion}} für {{count, num}} Promotion-Review",
+    promotionNote_other: "{{promotion}} für {{count, num}} Promotion-Reviews",
     wasted: "Davon verworfen",
     wastedQuestion: "Wie viel ging an PRs, die nie gemerged wurden?",
     wastedWhy: "hoch heisst: Viele Entwürfe werden reviewt und dann verworfen",
@@ -1676,7 +1736,7 @@ export const de = {
     byRepo: "Nach Repo",
     sub: "Alle Reviews im Zeitraum, der letzte Stand pro PR",
     none: "Keine noergler-Reviews im Zeitraum.",
-    reviewedRepos: "Nur Repos, die noergler reviewt: {{n}} im Zeitraum.",
+    reviewedRepos: "Nur Repos, die noergler reviewt: {{n, num}} im Zeitraum.",
   },
   facts: {
     title: "Daten",
@@ -1695,7 +1755,7 @@ export const de = {
     openFor: "{{age}} offen",
     idleFor: "{{idle}} ohne Ereignis",
     runningNote: " · Zeilen mit «Laufende Woche» zählen in keiner Zahl mit",
-    firstOf: " · die ersten {{limit}} von {{count}}",
+    firstOf: " · die ersten {{limit, num}} von {{count, num}}",
     noHits: "Keine Treffer für «{{q}}».",
     empty: "Keine Einträge im Zeitraum.",
     colPR: "PR",

@@ -122,7 +122,7 @@ export function DayCalendar({
                 className="flex items-center gap-1.5"
                 title={t("calendar.weekdayTitle", {
                   day: dayName(d),
-                  releases: w?.releases ?? 0,
+                  releases: t("common.releases", { count: w?.releases ?? 0 }),
                   count: w?.days ?? 0,
                 })}
               >
@@ -186,7 +186,9 @@ export function DayCalendar({
               <td key={wd}>
                 {t("calendar.weekdayCell", {
                   perDay: perDay(weekdays[d]),
-                  releases: weekdays[d]?.releases ?? 0,
+                  releases: t("common.releases", {
+                    count: weekdays[d]?.releases ?? 0,
+                  }),
                   count: weekdays[d]?.days ?? 0,
                 })}
               </td>

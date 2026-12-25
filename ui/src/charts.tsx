@@ -304,7 +304,7 @@ export function Histogram({
               style={{ height: (values[i] / max) * 150 }}
             >
               <span className="absolute -top-[18px] left-1/2 -translate-x-1/2 text-[11.5px] text-ink-dim tabular-nums">
-                {values[i]}
+                {num(values[i])}
               </span>
             </div>
             {hover === i && (

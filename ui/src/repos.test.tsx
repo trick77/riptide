@@ -238,8 +238,11 @@ describe("repo strip", () => {
   it("writes each unit's value", () => {
     expect(unitValue(t, "days", 14)).toBe("14 Tage");
     expect(unitValue(t, "days", 2.5)).toBe("2.5 Tage");
-    expect(unitValue(t, "working_days", 1)).toBe("1 Arbeitstage");
+    expect(unitValue(t, "days", 1)).toBe("1 Tag");
+    expect(unitValue(t, "days", 0)).toBe("< 0.1 Tage");
+    expect(unitValue(t, "working_days", 1)).toBe("1 Arbeitstag");
     expect(unitValue(t, "lines", 1200)).toBe(`${num(1200)} Zeilen`);
+    expect(unitValue(t, "lines", 1)).toBe("1 Zeile");
     expect(unitValue(t, "seconds", 900)).toBe("15 min");
     expect(unitValue(t, "share", 0.95)).toBe("95 %");
     expect(unitValue(t, "per_week", 12)).toBe("12 pro Woche");
@@ -341,6 +344,34 @@ describe("ranking", () => {
     fireEvent.keyDown(row, { key: "Enter" });
     expect(onRepo).toHaveBeenCalledWith("lager/lager-api");
     expect(onRepo).toHaveBeenCalledTimes(2);
+  });
+
+  // As the strips above write them: under a tenth of a day is not none.
+  it("writes a repo's waits and size like the strips", () => {
+    const m = metrics();
+    const row = {
+      ...m.repos.rows[0],
+      to_prod: 0,
+      to_prod_prev: 3,
+      batch: 1,
+      flags: [
+        { key: "first_review_wait" as const, tone: "hint" as const, value: 1 },
+      ],
+    };
+    render(
+      <Ranking
+        m={{ ...m, repos: { ...m.repos, rows: [row] } }}
+        onRepo={() => {}}
+      />,
+    );
+    const text = screen.getAllByTestId("rank-row")[0].textContent;
+    for (const s of [
+      "< 0.1 Tage",
+      "vorher 3 Tage",
+      "1 Zeile",
+      "typisch 1 Arbeitstag bis zum ersten Review",
+    ])
+      expect(text).toContain(s);
   });
 
   it("shows nothing without a repo", () => {

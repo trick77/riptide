@@ -127,7 +127,8 @@ export function Deploys({ m }: { m: Metrics }) {
           prod,
           parts: freq.weeks
             .map(
-              (w, i) => `${t("common.cw", { kw: weeks[i].kw })} ${w.release}`,
+              (w, i) =>
+                `${t("common.cw", { kw: weeks[i].kw })} ${num(w.release)}`,
             )
             .join(", "),
         })}
@@ -237,7 +238,7 @@ export function Mix({ m }: { m: Metrics }) {
                 <Swatch
                   key={k}
                   className={cls}
-                  label={`${l} ${r.mix_total[k]}`}
+                  label={`${l} ${num(r.mix_total[k])}`}
                 />
               ))}
             </Legend>
