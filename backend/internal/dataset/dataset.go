@@ -482,11 +482,6 @@ func approved(as []Approval, automated func(login, displayName string) bool) {
 		if blocked != nil {
 			a.NeedsWork = append(a.NeedsWork, ApprovalSpan{From: *blocked})
 		}
-		for _, ts := range [][]time.Time{a.Activity, a.Closes, a.Reopens} {
-			for j := range ts {
-				ts[j] = ts[j].UTC()
-			}
-		}
 	}
 }
 
@@ -637,10 +632,6 @@ type SourceTimes struct {
 	Pipeline  *time.Time `json:"pipeline"`
 	ArgoCD    *time.Time `json:"argocd"`
 	Noergler  *time.Time `json:"noergler"`
-}
-
-func (s *SourceTimes) ptrs() []*time.Time {
-	return []*time.Time{s.Bitbucket, s.Pipeline, s.ArgoCD, s.Noergler}
 }
 
 // Product is a Bitbucket project key and what of it shows up in the window.
@@ -949,7 +940,8 @@ type Review struct {
 	LinesRemoved *int64  `json:"lines_removed" db:"lines_removed"`
 }
 
-// DB is what Load needs: a pgxpool.Pool.
+// DB is what Load needs: a pgxpool.Pool that scans timestamps in UTC
+// (store.Open).
 type DB interface {
 	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
 }
@@ -1141,9 +1133,6 @@ func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error)
 		for i := range sh.branches {
 			b := &sh.branches[i]
 			b.Bot = bots[branchKey(b.Repo, b.Branch)]
-			for j := range b.PushTimes {
-				b.PushTimes[j] = b.PushTimes[j].UTC()
-			}
 		}
 	}
 	return sh, nil
@@ -1276,7 +1265,6 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		markLibraries(d, sh.libraries)
 	}
 	d.Products = products(d)
-	d.utc()
 	return d, nil
 }
 
@@ -1405,7 +1393,7 @@ func loadSilences(ctx context.Context, tx pgx.Tx, team string, from, now time.Ti
 		// In UTC: the dataset knows no viewer's zone, and two working days
 		// are no instant.
 		if WorkingTime(r.From, r.To, time.UTC) >= SilenceMin {
-			out = append(out, Silence{Source: r.Source, From: r.From.UTC(), To: r.To.UTC(), UnseenRuns: int(r.UnseenRuns),
+			out = append(out, Silence{Source: r.Source, From: r.From, To: r.To, UnseenRuns: int(r.UnseenRuns),
 				Lost: r.Source == SourceBitbucket && r.UnseenRuns > 0, Ongoing: r.Ongoing})
 		}
 	}
@@ -1883,41 +1871,6 @@ type metaRow struct {
 	BuildTypeFrom *time.Time `db:"build_type_from"`
 }
 
-// utc puts every timestamp in UTC: pgx scans timestamptz in the process's
-// local zone, and the API speaks UTC whatever the host is set to.
-func (d *Dataset) utc() {
-	ptrs := append(append(d.Meta.DataStart.ptrs(), d.Meta.DataEnd.ptrs()...), d.Meta.BuildDataFrom, d.Meta.BuildTypeFrom)
-	for i := range d.PRs {
-		p := &d.PRs[i]
-		ptrs = append(ptrs, p.ClosedAt, p.OpenedAt, p.ReadyAt, p.FirstReviewAt, p.ApprovedAt, p.MergedAt, p.FirstCommitAt,
-			p.TrunkAt, p.OnwardAt)
-		for j := range p.Environments {
-			ptrs = append(ptrs, &p.Environments[j].FirstDeployedAt)
-		}
-	}
-	for i := range d.OpenPRs {
-		o := &d.OpenPRs[i]
-		ptrs = append(ptrs, &o.OpenedAt, &o.LastEventAt, o.ReadyAt, o.ReadySince)
-	}
-	for i := range d.Meta.Silences {
-		ptrs = append(ptrs, &d.Meta.Silences[i].From, &d.Meta.Silences[i].To)
-	}
-	for i := range d.Meta.RepoStarts {
-		ptrs = append(ptrs, d.Meta.RepoStarts[i].Noergler)
-	}
-	for i := range d.Deploys {
-		ptrs = append(ptrs, &d.Deploys[i].At, d.Deploys[i].RevisionFirstAt)
-	}
-	for i := range d.Runs {
-		ptrs = append(ptrs, d.Runs[i].StartedAt, d.Runs[i].AgentStartedAt, d.Runs[i].FinishedAt, &d.Runs[i].OccurredAt)
-	}
-	for _, t := range ptrs {
-		if t != nil {
-			*t = t.UTC()
-		}
-	}
-}
-
 // one reads a single row into T by column name.
 func one[T any](ctx context.Context, tx pgx.Tx, name, sql string, args ...any) (T, error) {
 	rows, err := tx.Query(ctx, sql, args...)
@@ -1959,7 +1912,7 @@ func reviewed(pr *PR, automated func(login, displayName string) bool) {
 		if automated(t.Author, t.DisplayName) {
 			continue
 		}
-		at := t.At
+		at := t.At.UTC()
 		if pr.FirstReviewAt == nil {
 			pr.FirstReviewAt = &at
 		}

@@ -71,9 +71,10 @@ func str(s *string) string {
 	return *s
 }
 
-// pgx scans timestamptz into the process's zone, and the output must be UTC
-// whatever that is: every test here runs with the zone off UTC. Set before
-// any test starts a goroutine; changing it later races with pgx's.
+// pgx scans timestamptz into the process's zone unless told otherwise
+// (store.Open), and the output must be UTC whatever that is: every test here
+// runs with the zone off UTC. Set before any test starts a goroutine;
+// changing it later races with pgx's.
 func TestMain(m *testing.M) {
 	time.Local = time.FixedZone("UTC+5", 5*3600)
 	code := m.Run()

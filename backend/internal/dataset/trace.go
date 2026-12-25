@@ -732,7 +732,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		ran[key] = true
 		if isRelease {
 			releases = append(releases, rel)
-			t.releases = append(t.releases, AppRelease{App: d.App, Environment: d.Environment, At: d.At.UTC(), First: !seen})
+			t.releases = append(t.releases, AppRelease{App: d.App, Environment: d.Environment, At: d.At, First: !seen})
 		}
 	}
 
@@ -744,7 +744,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			if rt.DeployedSince == nil || when.Before(*rt.DeployedSince) {
 				rt.DeployedSince = new(when)
 			}
-			rt.Apps[app] = when.UTC()
+			rt.Apps[app] = when
 			if apps[app] == nil {
 				apps[app] = map[string]time.Time{}
 			}
@@ -776,7 +776,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 				all, some = all && unchanged, true
 			}
 			t.repos[repo].Releases = append(t.repos[repo].Releases, TraceRelease{
-				App: rel.d.App, Environment: rel.d.Environment, At: rel.d.At.UTC(), Known: known.UTC(),
+				App: rel.d.App, Environment: rel.d.Environment, At: rel.d.At, Known: known,
 				Stretches: rel.stretches[repo], Unchanged: unchanged, Silence: silence,
 			})
 		}
