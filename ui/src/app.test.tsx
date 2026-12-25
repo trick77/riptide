@@ -125,6 +125,15 @@ const metricsCalls = (calls: string[]) =>
 const factsCalls = (calls: string[]) =>
   calls.filter((c) => c.startsWith("/api/facts"));
 
+// The one disclosure of that name in el, opened as a reader does.
+function disclosure(el: HTMLElement, name: string) {
+  const summary = within(el).getByText(name, { selector: "summary" });
+  const details = summary.closest("details")!;
+  if (!details.open) fireEvent.click(summary);
+  expect(details.open).toBe(true);
+  return within(details);
+}
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
@@ -213,16 +222,20 @@ describe("App", () => {
       "/api/facts?team=team-a&weeks=4&tz=Europe%2FZurich",
     );
     expect(
-      screen.getByText(/Team team-a, alle Projekte · KW 43–46/),
+      screen.getByRole("heading", { name: "Team team-a in KW 43–46" }),
     ).toBeInTheDocument();
-    // Per source since when and until when it reports, as data.
-    const asOf = screen.getByText(
-      (_, el) =>
-        el?.tagName === "P" && /^Datenstand: /.test(el.textContent ?? ""),
-    );
-    expect(asOf.textContent).toMatch(
-      /^Datenstand: Bitbucket seit 13\.09\.2026, zuletzt 12\.11\. \d\d:\d\d · CI seit 02\.11\.2026, zuletzt /,
-    );
+    // Per source since when and until when it reports, a line each behind
+    // the head's disclosure.
+    const asOf = disclosure(document.body, "Datenstand und laufende Woche");
+    for (const line of [
+      /^Bitbucket seit 13\.09\.2026, zuletzt 12\.11\. \d\d:\d\d$/,
+      /^CI seit 02\.11\.2026, zuletzt /,
+    ])
+      expect(
+        asOf.getByText(
+          (_, el) => el?.tagName === "P" && line.test(el.textContent ?? ""),
+        ),
+      ).toBeInTheDocument();
     expect(screen.queryByText(/Ereignisse gingen verloren/)).toBeNull();
     expect(screen.getByText("1 Release im Zeitraum")).toBeInTheDocument();
     expect(
@@ -242,8 +255,11 @@ describe("App", () => {
     expect(document.body.textContent).not.toMatch(
       /Throughput und|PR Throughput|Batch Size|Deploy-Frequenz|Lead Time bis/,
     );
-    expect(screen.getByText("Ärger nach dem Rollout")).toBeInTheDocument();
-    expect(screen.getByText("nicht gemessen")).toBeInTheDocument();
+    const unmeasured = screen.getByText(
+      /^Ärger nach dem Rollout wird nicht gemessen \(DORA: Change fail rate, /,
+    );
+    expect(unmeasured).toBeInTheDocument();
+    expect(unmeasured.closest("details")).toBeNull();
     // "Typisch" is explained once, where the numbers start; the own-history
     // rule is said there once, never on every tile.
     expect(
@@ -257,48 +273,53 @@ describe("App", () => {
     );
   });
 
-  it("explains a number on demand, one at a time", async () => {
+  it("explains a number behind its own tile's disclosure", async () => {
     mockFetch();
     render(<App />);
     await screen.findByRole("heading", { name: "Einschätzung" });
-    const whys = screen.getAllByRole("button", { name: "Was heisst das?" });
-    fireEvent.click(whys[0]);
-    expect(
-      screen.getByRole("region", {
-        name: "Was heisst das? · Releases nach PROD",
-      }),
-    ).toBeInTheDocument();
-    // The filters in words, no query, table or file name.
-    for (const f of [
-      "nur erfolgreiche Deploys",
-      "nur PROD",
-      "einmal pro Änderung im GitOps-Repo",
+    const tile = (name: string) => screen.getByRole("group", { name });
+    const freq = tile("Releases nach PROD");
+    // In sight: the question, the number, its verdict and what qualifies it.
+    for (const text of [
+      "Wie oft kommt neuer Code nach PROD?",
+      "pro Woche, im Schnitt",
+      "vorher 0.1",
+      /^1 erstes Deploy aus den ersten 14 Tagen/,
     ])
-      expect(screen.getByText(f)).toBeInTheDocument();
+      expect(
+        within(freq).getByText(text).closest("details"),
+      ).not.toBeInTheDocument();
+    const why = disclosure(freq, "Details und Herleitung");
+    for (const text of [
+      "Releases nach PROD",
+      "DORA · Deployment frequency",
+      "1 Release im Zeitraum",
+      "Was heisst das?",
+      "Genauer hinschauen, wenn",
+      // What moves a number is an explanation, never advice.
+      "Was die Zahl bewegt",
+      "Wie gezählt",
+      "Datenbasis",
+      "Vollständigkeit",
+      // The filters in words, no query, table or file name.
+      "nur erfolgreiche Deploys, nur PROD, nur mit neuer Version, einmal pro Änderung im GitOps-Repo",
+    ])
+      expect(why.getByText(text)).toBeInTheDocument();
     expect(screen.queryByText(/operation_phase|\.md|argocd_events/)).toBeNull();
-    expect(screen.getByText("Genauer hinschauen, wenn")).toBeInTheDocument();
-    // What moves a number is an explanation, never advice.
-    expect(screen.getByText("Was die Zahl bewegt")).toBeInTheDocument();
     expect(screen.queryByText("Hebel")).toBeNull();
-    for (const [i, title] of [
-      [1, "Zeit vom ersten Commit bis PROD"],
-      [2, "Erfolgreiche Deploys"],
-      [3, "Zeit bis zur Freigabe"],
-      [4, "Freigabe ohne Kommentar"],
-      [5, "Innert 24 h gemerged"],
-    ] as const) {
-      fireEvent.click(whys[i]);
+    for (const name of [
+      "Zeit vom ersten Commit bis PROD",
+      "Erfolgreiche Deploys",
+      "Zeit bis zur Freigabe",
+      "Freigabe ohne Kommentar",
+      "Innert 24 h gemerged",
+      "Repos im Stau",
+    ])
       expect(
-        screen.getByRole("region", { name: `Was heisst das? · ${title}` }),
+        disclosure(tile(name), "Details und Herleitung").getByText(
+          "Was heisst das?",
+        ),
       ).toBeInTheDocument();
-      expect(
-        screen.getAllByRole("region", { name: /^Was heisst das\?/ }),
-      ).toHaveLength(1);
-    }
-    fireEvent.click(whys[5]);
-    expect(
-      screen.queryByRole("region", { name: /^Was heisst das\?/ }),
-    ).toBeNull();
   });
 
   it("shows each number against the previous period", async () => {
@@ -372,10 +393,16 @@ describe("App", () => {
     // period's too: a window's end is the next Monday 00:00.
     const m = metrics();
     const scope = screen.getByText(/verglichen mit den 4 Wochen davor/);
-    expect(scope.textContent).toContain(
-      `bis 15.11.2026 · verglichen mit den 4 Wochen davor, ${fullDate(new Date(m.comparison.from))} bis 18.10.2026`,
+    expect(scope.textContent).toBe(
+      `${fullDate(new Date(m.period.from))} bis 15.11.2026, verglichen mit den 4 Wochen davor`,
     );
-    const line = screen.getByText(/^Laufende Woche, KW/);
+    const head = disclosure(document.body, "Datenstand und laufende Woche");
+    expect(
+      head.getByText("Vergleichszeitraum").parentElement,
+    ).toHaveTextContent(
+      `Vergleichszeitraum ${fullDate(new Date(m.comparison.from))} bis 18.10.2026`,
+    );
+    const line = head.getByText(/^Laufende Woche, KW/);
     expect(line.textContent).toBe(
       `Laufende Woche, KW ${m.running_week.week.kw}, bis jetzt: 1 Release, 2 PRs gemerged, 1 Build. Sie zählt in keiner Zahl dieser Seite mit; nur die offenen PRs zeigen den Stand von jetzt. Ansehen →`,
     );
@@ -410,11 +437,12 @@ describe("App", () => {
     ).toBeInTheDocument();
     // Who worded it is nobody's business (user): no model, no LLM badge.
     expect(panel.textContent).not.toMatch(/LLM|mimo|USD/);
-    // The weeks, the stamp and the next scheduled run, in one line; no
-    // "without the running week" aside: the whole page reads closed weeks.
-    const stampLine = p.getByText(/^KW \d+–\d+ · \d\d\.\d\d\.–\d\d\.\d\d\. · /);
+    // Whose it is, the weeks, the stamp and the next scheduled run, in one
+    // line; no "without the running week" aside: the whole page reads
+    // closed weeks.
+    const stampLine = p.getByText(/^Team team-a, /);
     expect(stampLine.textContent).toMatch(
-      /^KW \d+–\d+ · \d\d\.\d\d\.–\d\d\.\d\d\. · Einschätzung vom .*, automatisch · nächste: /,
+      /^Team team-a, alle Projekte, KW \d+–\d+ \(\d\d\.\d\d\.–\d\d\.\d\d\.\)\. Einschätzung vom .*, automatisch\. Nächste: .*\.$/,
     );
     expect(p.queryByTitle("ohne die laufende Woche")).toBeNull();
     // The gate once, as a limit with its date in the weeks' zone.
@@ -428,20 +456,18 @@ describe("App", () => {
     // first, the question, then the repos: none called unremarkable.
     const tally = within(p.getByRole("list", { name: "Bilanz" }));
     expect(tally.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "4hakt",
-      "1läuft",
-      "1erledigt",
-      "1zum Besprechen",
-      "8 von 11aktiven Repos ohne Befund",
+      "4 hakt",
+      "1 läuft",
+      "1 erledigt",
+      "1 zum Besprechen",
+      "8 von 11 aktiven Repos ohne Befund",
       // Apart from the cards of what cannot be judged ("nicht
       // beurteilbar"): repos too thin to judge.
-      "1Repo mit zu wenig Daten",
+      "1 Repo mit zu wenig Daten",
     ]);
     expect(panel.textContent).not.toMatch(
       /unauffällig|fällt nichts auf|Nichts hakt/,
     );
-    // Whose they are: the team or one product.
-    expect(p.getByText("Team, alle Projekte")).toBeInTheDocument();
     // Two groups: what is stuck, then what runs with its evidence.
     expect(
       p
@@ -451,19 +477,18 @@ describe("App", () => {
     ).toEqual(["Hakt", "Läuft"]);
     // The active repos, as the tally counts them; the idle one apart.
     expect(
-      p.getByText(
+      disclosure(panel, "Repos ohne Befund oder ohne Urteil").getByText(
         "Von 11 aktiven Repos: 8 ohne Befund, 1 mit zu wenig Daten für ein Urteil. 1 Repo ohne Aktivität, das in der Vorperiode aktiv war.",
       ),
     ).toBeInTheDocument();
-    // The focus below, ranked, the placeholders filled with the backend's
+    // The focus below, in the backend's order, the placeholders filled with the backend's
     // numbers.
     expect(p.getByText("Im Fokus")).toBeInTheDocument();
-    const api = p.getByRole("heading", { name: "kasse/kasse-api" });
-    expect(api.previousElementSibling?.textContent).toBe("1");
     expect(
-      p.getByRole("heading", { name: "kasse/kasse-web" }).previousElementSibling
-        ?.textContent,
-    ).toBe("2");
+      p
+        .getAllByRole("heading", { name: /^kasse\/kasse-(api|web)$/ })
+        .map((h) => h.textContent),
+    ).toEqual(["kasse/kasse-api", "kasse/kasse-web"]);
     expect(
       p.getByText("5 PRs liegen, und Reviews dauern."),
     ).toBeInTheDocument();
@@ -471,7 +496,7 @@ describe("App", () => {
       p.getByText("Der Feature-Build braucht jetzt 24 min."),
     ).toBeInTheDocument();
     expect(p.getByText("schon 2 Mal davor")).toBeInTheDocument();
-    expect(p.getByText(/die PRs einzeln durchgehen/)).toBeInTheDocument();
+    expect(p.getByText(/^Die PRs einzeln durchgehen/)).toBeInTheDocument();
     // Team-wide, each card in its column.
     expect(
       p.getByText("Gemergte PRs pro Woche: deutlich besser"),
@@ -483,7 +508,17 @@ describe("App", () => {
       p.getByText("kasse/policy (scheitert öfter): erledigt"),
     ).toBeInTheDocument();
     // A resolution names no next step: only the gain says what helped.
-    expect(p.getAllByText(/benennen, was geholfen hat/)).toHaveLength(1);
+    expect(p.getAllByText(/^Benennen, was geholfen hat/)).toHaveLength(1);
+    const card = (title: string) =>
+      within(p.getByRole("heading", { name: title }).closest("article")!);
+    expect(
+      card("Gemergte PRs pro Woche: deutlich besser").getByTestId("next-step"),
+    ).toHaveTextContent(/^Nächster Schritt\s*Benennen, was geholfen hat/);
+    expect(
+      card("kasse/policy (scheitert öfter): erledigt").queryByTestId(
+        "next-step",
+      ),
+    ).toBeNull();
     // What no wording covers is still spotted.
     expect(
       p.getByText("Feature- und Bugfix-Builds warten auf Build-Agents"),
@@ -512,7 +547,7 @@ describe("App", () => {
     expect(panel.textContent).not.toMatch(/LLM|Regeln/);
     expect(p.queryByRole("button", { name: /einschätzen/ })).toBeNull();
     // Without a model nothing is scheduled, and nothing ever compared.
-    expect(p.queryByText(/nächste: /)).toBeNull();
+    expect(p.queryByText(/Nächste: /)).toBeNull();
     expect(panel.textContent).not.toMatch(/Vergleich|erledigt\./);
     expect(
       p.getByText(
@@ -579,7 +614,7 @@ describe("App", () => {
     render(<App />);
     const p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
@@ -622,7 +657,7 @@ describe("App", () => {
     expect(
       await p.findByText(/Einschätzung nicht gestartet: .*cooling down/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
@@ -663,7 +698,7 @@ describe("App", () => {
     render(<App />);
     let p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
@@ -702,7 +737,7 @@ describe("App", () => {
     expect(
       await p.findByText(/Einschätzung nicht gestartet: .*already running/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
@@ -710,7 +745,7 @@ describe("App", () => {
     );
     await screen.findByTestId("assessment");
     const before = gets;
-    fireEvent.click(screen.getByRole("button", { name: "4 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // Back on the 4-week view with its status loaded anew.
     await waitFor(() => expect(gets).toBeGreaterThan(before));
     await screen.findByTestId("assessment");
@@ -767,9 +802,9 @@ describe("App", () => {
       new URL(h.raw, "http://riptide.test").searchParams.get("weeks") === weeks;
     // The panel follows the metrics: only once the 12-week ones are in does
     // it leave the 4-week view.
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() => expect(held.some(of("12"))).toBe(true));
-    fireEvent.click(screen.getByRole("button", { name: "4 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     await waitFor(() => expect(held.some(of("4"))).toBe(true));
     return held.find(of("4"))!.release;
   }
@@ -891,7 +926,7 @@ describe("App", () => {
     render(<App />);
     let p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await waitFor(() =>
       expect(
         calls.some((c) => c.startsWith("/api/analysis") && /weeks=12/.test(c)),
@@ -900,7 +935,7 @@ describe("App", () => {
     p = within(await screen.findByTestId("assessment"));
     fireEvent.click(p.getByRole("button", { name: "Jetzt einschätzen" }));
     await p.findByText(/Einschätzung nicht gestartet: .*cooling down/);
-    fireEvent.click(screen.getByRole("button", { name: "4 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // The 4-week panel with its status loaded anew, its POST still out.
     await waitFor(() =>
       expect(
@@ -1432,7 +1467,31 @@ describe("App", () => {
     const red = within(
       p.getByText("Lange kein Release nach PROD").closest("article")!,
     );
-    expect(red.getByText("4 von 9 Projekten")).toBeInTheDocument();
+    // How many it holds for is the card's number, in sight; what that is
+    // derived from is behind its disclosure.
+    const redCard = p
+      .getByText("Lange kein Release nach PROD")
+      .closest("article")!;
+    expect(red.getByText("4 von 9 Projekten").closest("details")).toBeNull();
+    const why = disclosure(redCard, "Herleitung");
+    expect(why.getByText(/^letztes Release vor 41 Tagen/)).toBeInTheDocument();
+    expect(why.getByText(/^Abmachung: /)).toBeInTheDocument();
+    // The foot: with a lever, with rows to jump to, or not at all.
+    expect(red.getByTestId("next-step")).toHaveTextContent(/^Nächster Schritt/);
+    expect(
+      within(
+        p
+          .getByText("Nicht messbar, ob gemergte PRs auf PROD sind")
+          .closest("article")!,
+      )
+        .getByRole("button", { name: /in den Daten ansehen/ })
+        .closest("[data-testid=next-step]"),
+    ).not.toBeNull();
+    expect(
+      within(
+        p.getByText("Ohne Freigabe gemerged: erledigt").closest("article")!,
+      ).queryByTestId("next-step"),
+    ).toBeNull();
     // Each unit: its name, then its number in the state's words.
     expect(
       red.getByText(
@@ -1842,7 +1901,9 @@ describe("App", () => {
     const products = screen.getByRole("group", { name: "Projekt" });
     fireEvent.click(within(products).getByRole("button", { name: /portal/ }));
     expect(window.location.search).toBe("?product=portal");
-    await screen.findByText(/Team team-a, Projekt portal/);
+    await screen.findByRole("heading", {
+      name: "Team team-a, Projekt portal in KW 43–46",
+    });
     expect(metricsCalls(calls).at(-1)).toMatch(/&product=portal$/);
     expect(screen.getByText("Argo-CD-Apps")).toBeInTheDocument();
     expect(screen.getByText("keine")).toBeInTheDocument();
@@ -1868,7 +1929,7 @@ describe("App", () => {
     const calls = mockFetch();
     render(<App />);
     await screen.findByRole("heading", { name: "Einschätzung" });
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     // In the page's scope and the header's view alike.
     expect(await screen.findAllByText(/KW 35–46/)).toHaveLength(2);
     expect(metricsCalls(calls).at(-1)).toMatch(/weeks=12/);
@@ -2472,7 +2533,7 @@ describe("App", () => {
         name: "Ihr liefert öfter – aber Reviews bleiben liegen.",
       }),
     ).toBeInTheDocument();
-    expect(p.getByText("Team, alle Projekte")).toBeInTheDocument();
+    expect(p.getByText(/^Team team-a, alle Projekte/)).toBeInTheDocument();
     fireEvent.click(p.getByRole("button", { name: /einschätzen/ }));
     await waitFor(() =>
       expect(calls.filter((c) => c.includes("/api/analysis"))).toEqual([
@@ -2520,7 +2581,7 @@ describe("App", () => {
     fireEvent.click(
       within(products).getByRole("button", { name: /Alle Projekte/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByTestId("assessment")).toBeInTheDocument();
     expect(asked()).toEqual([four]);
@@ -2788,9 +2849,9 @@ describe("App", () => {
     });
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
-    fireEvent.click(screen.getByRole("button", { name: "12 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
     await screen.findByRole("heading", { name: "Einschätzung" });
-    fireEvent.click(screen.getByRole("button", { name: "4 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // The page's scope and the assessment's closed weeks both name it.
     await screen.findAllByText(/KW 43–46/);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -3054,9 +3115,7 @@ describe("costs", () => {
 describe("open PRs", () => {
   it("renders the repos the backend sent, with what they wait on", () => {
     const onFacts = vi.fn();
-    render(
-      <Flow why={null} onWhy={() => {}} onFacts={onFacts} m={metrics()} />,
-    );
+    render(<Flow onFacts={onFacts} m={metrics()} />);
     expect(
       screen.getByText("Offene PRs: wo staut es sich?"),
     ).toBeInTheDocument();
@@ -3097,9 +3156,7 @@ describe("open PRs", () => {
   });
 
   it("draws a column per repo, as wide as its open PRs, split by wait", () => {
-    render(
-      <Flow why={null} onWhy={() => {}} onFacts={() => {}} m={metrics()} />,
-    );
+    render(<Flow onFacts={() => {}} m={metrics()} />);
     const chart = screen.getByRole("group", {
       name: "Offene PRs pro Repo, nach dem, worauf sie warten",
     });
@@ -3184,9 +3241,7 @@ describe("open PRs", () => {
 
   it("names every column under it, wrapped whole, never rotated", () => {
     const spy = rowWidth(900);
-    render(
-      <Flow why={null} onWhy={() => {}} onFacts={() => {}} m={longNames()} />,
-    );
+    render(<Flow onFacts={() => {}} m={longNames()} />);
     spy.mockRestore();
     const chart = screen.getByRole("group", {
       name: "Offene PRs pro Repo, nach dem, worauf sie warten",
@@ -3219,9 +3274,7 @@ describe("open PRs", () => {
 
   it("numbers the columns once one is too narrow, the table rows the same", () => {
     // Unmeasured: the narrowest the chart gets, 22px for the one-PR repo.
-    render(
-      <Flow why={null} onWhy={() => {}} onFacts={() => {}} m={longNames()} />,
-    );
+    render(<Flow onFacts={() => {}} m={longNames()} />);
     const chart = screen.getByRole("group", {
       name: "Offene PRs pro Repo, nach dem, worauf sie warten",
     });
@@ -3285,9 +3338,7 @@ describe("open PRs", () => {
       (repo, part) =>
         repo === "fleetops/fleet-telematics-ingest-ui" && part === "name",
     );
-    render(
-      <Flow why={null} onWhy={() => {}} onFacts={() => {}} m={longNames()} />,
-    );
+    render(<Flow onFacts={() => {}} m={longNames()} />);
     spies.forEach((s) => s.mockRestore());
     // Its "-ui" would be gone: a number, matched in the table.
     expect(shown()).toEqual(["name", "2", "name"]);
@@ -3314,8 +3365,6 @@ describe("open PRs", () => {
     const spies = measured((_, part) => part === "project");
     const { unmount } = render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={two("fleetops-north/ingest-api", "fleetops-south/ingest-api")}
       />,
@@ -3325,8 +3374,6 @@ describe("open PRs", () => {
     // One project for all: its key cut hides nothing.
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={two("fleetops/ingest-api", "fleetops/ingest-ui")}
       />,
@@ -3351,8 +3398,6 @@ describe("open PRs", () => {
     const [api] = m.open_prs.repos;
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3378,8 +3423,6 @@ describe("open PRs", () => {
     const m = metrics();
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3497,8 +3540,6 @@ describe("flow", () => {
     const m = metrics();
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3546,8 +3587,6 @@ describe("flow", () => {
       .map((s) => ({ ...s, share: null, hot: false }));
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3592,8 +3631,6 @@ describe("flow", () => {
     };
     const { rerender } = render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3644,8 +3681,6 @@ describe("flow", () => {
     // New data drops the hover on the old rows.
     rerender(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -3667,8 +3702,6 @@ describe("flow", () => {
     };
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{ ...m, lead_chain: { ...m.lead_chain, stages } }}
       />,
@@ -3694,8 +3727,6 @@ describe("flow", () => {
     };
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{ ...m, lead_chain: { ...m.lead_chain, stages } }}
       />,
@@ -3746,10 +3777,10 @@ describe("throughput", () => {
         <TrendCard m={m} />
       </>,
     );
-    // The tile's label, first; the trend card below names its line alike.
-    const merged = screen
-      .getAllByText("Gemergte PRs pro Woche", { selector: "span" })[0]
-      .closest("div")!.parentElement!;
+    // The tile; the trend card below names its line alike.
+    const merged = screen.getByRole("group", {
+      name: "Gemergte PRs pro Woche",
+    });
     expect(within(merged).getByText("11.8")).toBeInTheDocument();
     expect(
       within(merged).getByText("pro Woche, im Schnitt"),
@@ -3793,9 +3824,7 @@ describe("throughput", () => {
     expect(within(merged).getByText("vorher 0.5")).toBeInTheDocument();
     expect(within(merged).getByText("Besser")).toBeInTheDocument();
 
-    const batch = screen
-      .getByText("PR-Grösse", { selector: "span" })
-      .closest("div")!.parentElement!;
+    const batch = screen.getByRole("group", { name: "PR-Grösse" });
     expect(within(batch).getByText("87")).toBeInTheDocument();
     expect(
       within(batch).getByText(
@@ -4630,6 +4659,55 @@ describe("limits", () => {
     ).toBeInTheDocument();
   });
 
+  // Asking stands out only where the page has no analysis of the current
+  // weeks and rules.
+  it.each([
+    [
+      "none yet",
+      analysisStatus({ state: "none", enabled: true }),
+      "Jetzt einschätzen",
+      "primary",
+      null,
+    ],
+    [
+      "one on older rules",
+      analysisStatus({ state: "none", enabled: true, outdated: true }),
+      "↻ Neu einschätzen",
+      "primary",
+      /^Die letzte Einschätzung beruht auf älteren Regeln/,
+    ],
+    [
+      "one of earlier weeks",
+      analysedStatus({
+        analysis: { ...analysedStatus().analysis!, weeks_old: 2 },
+      }),
+      "↻ Neu einschätzen",
+      "primary",
+      /^Diese Einschätzung ist vom .*\. Seither sind 2 Wochen dazugekommen\.$/,
+    ],
+    ["a current one", analysedStatus(), "↻ Neu einschätzen", "quiet", null],
+  ] as const)(
+    "weighs the ask button by the analysis: %s",
+    async (_, status, name, look, notice) => {
+      mockFetch((url) => {
+        if (url.pathname === "/api/facts") return facts();
+        if (url.pathname === "/api/analysis") return status;
+        return metrics();
+      });
+      render(<App />);
+      const p = within(await screen.findByTestId("assessment"));
+      const ask = p.getByRole("button", { name });
+      expect(ask).toHaveAttribute("data-look", look);
+      // What is wrong with it is said right beside the button.
+      if (notice)
+        expect(within(ask.parentElement!).getByText(notice)).toBeVisible();
+      else
+        expect(
+          p.queryByText(/älteren Regeln|Diese Einschätzung ist vom/),
+        ).toBeNull();
+    },
+  );
+
   it("asks no question the backend did not raise, whatever a model wrote", async () => {
     mockFetch((url) => {
       if (url.pathname === "/api/facts") return facts();
@@ -4699,13 +4777,15 @@ describe("limits", () => {
     expect(
       screen.getAllByText(/aus den ersten 21 Tagen der Argo-CD-Daten/).length,
     ).toBeGreaterThan(0);
-    // In the team view they count: no word of them on the tile.
-    expect(screen.queryByText(/keinem Projekt zuordenbar/)).toBeNull();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Was heisst das?" })[0],
-    );
+    // In the team view they count: only the coverage says a word of them.
     expect(
-      screen.getByText(
+      screen.queryByText("2 Deploys keinem Projekt zuordenbar"),
+    ).toBeNull();
+    expect(
+      disclosure(
+        screen.getByRole("group", { name: "Releases nach PROD" }),
+        "Details und Herleitung",
+      ).getByText(
         /Nicht gezählt: 4 Deploys von Infrastruktur-Apps, die keinem Projekt des Teams gehören \(cert-sync, log-shipper\)\./,
       ),
     ).toBeInTheDocument();
@@ -4772,7 +4852,7 @@ describe("limits", () => {
     };
     render(
       <>
-        <Flow why={null} onWhy={() => {}} onFacts={onFacts} m={mm} />
+        <Flow onFacts={onFacts} m={mm} />
         <Build m={mm} onFacts={onFacts} />
       </>,
     );
@@ -4815,8 +4895,6 @@ describe("limits", () => {
     const m = metrics();
     render(
       <Flow
-        why={null}
-        onWhy={() => {}}
         onFacts={() => {}}
         m={{
           ...m,
@@ -4979,10 +5057,22 @@ describe("limits", () => {
         "Bitbucket liefert seit dem 12.11. 11:00 keine Daten, obwohl Builds laufen: Ereignisse gehen verloren.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/^noergler seit /)).toHaveAttribute(
-      "title",
-      "kasse/kasse-api: seit 01.10.2026\nportal/portal-web: keine Daten",
-    );
+    // A warning stands in sight, not behind the disclosure.
+    expect(
+      screen.getByText(/^Bitbucket liefert seit/).closest("details"),
+    ).toBeNull();
+    expect(
+      within(
+        disclosure(document.body, "Datenstand und laufende Woche").getByRole(
+          "list",
+        ),
+      )
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "kasse/kasse-api: seit 01.10.2026",
+      "portal/portal-web: keine Daten",
+    ]);
   });
 });
 

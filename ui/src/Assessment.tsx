@@ -36,7 +36,7 @@ import {
 } from "./format";
 import { SEP, WAIT_FILL, WAITS } from "./shared";
 import type { Tab } from "./state";
-import { Delta, Eyebrow } from "./ui";
+import { Button, type ButtonLook, Delta, Disclosure } from "./ui";
 
 const POLL_MS = 3000;
 // Small meta text: plain spaces around the middot are fine there.
@@ -46,50 +46,18 @@ const META_SEP = ` ${String.fromCharCode(0x00b7)} `;
 // the page only shows them.
 type Column = LayoutCard["column"];
 
-// A card in its column's colour: the left rule, a wash fading down from
-// the top, the tag. Green runs, red is stuck, blue is resolved.
-const COLUMN_STYLE: Record<
-  Column,
-  { border: string; wash: string; line: string; ink: string; dot: string }
-> = {
-  good: {
-    border: "border-online/35 border-l-online",
-    wash: "from-online/15",
-    line: "border-online/45",
-    ink: "text-online",
-    dot: "bg-online",
-  },
-  bad: {
-    border: "border-danger/45 border-l-danger",
-    wash: "from-danger/15",
-    line: "border-danger-ink/45",
-    ink: "text-danger-ink",
-    dot: "bg-danger",
-  },
-  done: {
-    border: "border-s1/35 border-l-s1",
-    wash: "from-s1/15",
-    line: "border-s1/45",
-    ink: "text-s1",
-    dot: "bg-s1",
-  },
-  // A hint is neutral, never red (owner, 2026-11).
-  hint: {
-    border: "border-border border-l-muted",
-    wash: "from-active",
-    line: "border-border",
-    ink: "text-muted",
-    dot: "bg-muted",
-  },
-  // What the data cannot judge: the limits' ochre.
-  limit: {
-    border: "border-ochre/35 border-l-ochre",
-    wash: "from-ochre/10",
-    line: "border-ochre/45",
-    ink: "text-ochre",
-    dot: "bg-ochre",
-  },
-};
+// A column's colour: the card's top rule, the group's head, the dot. Green
+// runs, red is stuck, blue is resolved.
+const COLUMN_STYLE: Record<Column, { rule: string; ink: string; dot: string }> =
+  {
+    good: { rule: "border-t-online", ink: "text-online", dot: "bg-online" },
+    bad: { rule: "border-t-danger", ink: "text-danger-ink", dot: "bg-danger" },
+    done: { rule: "border-t-s1", ink: "text-s1", dot: "bg-s1" },
+    // A hint is neutral, never red (owner, 2026-11).
+    hint: { rule: "border-t-muted", ink: "text-muted", dot: "bg-muted" },
+    // What the data cannot judge: the limits' ochre.
+    limit: { rule: "border-t-ochre", ink: "text-ochre", dot: "bg-ochre" },
+  };
 
 // A column the page does not know (a newer backend) is drawn as a hint.
 function columnStyle(c: string) {
@@ -283,10 +251,15 @@ function Seen({ n }: { n: number }) {
   const { t } = useTranslation();
   if (n <= 0) return null;
   return (
-    <span className="inline-block rounded-full border border-ochre/40 px-1.5 font-mono text-[10.5px] text-ochre">
+    <span className="inline-block rounded-full border border-ochre/40 px-2 text-[12px] text-ochre">
       {t("overview.assess.seen", { count: n })}
     </span>
   );
+}
+
+// Whether there is anything a WaitingBar could show.
+function waits(w: WaitingCounts | null): w is WaitingCounts {
+  return w != null && WAITS.some((k) => w[k] > 0);
 }
 
 // WaitingBar is what a jam waits on: one line when all wait on the same,
@@ -295,10 +268,9 @@ function WaitingBar({ w }: { w: WaitingCounts }) {
   const { t } = useTranslation();
   const parts = WAITS.filter((k) => w[k] > 0);
   const total = parts.reduce((s, k) => s + w[k], 0);
-  if (!total) return null;
   if (parts.length === 1)
     return (
-      <p className="my-1.5 text-[13px] text-muted">
+      <p className="m-0">
         {parts[0] === "draft"
           ? t("overview.assess.allDraft", { count: total })
           : t("overview.assess.waitingAll", {
@@ -308,7 +280,7 @@ function WaitingBar({ w }: { w: WaitingCounts }) {
       </p>
     );
   return (
-    <div className="my-1.5">
+    <div>
       <div className="flex h-2 gap-0.5">
         {parts.map((k) => (
           <span
@@ -335,18 +307,23 @@ function WaitingBar({ w }: { w: WaitingCounts }) {
   );
 }
 
-// The first number now against before, two bars scaled to the larger.
-function CompareBars({ f }: { f: Fact }) {
+// The first number now against before, two bars scaled to the larger; for a
+// fact that has both, one of them above 0.
+type Compared = Fact & { value: number; prev: number };
+
+function compared(f: Fact | undefined): f is Compared {
+  return f?.value != null && f.prev != null && Math.max(f.value, f.prev) > 0;
+}
+
+function CompareBars({ f }: { f: Compared }) {
   const { t } = useTranslation();
-  if (f.value == null || f.prev == null) return null;
   const max = Math.max(f.value, f.prev);
-  if (max <= 0) return null;
   const rows: [string, number, string][] = [
     [t("compare.now"), f.value, "bg-danger-ink/80"],
     [t("compare.previous"), f.prev, "bg-axis"],
   ];
   return (
-    <div className="my-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted">
+    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted">
       {rows.map(([label, v, color]) => (
         <div key={label} className="contents">
           <span>{label}</span>
@@ -363,17 +340,40 @@ function CompareBars({ f }: { f: Fact }) {
   );
 }
 
-// The next step, where the backend gives one: none for a resolution, and
-// none the catalog does not know, never its key.
-function Lever({ k, prod = "PROD" }: { k: string; prod?: string }) {
+// The foot of a card: the next step, where the backend gives one (none for
+// a resolution, and none the catalog does not know, never its key), and the
+// jump to the facts behind the card (children). Without either, no foot;
+// without a step, nothing of it on paper.
+function NextStep({
+  lever,
+  prod,
+  children,
+}: {
+  lever: string;
+  prod: string;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
-  const text = k
-    ? t(`overview.assess.lever.${k}`, { defaultValue: "", prod })
+  const text = lever
+    ? t(`overview.assess.lever.${lever}`, { defaultValue: "", prod })
     : "";
-  if (!text) return null;
+  if (!text && !children) return null;
   return (
-    <div className="text-[13.5px] text-ink">
-      <span className="text-accent-strong">→</span> {text}
+    <div
+      data-testid="next-step"
+      className={`mt-auto grid gap-3 border-t border-border bg-active px-5 pt-3.5 pb-4 ${text ? "" : "no-print"}`}
+    >
+      {text && (
+        <div>
+          <p className="m-0 text-[12.5px] font-medium text-accent-strong">
+            {t("overview.assess.nextStep")}
+          </p>
+          <p className="m-0 mt-0.5 text-[15px] leading-snug text-ink">
+            {upperFirst(text)}
+          </p>
+        </div>
+      )}
+      {children && <div className="no-print">{children}</div>}
     </div>
   );
 }
@@ -382,8 +382,8 @@ function Retro({ q }: { q: string | null }) {
   const { t } = useTranslation();
   if (!q) return null;
   return (
-    <div className="my-1.5 flex items-baseline gap-2 font-serif text-[15px] text-ink">
-      <span className="rounded-full border border-s3/45 px-1.5 font-mono text-[10.5px] tracking-[.06em] whitespace-nowrap text-s3 uppercase">
+    <div className="flex items-baseline gap-2 font-serif text-[15px] text-ink">
+      <span className="rounded-full border border-s3/45 px-2 font-sans text-[12px] whitespace-nowrap text-s3">
         {t("overview.assess.retro")}
       </span>
       <span>{q}</span>
@@ -397,7 +397,6 @@ type FocusView = {
   r: FocusRepo;
   // The facts tab its first signal points at: runs for a build, PRs else.
   tab: Tab;
-  rank: string;
   seen: number;
   take: string;
   retro: string | null;
@@ -408,68 +407,72 @@ type FocusView = {
 
 function FocusBlock({
   f,
-  n,
   wide,
   onFacts,
 }: {
   f: FocusView;
-  // n: its place in the backend's ranking, from 1.
-  n: number;
   // wide: the only repo in focus, its numbers beside its words.
   wide: boolean;
   onFacts: OnFacts;
 }) {
   const { t } = useTranslation();
   const first = f.r.facts[0];
+  const w = f.r.waiting;
   return (
     <article
-      className={`min-w-0 rounded-ui-lg border border-border bg-linear-to-b from-danger/10 to-transparent to-60% px-4 pt-4 pb-3 ${
-        wide ? "md:grid md:grid-cols-[minmax(220px,1fr)_2fr] md:gap-x-7" : ""
+      className={`min-w-0 overflow-hidden rounded-ui-lg border border-border bg-panel ${
+        wide ? "grid grid-cols-[minmax(300px,1fr)_2fr]" : "flex flex-col"
       }`}
     >
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="font-serif text-[24px] leading-none text-danger-ink tabular-nums">
-            {n}
-          </span>
-          <h4 className="m-0 font-mono text-[16px] font-semibold break-all text-ink">
+      <div
+        className={`grid min-w-0 content-start gap-3 px-5 pt-5 ${wide ? "pb-5" : ""}`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="m-0 font-mono text-[17px] font-semibold break-all text-ink">
             {f.r.repo}
           </h4>
-          <span className="rounded-full border border-danger-ink/40 px-2 font-mono text-[10.5px] tracking-[.06em] text-danger-ink uppercase">
-            {f.rank}
-          </span>
           <Seen n={f.seen} />
         </div>
-        <div className="mb-2 grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(90px,1fr))] gap-3">
           {f.r.facts.slice(0, 3).map((x) => (
             <div key={x.id} className="flex min-w-0 flex-col">
               <span className="font-serif text-[26px] leading-tight text-ink tabular-nums">
                 {fmtFact(t, x.unit, x.value)}
               </span>
-              <span className="text-xs leading-snug text-muted">
+              <span className="text-[12.5px] leading-snug text-muted">
                 {labelText(t, x.label, f.prod)}
               </span>
               <Prev f={x} />
             </div>
           ))}
         </div>
-        {f.r.waiting ? (
-          <WaitingBar w={f.r.waiting} />
+        {waits(w) ? (
+          <Disclosure summary={t("overview.assess.derivation")}>
+            <WaitingBar w={w} />
+          </Disclosure>
         ) : (
-          first && <CompareBars f={first} />
+          w == null &&
+          compared(first) && (
+            <Disclosure summary={t("overview.assess.derivation")}>
+              <CompareBars f={first} />
+            </Disclosure>
+          )
         )}
       </div>
-      <div className="min-w-0">
-        <p className="my-2 text-sm text-ink-dim">{f.take}</p>
-        <Retro q={f.retro} />
-        <Lever k={f.lever} prod={f.prod} />
-        <button
-          type="button"
-          onClick={() => onFacts(f.tab, f.r.repo)}
-          className="no-print mt-1.5 border-0 bg-transparent p-0 text-left text-[13px] text-accent-strong hover:underline"
-        >
-          {t("overview.assess.factsOf", { repo: f.r.repo })}
-        </button>
+      <div
+        className={`flex min-w-0 flex-1 flex-col ${wide ? "border-l border-border" : ""}`}
+      >
+        <div className={`grid gap-3 px-5 pb-4 ${wide ? "pt-5" : "pt-3"}`}>
+          <p className="m-0 max-w-[70ch] text-[14.5px] text-ink-dim">
+            {f.take}
+          </p>
+          <Retro q={f.retro} />
+        </div>
+        <NextStep lever={f.lever} prod={f.prod}>
+          <Button look="go" onClick={() => onFacts(f.tab, f.r.repo)}>
+            {t("overview.assess.factsOf", { repo: f.r.repo })}
+          </Button>
+        </NextStep>
       </div>
     </article>
   );
@@ -681,7 +684,7 @@ function StateUnits({
   if (shown.length === 0) return null;
   const tab = c.facts === "" ? null : c.facts;
   return (
-    <ul className="m-0 mb-1.5 grid list-none gap-1 p-0">
+    <ul className="m-0 grid list-none gap-1 p-0">
       {shown.map((u) => {
         const q = tab && u.query ? u.query : null;
         return (
@@ -726,11 +729,11 @@ function StateUnits({
   );
 }
 
-// A state's card body: k of n units, the units, a team number's worsening
+// What a state's card is derived from: the units, a team number's worsening
 // the state speaks for (the backend folds it onto the card: the only facts
 // here with a previous value), since when and as of when, the team's
 // threshold.
-function StateBody({
+function StateDetail({
   s,
   prod,
   lastDay,
@@ -748,17 +751,11 @@ function StateBody({
   if (!c) return null;
   const threshold = thresholdText(t, c, prod);
   const folded = s.facts.filter((f) => f.prev != null && f.verdict !== "none");
-  const of = stateOf(t, c);
   return (
-    <div className="mb-2 text-[13.5px] text-ink-dim">
-      {of && (
-        <p className="m-0 mb-2 font-serif text-[22px] leading-tight text-ink tabular-nums">
-          {of}
-        </p>
-      )}
+    <>
       <StateUnits c={c} prod={prod} onFacts={onFacts} />
       {folded.map((f) => (
-        <p key={f.id} className="m-0 mb-1.5 text-[13px] text-ink-dim">
+        <p key={f.id} className="m-0">
           {t("overview.assess.state.folded", {
             label: labelText(t, f.label, prod),
             value: fmtFact(t, f.unit, f.value),
@@ -766,7 +763,7 @@ function StateBody({
           <Prev f={f} />
         </p>
       ))}
-      <p className="m-0 mt-1.5 font-mono text-[11.5px] text-muted">
+      <p className="m-0">
         {[
           c.since &&
             t(
@@ -788,38 +785,21 @@ function StateBody({
           .filter(Boolean)
           .join(META_SEP)}
       </p>
-      {threshold && (
-        <p className="m-0 mt-1 text-[12.5px] text-muted">{threshold}</p>
-      )}
-    </div>
+      {threshold && <p className="m-0">{threshold}</p>}
+    </>
   );
 }
 
-// The link to the rows of a state across its units, by the mark the facts
-// table shows them with; none for a state without one.
-function StateFactsLink({
-  c,
-  prod,
-  onFacts,
-}: {
-  c: StateData;
-  prod: string;
-  onFacts: OnFacts;
-}) {
-  const { t } = useTranslation();
-  const term = STATE_TERM[c.key];
-  const tab = c.facts;
-  if (!term || tab === "") return null;
-  const q = term(t, prod);
-  return (
-    <button
-      type="button"
-      onClick={() => onFacts(tab, q)}
-      className="no-print mt-1.5 border-0 bg-transparent p-0 text-left text-[13px] text-accent-strong hover:underline"
-    >
-      {t("overview.assess.state.facts", { term: q })}
-    </button>
-  );
+// The rows of a state across its units: their table and the mark the facts
+// show them with; none for a state without one.
+function stateFacts(
+  t: TFunction,
+  c: StateData | null | undefined,
+  prod: string,
+): { tab: Tab; q: string } | null {
+  const term = c && STATE_TERM[c.key];
+  if (!term || c.facts === "") return null;
+  return { tab: c.facts, q: term(t, prod) };
 }
 
 // A card's number week by week, the previous period on a band: a share
@@ -868,65 +848,85 @@ function SignalCard({ c, onFacts }: { c: CardView; onFacts: OnFacts }) {
   const f =
     c.s.state || c.s.metric?.startsWith("state:") ? undefined : c.s.facts[0];
   const d = c.s.drivers?.[0];
-  const style = columnStyle(c.column);
+  const of = c.s.state && stateOf(t, c.s.state);
+  const rows = stateFacts(t, c.s.state, c.prod);
   // The column says "runs" or "stuck"; only a resolution, which shares the
-  // left with the gains, names its own.
+  // group with the gains, names its own.
   const tags = c.column === "done" || c.s.seen > 0;
   return (
     <article
-      className={`min-w-0 rounded-ui border border-l-[3px] bg-linear-to-b ${style.wash} to-transparent to-75% px-3.5 pt-3 pb-3 ${style.border}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-t-[3px] border-border bg-panel ${columnStyle(c.column).rule}`}
     >
-      {tags && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          {c.column === "done" && (
-            <span
-              className={`rounded-full border px-1.5 font-mono text-[10.5px] tracking-[.06em] uppercase ${style.line} ${style.ink}`}
-            >
-              {t("overview.assess.col.done")}
-            </span>
-          )}
-          <Seen n={c.s.seen} />
-        </div>
-      )}
-      <p className="m-0 mb-2.5 text-[15px] leading-snug font-semibold text-ink">
-        {c.title}
-      </p>
-      {f && (
-        <div className="mb-2 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-serif text-[32px] leading-none text-ink tabular-nums">
-              {fmtFact(t, f.unit, f.value)}
-            </span>
-            <span className="text-[13px] text-muted">
-              {labelText(t, f.label, c.prod)}
-            </span>
-            <Prev f={f} />
+      <div className="grid min-w-0 gap-2.5 px-5 pt-[18px] pb-3.5">
+        {tags && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {c.column === "done" && (
+              <span className="rounded-full border border-s1/45 px-2 text-[12px] text-s1">
+                {t("overview.assess.col.done")}
+              </span>
+            )}
+            <Seen n={c.s.seen} />
           </div>
-          {c.s.series && (
-            <WeekSpark f={f} series={c.s.series} column={c.column} />
-          )}
-        </div>
-      )}
-      {c.s.state && (
-        <StateBody
-          s={c.s}
-          prod={c.prod}
-          lastDay={c.lastDay}
-          onFacts={onFacts}
-        />
-      )}
-      {c.s.waiting && <WaitingBar w={c.s.waiting} />}
-      {d && (
-        <div className="mt-1.5 font-mono text-xs leading-relaxed text-ochre">
-          {t("overview.assess.driver", { repo: d.repo, share: pct(d.share) })}
-        </div>
-      )}
-      {c.take && <p className="my-2 text-sm text-ink-dim">{c.take}</p>}
-      <Retro q={c.retro} />
-      <Lever k={c.lever} prod={c.prod} />
-      {c.s.state && (
-        <StateFactsLink c={c.s.state} prod={c.prod} onFacts={onFacts} />
-      )}
+        )}
+        <h5 className="m-0 text-[16.5px] leading-snug font-semibold break-words text-ink">
+          {c.title}
+        </h5>
+        {f && (
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <span className="font-serif text-[38px] leading-none text-ink tabular-nums">
+                {fmtFact(t, f.unit, f.value)}
+              </span>
+              <span className="text-[13.5px] text-muted">
+                {labelText(t, f.label, c.prod)}
+              </span>
+              <Prev f={f} />
+            </div>
+            {c.s.series && (
+              <WeekSpark f={f} series={c.s.series} column={c.column} />
+            )}
+          </div>
+        )}
+        {of && (
+          <p className="m-0 font-serif text-[28px] leading-tight text-ink tabular-nums">
+            {of}
+          </p>
+        )}
+        {c.take && (
+          <p className="m-0 max-w-[60ch] text-[14.5px] text-ink-dim">
+            {c.take}
+          </p>
+        )}
+        <Retro q={c.retro} />
+        {(c.s.state || waits(c.s.waiting) || d) && (
+          <Disclosure summary={t("overview.assess.derivation")}>
+            {c.s.state && (
+              <StateDetail
+                s={c.s}
+                prod={c.prod}
+                lastDay={c.lastDay}
+                onFacts={onFacts}
+              />
+            )}
+            {waits(c.s.waiting) && <WaitingBar w={c.s.waiting} />}
+            {d && (
+              <p className="m-0">
+                {t("overview.assess.driver", {
+                  repo: d.repo,
+                  share: pct(d.share),
+                })}
+              </p>
+            )}
+          </Disclosure>
+        )}
+      </div>
+      <NextStep lever={c.lever} prod={c.prod}>
+        {rows && (
+          <Button look="go" onClick={() => onFacts(rows.tab, rows.q)}>
+            {t("overview.assess.state.facts", { term: rows.q })}
+          </Button>
+        )}
+      </NextStep>
     </article>
   );
 }
@@ -934,31 +934,28 @@ function SignalCard({ c, onFacts }: { c: CardView; onFacts: OnFacts }) {
 // The question's colour in the tally, the retro pill's.
 const TALK_STYLE = { ink: "text-s3", dot: "bg-s3" };
 
-// A count of the tally as a big number, in its column's colour; the repos
-// grey.
+// A count of the tally, in its column's colour; the repos grey.
 function TallyCount({
   look,
   n,
   children,
 }: {
   look?: { ink: string; dot: string };
-  n: ReactNode;
+  n: string;
   children: ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-1">
+    <li className="inline-flex items-baseline gap-[7px]">
+      <span
+        aria-hidden="true"
+        className={`size-2 flex-none self-center rounded-full ${look ? look.dot : "bg-faint"}`}
+      />
       <strong
-        className={`font-serif text-[44px] leading-none font-normal tabular-nums ${look ? look.ink : "text-muted"}`}
+        className={`font-serif text-[19px] font-medium tabular-nums ${look ? look.ink : "text-muted"}`}
       >
         {n}
-      </strong>
-      <span className="flex items-center gap-[7px] text-[12.5px] text-muted">
-        <span
-          aria-hidden="true"
-          className={`size-2 rounded-full ${look ? look.dot : "bg-faint"}`}
-        />
-        {children}
-      </span>
+      </strong>{" "}
+      <span>{children}</span>
     </li>
   );
 }
@@ -1065,7 +1062,7 @@ function Group({
     >
       <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <h4
-          className={`m-0 flex items-center gap-2 text-[11px] font-medium tracking-[.12em] uppercase ${style.ink}`}
+          className={`m-0 flex items-center gap-2 text-[14px] font-semibold ${style.ink}`}
         >
           <span
             aria-hidden="true"
@@ -1073,9 +1070,9 @@ function Group({
           />
           {t(`overview.assess.col.${col}`)}
         </h4>
-        {sub && <span className="text-[12px] text-faint">{sub}</span>}
+        {sub && <span className="text-[13px] text-muted">{sub}</span>}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-2.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-3">
         {children}
       </div>
     </section>
@@ -1084,7 +1081,7 @@ function Group({
 
 function Quiet({ children }: { children: ReactNode }) {
   return (
-    <p className="m-0 rounded-ui border border-dashed border-border px-3.5 py-3 text-[13px] text-faint">
+    <p className="m-0 rounded-ui-lg border border-border px-5 py-3.5 text-[14.5px] text-muted">
       {children}
     </p>
   );
@@ -1113,10 +1110,6 @@ function words(
   const prod = stage(m.delivery.production_stage);
   const byId = new Map(a.signals.map((s) => [s.id, s]));
   const repos = new Map(a.focus.map((r) => [r.repo, r]));
-  const rank = (r: FocusRepo) => {
-    const s = byId.get(r.signals[0]);
-    return s ? t(`overview.assess.kind.${s.kind}`) : "";
-  };
   // The rules' question, only where the backend raised one: a number that
   // moved notably. No question without it, whatever a model wrote.
   const question = a.question
@@ -1141,7 +1134,6 @@ function words(
       {
         r,
         tab: lf.tab,
-        rank: rank(r),
         seen: r.seen,
         take: ft
           ? fill(t, ft.take, facts)
@@ -1260,20 +1252,21 @@ function Panel({
   const neutral = [...hints, ...unknown];
   const prod = stage(m.delivery.production_stage);
 
+  // Asking is the thing to do while the page has no analysis of the current
+  // weeks and rules; with one, it stays at hand but quiet.
+  const stale = shown != null && shown.weeks_old > 0;
+  const due = !shown || st.outdated || stale;
+  const look: ButtonLook = due ? "primary" : "quiet";
   const button =
     st.enabled &&
     (st.running || asking ? (
-      <button
-        type="button"
-        disabled
-        className="no-print inline-flex items-center gap-2 rounded-ui-sm border border-border-soft bg-transparent px-2.5 py-1 text-[12.5px] text-faint"
-      >
+      <Button look="quiet" disabled>
         <span className="spinner" aria-hidden="true" />
         {t("overview.assess.running")}
-      </button>
+      </Button>
     ) : (
-      <button
-        type="button"
+      <Button
+        look={look}
         onClick={onAsk}
         disabled={cooling}
         title={
@@ -1281,68 +1274,67 @@ function Panel({
             ? t("overview.assess.cooldown", { time: clock(st.cooldown_until!) })
             : undefined
         }
-        className="no-print rounded-ui-sm border border-border-soft bg-transparent px-2.5 py-1 text-[12.5px] text-faint hover:border-border hover:text-muted disabled:opacity-60"
       >
         {shown || st.outdated
           ? t("overview.assess.ask")
           : t("overview.assess.askFirst")}
-      </button>
+      </Button>
     ));
+  // What is wrong with the analysis shown, or not shown any more; the button
+  // that mends it stands beside it.
+  const notice = st.outdated
+    ? t("overview.assess.outdated") +
+      (st.enabled ? t("overview.assess.outdatedAsk") : "")
+    : stale
+      ? t("overview.assess.older", {
+          count: shown.weeks_old,
+          date: stamp(shown.finished_at, lang),
+        })
+      : null;
+  // Whose the counts and cards are, for which weeks, and when it was worded.
+  const meta = [
+    `${
+      m.product
+        ? t("overview.assess.scopeProduct", {
+            team: m.meta.team,
+            product: m.product,
+          })
+        : t("overview.assess.scopeAll", { team: m.meta.team })
+    }, ${weeks} (${daysLabel(a, st.zone || undefined)})`,
+    shown &&
+      `${t("overview.assess.madeAt", {
+        date: stamp(shown.finished_at, lang),
+      })}, ${t(`overview.assess.trigger.${shown.trigger}`)}`,
+    st.next_run &&
+      t("overview.assess.next", { date: stamp(st.next_run, lang) }),
+  ]
+    .filter(Boolean)
+    .map((x) => `${x}.`)
+    .join(" ");
 
   return (
-    <div
-      data-testid="assessment"
-      className="rounded-ui-lg border border-border bg-panel px-6 pt-5 pb-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <p className="m-0 text-[12.5px] text-muted">
-          {/* The whole page reads closed weeks: nothing to set apart. */}
-          {weeks}
-          {META_SEP}
-          {daysLabel(a, st.zone || undefined)}
-          {shown && (
-            <>
-              {META_SEP}
-              {t("overview.assess.madeAt", {
-                date: stamp(shown.finished_at, lang),
-              })}
-              , {t(`overview.assess.trigger.${shown.trigger}`)}
-              {shown.weeks_old > 0 && (
-                <>
-                  {META_SEP}
-                  <span className="text-ochre">
-                    {t("overview.assess.older", { count: shown.weeks_old })}
-                  </span>
-                </>
-              )}
-            </>
-          )}
-          {st.next_run && (
-            <>
-              {META_SEP}
-              {t("overview.assess.next", { date: stamp(st.next_run, lang) })}
-            </>
-          )}
-        </p>
-        {button}
-      </div>
+    <div data-testid="assessment">
+      {notice && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-ui border py-3 pr-3.5 pl-[18px] text-[14.5px] text-ink-dim ${
+            button ? "border-accent-dim bg-accent/8" : "border-border bg-panel"
+          }`}
+        >
+          <p className="m-0 max-w-[80ch]">{notice}</p>
+          {button}
+        </div>
+      )}
       {st.running && (
-        <p className="mt-3 mb-0 flex items-center gap-2 rounded-ui-sm border border-border bg-active px-3 py-2 text-[13.5px] text-ink-dim">
+        <p className="mt-3 mb-0 flex items-center gap-2 rounded-ui border border-border bg-active px-[18px] py-3 text-[14.5px] text-ink-dim">
           <span className="spinner" aria-hidden="true" />
           {t("overview.assess.runningNote", { weeks })}
         </p>
       )}
       {(st.failure || askFailure) && (
-        <p className="mt-3 mb-0 rounded-ui-sm border border-danger/50 bg-danger/10 px-3 py-2 text-[13.5px] text-ink-dim">
+        <p className="mt-3 mb-0 rounded-ui border border-danger/50 bg-danger/10 px-[18px] py-3 text-[14.5px] text-ink-dim">
           {askFailure
             ? t("overview.assess.askFailed", { detail: askFailure })
             : t("overview.assess.failed", { detail: st.failure!.detail })}
-        </p>
-      )}
-      {st.outdated && (
-        <p className="mt-3 mb-0 rounded-ui-sm border border-border bg-active px-3 py-2 text-[13.5px] text-ink-dim">
-          {t("overview.assess.outdated")}
-          {st.enabled && t("overview.assess.outdatedAsk")}
         </p>
       )}
       {/* What limits the assessment first, before any count: the counts
@@ -1351,7 +1343,7 @@ function Panel({
         <div
           role="note"
           aria-label={t("overview.assess.limitsLabel")}
-          className="mt-3 mb-1 grid gap-1 rounded-ui-sm border border-ochre/35 bg-ochre-wash px-2.5 py-1.5 text-[13px] text-ochre"
+          className="mt-3 grid gap-1 rounded-ui border border-ochre/35 bg-ochre-wash px-[18px] py-3 text-[14px] text-ochre"
         >
           {limits.map((l) => (
             <p key={l} className="m-0">
@@ -1363,7 +1355,7 @@ function Panel({
       {/* Libraries only: nothing to roll out, no hole in the data, so no
           limit; said plainly where the delivery would be. */}
       {a.libraries_only && (
-        <p className="mt-3 mb-1 text-[13.5px] text-ink-dim">
+        <p className="mt-3 mb-0 text-[14.5px] text-ink-dim">
           {t(
             m.product
               ? "overview.assess.librariesOnly"
@@ -1372,99 +1364,89 @@ function Panel({
         </p>
       )}
 
-      {/* The headline and the tally side by side; without an analysis the
-          tally stands alone. */}
-      <div
-        className={`mt-4 grid items-end gap-x-12 gap-y-4 border-b border-border-soft pb-5 ${
-          w.headline ? "lg:grid-cols-[minmax(0,1.4fr)_auto]" : ""
-        }`}
+      {/* The analysis' headline; without one the page says what follows, and
+          offers the analysis there. */}
+      {w.headline ? (
+        <>
+          <h3 className="m-0 mt-7 max-w-[26ch] font-serif text-[46px] leading-[1.1] font-normal tracking-[-.015em] text-balance text-ink">
+            {w.headline}
+          </h3>
+          {w.trend && (
+            <p className="mt-3.5 mb-0 max-w-[68ch] text-[16px] text-ink-dim">
+              {w.trend}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <p className="m-0 max-w-[40ch] font-serif text-[28px] leading-tight text-ink">
+            {t("overview.intro", { weeks: m.period.weeks.length })}
+          </p>
+          {!notice && button}
+        </div>
+      )}
+      <ul
+        aria-label={t("overview.assess.tallyLabel")}
+        className="m-0 mt-5 flex list-none flex-wrap gap-x-[22px] gap-y-1.5 p-0 text-[14.5px] text-ink-dim"
       >
-        {w.headline && (
-          <div className="min-w-0">
-            <h3 className="m-0 max-w-[24ch] font-serif text-[clamp(26px,3.2vw,42px)] leading-[1.12] font-normal tracking-[-.01em] text-balance text-ink">
-              {w.headline}
-            </h3>
-            {w.trend && (
-              <p className="mt-2.5 mb-0 max-w-[70ch] text-[15px] text-ink-dim">
-                {w.trend}
-              </p>
-            )}
-          </div>
+        {/* A zero is no alarm: grey, like the repos; and none at all where
+            the limits leave it saying nothing (a hole in the data, no
+            comparison, something not judgeable). */}
+        {(tally.bad > 0 || !limited) && (
+          <TallyCount
+            look={tally.bad > 0 ? COLUMN_STYLE.bad : undefined}
+            n={num(tally.bad)}
+          >
+            {t("overview.assess.tally.bad")}
+          </TallyCount>
         )}
-        <ul
-          aria-label={t("overview.assess.tallyLabel")}
-          className="m-0 flex list-none flex-wrap gap-x-[34px] gap-y-3.5 p-0"
-        >
-          {/* A zero is no alarm: grey, like the repos; and none at all
-              where the limits leave it saying nothing (a hole in the data,
-              no comparison, something not judgeable). */}
-          {(tally.bad > 0 || !limited) && (
-            <TallyCount
-              look={tally.bad > 0 ? COLUMN_STYLE.bad : undefined}
-              n={num(tally.bad)}
-            >
-              {t("overview.assess.tally.bad")}
-            </TallyCount>
-          )}
-          {tally.good > 0 && (
-            <TallyCount look={COLUMN_STYLE.good} n={num(tally.good)}>
-              {t("overview.assess.tally.good")}
-            </TallyCount>
-          )}
-          {tally.done > 0 && (
-            <TallyCount look={COLUMN_STYLE.done} n={num(tally.done)}>
-              {t("overview.assess.tally.done")}
-            </TallyCount>
-          )}
-          {(tally.hint ?? 0) > 0 && (
-            <TallyCount look={COLUMN_STYLE.hint} n={num(tally.hint)}>
-              {t("overview.assess.tally.hint")}
-            </TallyCount>
-          )}
-          {(tally.limit ?? 0) > 0 && (
-            <TallyCount look={COLUMN_STYLE.limit} n={num(tally.limit)}>
-              {t("overview.assess.tally.limit")}
-            </TallyCount>
-          )}
-          {tally.talk > 0 && (
-            <TallyCount look={TALK_STYLE} n={num(tally.talk)}>
-              {t("overview.assess.tally.talk")}
-            </TallyCount>
-          )}
-          {a.active > 0 && (
-            <TallyCount
-              n={
-                <>
-                  {num(a.calm)}
-                  <small className="text-[22px]">
-                    {" "}
-                    {t("overview.assess.tally.ofRepos", {
-                      repos: num(a.active),
-                    })}
-                  </small>
-                </>
-              }
-            >
-              {t("overview.assess.tally.calm", { count: a.active })}
-            </TallyCount>
-          )}
-          {a.unjudged > 0 && (
-            <TallyCount n={num(a.unjudged)}>
-              {t("overview.assess.tally.unjudged", { count: a.unjudged })}
-            </TallyCount>
-          )}
-        </ul>
-      </div>
+        {tally.good > 0 && (
+          <TallyCount look={COLUMN_STYLE.good} n={num(tally.good)}>
+            {t("overview.assess.tally.good")}
+          </TallyCount>
+        )}
+        {tally.done > 0 && (
+          <TallyCount look={COLUMN_STYLE.done} n={num(tally.done)}>
+            {t("overview.assess.tally.done")}
+          </TallyCount>
+        )}
+        {(tally.hint ?? 0) > 0 && (
+          <TallyCount look={COLUMN_STYLE.hint} n={num(tally.hint)}>
+            {t("overview.assess.tally.hint")}
+          </TallyCount>
+        )}
+        {(tally.limit ?? 0) > 0 && (
+          <TallyCount look={COLUMN_STYLE.limit} n={num(tally.limit)}>
+            {t("overview.assess.tally.limit")}
+          </TallyCount>
+        )}
+        {tally.talk > 0 && (
+          <TallyCount look={TALK_STYLE} n={num(tally.talk)}>
+            {t("overview.assess.tally.talk")}
+          </TallyCount>
+        )}
+        {a.active > 0 && (
+          <TallyCount n={num(a.calm)}>
+            {t("overview.assess.tally.ofRepos", { repos: num(a.active) })}{" "}
+            {t("overview.assess.tally.calm", { count: a.active })}
+          </TallyCount>
+        )}
+        {a.unjudged > 0 && (
+          <TallyCount n={num(a.unjudged)}>
+            {t("overview.assess.tally.unjudged", { count: a.unjudged })}
+          </TallyCount>
+        )}
+      </ul>
 
       {/* The one calm word, only where the backend says quiet: findings
           without anything stuck simply show their cards. */}
       {a.quiet && (
-        <div className="mt-5">
+        <div className="mt-8">
           <Quiet>{t("overview.assess.quiet")}</Quiet>
         </div>
       )}
       {(tally.bad > 0 || left.length > 0) && (
-        <div className="mt-5 flex flex-wrap gap-x-[18px] gap-y-5">
+        <div className="mt-8 flex flex-wrap gap-5">
           {/* Stuck without a card of its own keeps its heading: the
               sentence says where the findings are. */}
           {tally.bad > 0 && (
@@ -1487,7 +1469,7 @@ function Panel({
         </div>
       )}
       {(neutral.length > 0 || unjudgedCards.length > 0) && (
-        <div className="mt-5 flex flex-wrap gap-x-[18px] gap-y-5">
+        <div className="mt-5 flex flex-wrap gap-5">
           {neutral.length > 0 && (
             <Group col="hint" n={neutral.length}>
               {neutral.map((c) => (
@@ -1507,22 +1489,21 @@ function Panel({
 
       {w.focus.length > 0 && (
         <>
-          <div className="mt-7 mb-2.5 flex flex-wrap items-baseline justify-between gap-3">
-            <Eyebrow className="text-ink-dim">
+          <div className="mt-5 mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="text-[14px] font-semibold text-ink-dim">
               {t("overview.assess.focus")}
-            </Eyebrow>
-            <span className="text-[12px] text-faint">
+            </span>
+            <span className="text-[13px] text-muted">
               {t("overview.assess.focusBy")}
             </span>
           </div>
           <div
-            className={`grid gap-3 ${w.focus.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]" : ""}`}
+            className={`grid gap-3 ${w.focus.length > 1 ? "grid-cols-[repeat(auto-fit,minmax(300px,1fr))]" : ""}`}
           >
-            {w.focus.map((f, i) => (
+            {w.focus.map((f) => (
               <FocusBlock
                 key={f.r.repo}
                 f={f}
-                n={i + 1}
                 wide={w.focus.length === 1}
                 onFacts={onFacts}
               />
@@ -1532,45 +1513,62 @@ function Panel({
       )}
 
       {(retros.length > 0 || w.question) && (
-        <div className="mt-6 rounded-ui border border-border bg-bg/40 px-4 py-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2.5">
-            <b className="flex-1 text-[13px] font-medium text-ink">
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 rounded-ui-lg border border-border px-6 py-5">
+          <div className="min-w-0">
+            <h4 className="m-0 mb-2 text-[14px] font-semibold text-s3">
               {t("overview.assess.retroBox")}
-            </b>
+            </h4>
+            <ol className="m-0 grid list-decimal gap-1 pl-[22px] font-serif text-[17px] leading-snug text-ink">
+              {retros.map(([q, ctx]) => (
+                <li key={q}>
+                  {q}
+                  <small className="ml-1.5 font-mono text-[11.5px] text-faint">
+                    {ctx}
+                  </small>
+                </li>
+              ))}
+              {w.question && <li>{w.question}</li>}
+            </ol>
+          </div>
+          <div className="flex flex-col items-center gap-1.5">
+            <Button look="primary" onClick={copy}>
+              <svg
+                aria-hidden="true"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="flex-none"
+              >
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+              </svg>
+              {t("overview.assess.copy")}
+            </Button>
             {copied && (
-              <span className="font-mono text-xs text-online">
+              <span className="no-print text-[13px] text-online">
                 {t("overview.assess.copied")}
               </span>
             )}
-            <button
-              type="button"
-              onClick={copy}
-              className="no-print rounded-ui-sm border border-border bg-active px-3 py-1 text-[13px] text-ink-dim hover:border-accent"
-            >
-              {t("overview.assess.copy")}
-            </button>
           </div>
-          <ol className="m-0 grid gap-1 pl-5 font-serif text-base text-ink-dim">
-            {retros.map(([q, ctx]) => (
-              <li key={q}>
-                {q}
-                <small className="ml-1.5 font-mono text-[11px] text-faint">
-                  {ctx}
-                </small>
-              </li>
-            ))}
-            {w.question && <li>{w.question}</li>}
-          </ol>
         </div>
       )}
       {also.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
           {t("overview.assess.also")}
           {also.map(({ s, column }) => (
             <span
               key={s.id}
-              className={`rounded-full border px-2.5 py-0.5 text-[12.5px] ${columnStyle(column).line} ${columnStyle(column).ink}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-[12.5px] text-ink-dim"
             >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 flex-none rounded-full ${columnStyle(column).dot}`}
+              />
               {signalTitle(t, s, prod)}
               {/* A state without a card of its own still says how wide. */}
               {s.state && stateOf(t, s.state) && (
@@ -1583,49 +1581,48 @@ function Panel({
           ))}
         </div>
       )}
-      {/* What the findings leave out: the repos without one, those too
-          thin to judge and the idle ones, the backend's counts as sent;
-          that nothing counts as a gain only where a gain could be told;
-          and whose the counts and cards are. */}
-      <p className="mt-5 mb-0 flex flex-wrap items-center gap-x-[18px] gap-y-1 border-t border-border-soft pt-3 text-[13px] text-muted">
-        {a.repos > 0 && (
-          <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="size-2 rounded-full bg-faint" />
-            {/* The active repos, as the panel counts them; the idle ones,
-                active only before, apart. */}
-            {[
-              a.active > 0 &&
-                t("overview.assess.calmLine", {
-                  count: a.active,
-                  parts: [
-                    t("overview.assess.calmPart", { count: num(a.calm) }),
-                    a.unjudged > 0 &&
-                      t("overview.assess.unjudgedPart", {
-                        count: num(a.unjudged),
-                      }),
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
-                }),
-              a.idle > 0 &&
-                t("overview.assess.idleLine", {
-                  count: a.idle,
-                  n: num(a.idle),
-                }),
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          </span>
-        )}
-        {tally.good === 0 && tally.done === 0 && !limited && (
-          <span>{t("overview.assess.noGain")}</span>
-        )}
-        <span className="ml-auto text-[12px] text-faint">
-          {m.product
-            ? t("overview.assess.scopeProduct", { product: m.product })
-            : t("overview.assess.scopeAll")}
-        </span>
-      </p>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-2 text-[13px] text-muted">
+        <div className="grid min-w-0 gap-1">
+          {/* That nothing counts as a gain only where one could be told. */}
+          {tally.good === 0 && tally.done === 0 && !limited && (
+            <p className="m-0">{t("overview.assess.noGain")}</p>
+          )}
+          <p className="m-0">{meta}</p>
+          {/* What the findings leave out: the repos without one, those too
+              thin to judge and the idle ones, the backend's counts as sent.
+              The active repos, as the tally counts them; the idle ones,
+              active only before, apart. */}
+          {a.repos > 0 && (
+            <Disclosure summary={t("overview.assess.restHead")}>
+              <p className="m-0">
+                {[
+                  a.active > 0 &&
+                    t("overview.assess.calmLine", {
+                      count: a.active,
+                      parts: [
+                        t("overview.assess.calmPart", { count: num(a.calm) }),
+                        a.unjudged > 0 &&
+                          t("overview.assess.unjudgedPart", {
+                            count: num(a.unjudged),
+                          }),
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                    }),
+                  a.idle > 0 &&
+                    t("overview.assess.idleLine", {
+                      count: a.idle,
+                      n: num(a.idle),
+                    }),
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </p>
+            </Disclosure>
+          )}
+        </div>
+        {!due && button}
+      </div>
     </div>
   );
 }

@@ -12,7 +12,6 @@ export function Costs({ m }: { m: Metrics }) {
     <section id="kosten" aria-labelledby="h-kosten" className="mt-10">
       <SectionHead
         id="h-kosten"
-        eyebrow={t("costs.eyebrow")}
         title={t("costs.title")}
         lead={t("costs.lead")}
       />

@@ -13,24 +13,15 @@ import type { Tab } from "./state";
 import { Strip } from "./strip";
 import { BatchTile, MergedTile } from "./Throughput";
 import { TileSpark } from "./trends";
-import {
-  Direction,
-  SectionHead,
-  SubHead,
-  Tile,
-  type Why,
-  WhyPanel,
-} from "./ui";
+import { Direction, SectionHead, SubHead, Tile, type Why } from "./ui";
 
 type Props = {
   m: Metrics;
   query: Query;
-  why: string | null;
-  onWhy: (key: string) => void;
   onFacts: (tab: Tab, q: string) => void;
 };
 
-export function Overview({ m, query, why, onWhy, onFacts }: Props) {
+export function Overview({ m, query, onFacts }: Props) {
   const { t } = useTranslation();
   const prod = stage(m.delivery.production_stage);
   const freq = m.delivery.frequency;
@@ -69,9 +60,8 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
       </span>
     ));
 
-  const whys: Record<string, Why> = {
+  const whys: Record<"freq" | "lead" | "dsucc", Why> = {
     freq: {
-      title: t("overview.freq.label", { prod }),
       means: t("overview.freq.means"),
       watch: t("overview.freq.watch"),
       lever: t("overview.freq.lever"),
@@ -93,7 +83,6 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
         t("overview.freq.filterRevision"),
       ],
       coverage:
-        (sinceNote ? `${sinceNote} ` : "") +
         (freq.first_seen > 0
           ? t("overview.freq.coverageFirst", { days: freq.grace_days })
           : t("overview.freq.coverageAll", { days: freq.grace_days })) +
@@ -110,7 +99,6 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
           : ""),
     },
     lead: {
-      title: t("overview.lead.label", { prod }),
       means: t("overview.lead.means"),
       watch: t("overview.lead.watch"),
       lever: t("overview.lead.lever"),
@@ -130,7 +118,6 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
       ].join(" "),
     },
     dsucc: {
-      title: t("overview.dsucc.label"),
       means: t("overview.dsucc.means"),
       watch: t("overview.dsucc.watch"),
       lever: t("overview.dsucc.lever"),
@@ -146,31 +133,30 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
       coverage: t("overview.dsucc.coverage"),
     },
   };
-  const open = why && whys[why] ? whys[why] : null;
   // A repo on a strip or in the ranking: its PRs in the facts.
   const onRepo = (repo: string) => onFacts("prs", repo);
 
   return (
-    <section id="ueberblick" aria-labelledby="h-ueberblick" className="mt-9">
-      <SectionHead
-        id="h-ueberblick"
-        eyebrow={t("overview.eyebrow")}
-        title={t("overview.title")}
-        lead={t("overview.intro", { weeks: query.weeks })}
-      />
+    <section id="ueberblick" aria-labelledby="h-ueberblick" className="mt-11">
+      {/* The assessment's own headline leads; the section's name is for the
+          outline only. */}
+      <h3 id="h-ueberblick" className="sr-only">
+        {t("overview.title")}
+      </h3>
       <div id="einschaetzung">
         <Assessment query={query} m={m} onFacts={onFacts} />
       </div>
       <Strip m={m} />
 
-      <div id="ausliefern">
+      <div id="ausliefern" className="mt-[72px]">
         {/* "Typisch" and the one rule for every number below, said once
             here rather than on each tile. */}
-        <SubHead
+        <SectionHead
+          id="h-ausliefern"
           title={t("overview.throughput", { prod })}
-          text={`${t("overview.throughputText")} ${t("common.ownHistory")}`}
+          lead={`${t("overview.throughputText")} ${t("common.ownHistory")}`}
         />
-        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
           <Tile
             label={t("overview.freq.label", { prod })}
             dora={t("overview.freq.dora")}
@@ -198,8 +184,7 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
               change: c.deploy_frequency,
               format: (v) => num(v, 1),
             }}
-            open={why === "freq"}
-            onWhy={() => onWhy("freq")}
+            why={whys.freq}
             spark={
               <TileSpark
                 m={m}
@@ -267,8 +252,7 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
               change: c.lead_time,
               format: dur,
             }}
-            open={why === "lead"}
-            onWhy={() => onWhy("lead")}
+            why={whys.lead}
             extra={
               <StripBlock
                 s={spreadOf(m, "to_prod")}
@@ -294,31 +278,15 @@ export function Overview({ m, query, why, onWhy, onFacts }: Props) {
               change: c.deploy_success,
               format: pct,
             }}
-            open={why === "dsucc"}
-            onWhy={() => onWhy("dsucc")}
+            why={whys.dsucc}
           />
-          <div className="flex flex-col gap-1 rounded-ui border border-dashed border-border px-3.5 py-3">
-            <span className="text-[11px] font-medium tracking-[.12em] text-muted uppercase">
-              {t("overview.instability.label")}
-            </span>
-            <div className="-mt-1 text-[11px] text-faint">
-              {t("overview.instability.dora")}
-            </div>
-            <div className="text-[13px] text-ink-dim">
-              {t("overview.instability.question")}
-            </div>
-            <div className="text-[22px] font-medium text-faint">
-              {t("overview.instability.value")}
-            </div>
-            <div className="text-xs text-muted">
-              {t("overview.instability.text")}
-            </div>
-          </div>
         </div>
-        {open && <WhyPanel why={open} />}
+        <p className="mt-3 mb-0 text-[13px] text-muted">
+          {t("overview.instability")}
+        </p>
 
         <SubHead title={t("throughput.head")} text={t("throughput.scope")} />
-        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
           <MergedTile m={m} onRepo={onRepo} />
           <BatchTile m={m} onRepo={onRepo} />
         </div>

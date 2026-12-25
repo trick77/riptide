@@ -63,7 +63,6 @@ export function Deploys({ m }: { m: Metrics }) {
     <section id="deploys" aria-labelledby="h-deploys" className="mt-10">
       <SectionHead
         id="h-deploys"
-        eyebrow={t("deploys.eyebrow")}
         title={t("deploys.title", { prod })}
         frameworks={[
           ["DORA", "Deployment frequency"],
@@ -194,7 +193,6 @@ export function Mix({ m }: { m: Metrics }) {
     <section id="arbeitsmix" aria-labelledby="h-arbeitsmix" className="mt-10">
       <SectionHead
         id="h-arbeitsmix"
-        eyebrow={t("mix.eyebrow")}
         title={t("mix.title")}
         lead={t("mix.lead")}
         frameworks={[

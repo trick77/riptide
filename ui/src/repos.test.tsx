@@ -660,7 +660,7 @@ describe("deep links", () => {
     // Landed on the section once the numbers were in.
     await waitFor(() => expect(into).toHaveBeenCalled());
     expect(into.mock.contexts[0]).toBe(document.getElementById("review"));
-    fireEvent.click(screen.getByRole("button", { name: "4 W" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // Four weeks are the default: no query left, the section kept.
     expect(window.location.search).toBe("");
     expect(window.location.hash).toBe("#review");

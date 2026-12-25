@@ -805,7 +805,6 @@ export function Build({
     <section id="build" aria-labelledby="h-build" className="mt-10">
       <SectionHead
         id="h-build"
-        eyebrow={t("build.eyebrow")}
         title={t("build.title")}
         frameworks={[
           ["DevEx", "Feedback loops"],

@@ -84,7 +84,6 @@ export function FrameworkMap({ prod }: { prod: string }) {
     <section id="frameworks" aria-labelledby="h-frameworks" className="mt-10">
       <SectionHead
         id="h-frameworks"
-        eyebrow={t("frameworks.eyebrow")}
         title={t("frameworks.title")}
         lead={t("frameworks.lead")}
       />
