@@ -719,8 +719,9 @@ values, not measured. The shapes are in
 [`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
 
 A failed run is flaky when a later run of the same pipeline (same
-`source` and `pipeline_name`) passed on the same code under another
-`run_id`: red, then green without a code change. The same code is the
+`source` and `pipeline_name`) passed on the same code as another run
+(another `run_id`, or the same one with another start: a job that comes
+back counts from 1 again): red, then green without a code change. The same code is the
 `head_sha` and `base_sha` a PR build sends when the CI built a merge of the
 PR with its target branch (that merge commit is new on every build; the
 same head on a moved target is other code), else the `commit_sha`; a head

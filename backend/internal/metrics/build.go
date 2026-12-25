@@ -776,10 +776,23 @@ func orEmpty(s *string) string {
 	return *s
 }
 
-// runRef names one run, the same in the facts as in the build section.
-type runRef struct{ source, pipeline, id string }
+// runRef names one run, the same in the facts as in the build section. The
+// start is part of it: Jenkins restarts BUILD_NUMBER at 1 when a deleted
+// multibranch job comes back, so an ID alone may name two runs.
+type runRef struct {
+	source, pipeline, id string
+	// started is the start in Unix nanoseconds, 0 without one: two equal
+	// instants may differ as time.Time.
+	started int64
+}
 
-func refOf(r dataset.Run) runRef { return runRef{r.Source, r.PipelineName, r.RunID} }
+func refOf(r dataset.Run) runRef {
+	ref := runRef{source: r.Source, pipeline: r.PipelineName, id: r.RunID}
+	if r.StartedAt != nil {
+		ref.started = r.StartedAt.UnixNano()
+	}
+	return ref
+}
 
 // after reports whether run a began after run b: by their starts, else by
 // their ends, never one's start against the other's end; false when
@@ -808,17 +821,17 @@ func pairKind(kind string) string {
 // flakyRuns are the failed runs, of the build section's runs by kind,
 // that a later run of the same pipeline and kind (pairKind) passed on the
 // same code (code: the PR's head where the CI built a merge of it): red,
-// then green without a code change. Another run ID only (a COMPLETED sent
-// twice is no rerun); runs without a verdict neither pass nor break the
+// then green without a code change. Another run only (runRef: a COMPLETED
+// sent twice is no rerun); runs without a verdict neither pass nor break the
 // chain. A lower bound: a retry inside a run, a commit built once, a
 // rerun after the period, a run without a commit (failed before its
 // checkout) and a CI merge commit without its head_sha all go unseen.
 // Whether tests or infrastructure failed is not in the data.
 func flakyRuns(by map[string][]dataset.Run) map[runRef]bool {
 	type key struct{ kind, source, pipeline, sha string }
-	// pass is a green run, as much of it as after reads.
+	// pass is a green run: which one, and as much of it as after reads.
 	type pass struct {
-		id                string
+		ref               runRef
 		started, finished *time.Time
 	}
 	green := map[key][]pass{}
@@ -826,7 +839,7 @@ func flakyRuns(by map[string][]dataset.Run) map[runRef]bool {
 		for _, r := range rs {
 			if v := verdict(r); v == VerdictSuccess && judged(r, v) {
 				k := key{pairKind(kind), r.Source, r.PipelineName, code(r)}
-				green[k] = append(green[k], pass{r.RunID, r.StartedAt, r.FinishedAt})
+				green[k] = append(green[k], pass{refOf(r), r.StartedAt, r.FinishedAt})
 			}
 		}
 	}
@@ -836,9 +849,10 @@ func flakyRuns(by map[string][]dataset.Run) map[runRef]bool {
 			if v := verdict(r); v != VerdictFailure || !judged(r, v) {
 				continue
 			}
+			ref := refOf(r)
 			for _, g := range green[key{pairKind(kind), r.Source, r.PipelineName, code(r)}] {
-				if g.id != r.RunID && after(dataset.Run{StartedAt: g.started, FinishedAt: g.finished}, r) {
-					set[refOf(r)] = true
+				if g.ref != ref && after(dataset.Run{StartedAt: g.started, FinishedAt: g.finished}, r) {
+					set[ref] = true
 					break
 				}
 			}

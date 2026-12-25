@@ -18,7 +18,7 @@ func flakyRun(id, sha, status string, days float64, mod ...func(*dataset.Run)) d
 }
 
 // flakyData: red then green on one commit is flaky, whatever lies between
-// without a verdict; a new commit, another pipeline, the same run ID sent
+// without a verdict; a new commit, another pipeline, the same run sent
 // twice, a green before the red and a run without a commit are not.
 func flakyData() *dataset.Dataset {
 	return data(func(ds *dataset.Dataset) {
@@ -27,7 +27,7 @@ func flakyData() *dataset.Dataset {
 			flakyRun("3", "b", "FAILURE", 3), flakyRun("4", "b", "UNSTABLE", 2.8), flakyRun("5", "b", "SUCCESS", 2.7),
 			flakyRun("6", "c", "FAILURE", 3), flakyRun("7", "c", "ABORTED", 2.9), flakyRun("8", "c", "SUCCESS", 2.8),
 			flakyRun("9", "d", "FAILURE", 3), flakyRun("10", "e", "SUCCESS", 2.9),
-			flakyRun("11", "f", "FAILURE", 3), flakyRun("11", "f", "SUCCESS", 2.9),
+			flakyRun("11", "f", "FAILURE", 3), flakyRun("11", "f", "SUCCESS", 3),
 			flakyRun("12", "g", "FAILURE", 3), flakyRun("13", "g", "SUCCESS", 2.9, func(r *dataset.Run) {
 				r.PipelineName = "kasse-api-nightly/master"
 			}),
@@ -91,6 +91,52 @@ func TestFlakyFacts(t *testing.T) {
 	}
 	if rows := ComputeFacts(flakyData(), all(), "flaky").Runs.Rows; len(rows) != 5 {
 		t.Errorf("search = %d rows", len(rows))
+	}
+}
+
+// A recreated Jenkins job counts from 1 again: two failed runs share their
+// number, and only the one whose commit passed later is flaky.
+func TestFlakyOnReusedRunID(t *testing.T) {
+	for name, rerunOf := range map[string]string{"old life": "a", "new life": "b"} {
+		t.Run(name, func(t *testing.T) {
+			ds := data(func(ds *dataset.Dataset) {
+				ds.Runs = []dataset.Run{
+					flakyRun("1", "a", "FAILURE", 5),
+					flakyRun("1", "b", "FAILURE", 3),
+					flakyRun("2", rerunOf, "SUCCESS", 2),
+				}
+			})
+			k := buildAlone(ds, p4(), filter{}).Kinds[0]
+			if k.Failed != 2 || k.FlakyRuns != 1 {
+				t.Errorf("failed %d, flaky %d, want 2 and 1", k.Failed, k.FlakyRuns)
+			}
+			var marked []string
+			for _, r := range ComputeFacts(ds, all(), "").Runs.Rows {
+				if r.Flaky {
+					marked = append(marked, *r.ShownSHA)
+				}
+			}
+			if !slices.Equal(marked, []string{rerunOf}) {
+				t.Errorf("marked = %v, want %s", marked, rerunOf)
+			}
+		})
+	}
+}
+
+// The green rerun of a recreated job may carry the failed run's number: its
+// start tells it is another run. The same run without a start, sent twice, is
+// still one.
+func TestFlakyRerunWithSameRunID(t *testing.T) {
+	noStart := func(r *dataset.Run) { r.StartedAt = nil }
+	ds := data(func(ds *dataset.Dataset) {
+		ds.Runs = []dataset.Run{
+			flakyRun("1", "a", "FAILURE", 3), flakyRun("1", "a", "SUCCESS", 2),
+			flakyRun("2", "b", "FAILURE", 3, noStart), flakyRun("2", "b", "SUCCESS", 2.9, noStart),
+		}
+	})
+	k := buildAlone(ds, p4(), filter{}).Kinds[0]
+	if k.Failed != 2 || k.FlakyRuns != 1 {
+		t.Errorf("failed %d, flaky %d, want 2 and 1", k.Failed, k.FlakyRuns)
 	}
 }
 
