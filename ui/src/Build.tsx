@@ -30,7 +30,7 @@ import {
   pct,
   weekSpan,
 } from "./format";
-import { gistText } from "./gist";
+import { gistKind, gistText } from "./gist";
 import { shareLow, Spark } from "./charts";
 import { FailureHeatmap } from "./heatmap";
 import { Quiver } from "./quiver";
@@ -929,7 +929,8 @@ export function Build({
   const b = m.build;
   const h = b.hotspots;
   const stats = b.kinds;
-  const [kind, setKind] = useState<RunKind>("feature");
+  // The kind the reader picked, in either block; null until they do.
+  const [picked, setPicked] = useState<RunKind | null>(null);
   // Feature builds by default: developers wait on them, the default branch
   // only gets what they merged. Without one recognised, the other branches
   // when the backend hints that the feature builds hide there.
@@ -937,14 +938,23 @@ export function Build({
     b.feature_hint && stats.some((s) => s.kind === "other")
       ? "other"
       : stats[0]?.kind;
-  const shown = stats.some((s) => s.kind === kind)
-    ? kind
-    : (fallback ?? "feature");
-  const k = h.kinds.find((x) => x.kind === shown);
-  // The kind the section leads with, by the same preference.
+  // The kind the section leads with.
   const lead =
     stats.find((s) => s.kind === "feature") ??
     stats.find((s) => s.kind === fallback);
+  // A block opens on the kind its gist is about: the hotspots may be in
+  // another than the lead kind, and the open block must show what the
+  // sentence said.
+  const kindIn = (block: string): RunKind =>
+    (
+      stats.find((s) => s.kind === picked) ??
+      stats.find((s) => s.kind === gistKind(m, block)) ??
+      lead
+    )?.kind ?? "feature";
+  const slowestKind = kindIn("build_duration");
+  const slowest = h.kinds.find((x) => x.kind === slowestKind)?.slowest;
+  const hotspotsKind = kindIn("build_hotspots");
+  const k = h.kinds.find((x) => x.kind === hotspotsKind);
   // One scale for every card, so a dip reads the same in each: from the
   // lowest week, rounded down to 10 %, to 100 %.
   const low = shareLow(stats.flatMap((s) => s.weekly));
@@ -1015,16 +1025,16 @@ export function Build({
               ))}
             </div>
             <p className="mt-2 mb-0 text-xs text-muted">{t("build.legend")}</p>
-            {k && h.kinds.some((x) => x.slowest.length > 0) && (
+            {slowest && h.kinds.some((x) => x.slowest.length > 0) && (
               <SlowestTable
-                rows={k.slowest}
+                rows={slowest}
                 minRuns={h.slowest_min_runs}
                 kinds={
                   <KindSwitch
                     label={t("build.slowestKind")}
                     stats={stats}
-                    shown={shown}
-                    onKind={setKind}
+                    shown={slowestKind}
+                    onKind={setPicked}
                   />
                 }
                 onFacts={onFacts}
@@ -1054,8 +1064,8 @@ export function Build({
                 <KindSwitch
                   label={t("build.kindGroup")}
                   stats={stats}
-                  shown={shown}
-                  onKind={setKind}
+                  shown={hotspotsKind}
+                  onKind={setPicked}
                 />
               }
             />

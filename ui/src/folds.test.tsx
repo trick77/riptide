@@ -378,6 +378,129 @@ describe("folds", () => {
     expect(fold("mix")).toHaveAttribute("open");
   });
 
+  it("stay open over a return to a view whose load once failed", async () => {
+    const failed = () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 502 });
+    // The 4-week view's loads: the first fails, the later ones wait.
+    let loads = 0;
+    let answer!: (r: Response) => void;
+    mockFetch({
+      analysis: (url) => {
+        if (url.searchParams.get("weeks") === "12")
+          return listing("review", "deploys");
+        if (++loads === 1) return failed();
+        return new Promise<Response>((r) => (answer = r));
+      },
+    });
+    render(<App />);
+    await screen.findByText(/boom/);
+
+    const weeks = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    weeks("12 Wochen");
+    await waitFor(() => expect(fold("deploys")).toHaveAttribute("open"));
+    // A fold that shuts and reopens would pass a look at the end alone.
+    const shut: string[] = [];
+    const watch = new MutationObserver((list) => {
+      for (const { target } of list)
+        if (!(target as HTMLDetailsElement).open)
+          shut.push((target as HTMLElement).dataset.fold!);
+    });
+    for (const block of ["review", "deploys"])
+      watch.observe(fold(block), { attributeFilter: ["open"] });
+
+    weeks("4 Wochen");
+    await waitFor(() => expect(loads).toBe(2));
+    // Asked again, not failed again: loading, the last view's blocks open.
+    expect(await screen.findByTestId("assessment-loading")).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
+    expect(fold("review")).toHaveAttribute("open");
+    expect(fold("deploys")).toHaveAttribute("open");
+    answer(new Response(JSON.stringify(listing("review", "mix"))));
+    await waitFor(() => expect(fold("mix")).toHaveAttribute("open"));
+    await waitFor(() => expect(shut).toEqual(["deploys"]));
+    expect(fold("review")).toHaveAttribute("open");
+
+    // The same way back, and this time the load does fail: nothing listed.
+    weeks("12 Wochen");
+    await waitFor(() => expect(fold("deploys")).toHaveAttribute("open"));
+    weeks("4 Wochen");
+    await waitFor(() => expect(loads).toBe(3));
+    answer(failed());
+    await screen.findByText(/boom/);
+    await waitFor(() => expect(fold("deploys")).not.toHaveAttribute("open"));
+    expect(fold("review")).not.toHaveAttribute("open");
+    watch.disconnect();
+  });
+
+  it("show the kind of build their gist is about, until the reader picks", async () => {
+    mockFetch({
+      analysis: () => listing("build_hotspots"),
+      m: (url) => {
+        const m = metrics();
+        const [feature, , release] = m.build.hotspots.kinds;
+        feature.slowest = feature.repos;
+        const row = release.repos[0];
+        release.repos = [
+          { ...row, repo: "kasse/till", failing_more: true },
+          { ...row, repo: "kasse/print", failing_more: true },
+        ];
+        const of = { name: "release" };
+        // Another period's numbers, to see that they are in.
+        const hot = url.searchParams.get("weeks") === "12" ? 3 : 2;
+        return {
+          ...m,
+          gists: gists({
+            build_hotspots: {
+              key: "no_failed_time",
+              facts: [gistFact("hotspots", "count", hot, of)],
+            },
+          }),
+        };
+      },
+    });
+    render(<App />);
+    await screen.findByText("Weitere Abschnitte");
+    await waitFor(() => expect(fold("build_hotspots")).toHaveAttribute("open"));
+    const pressed = (block: string, group: string) =>
+      within(within(fold(block)).getByRole("group", { name: group })).getByRole(
+        "button",
+        { pressed: true },
+      ).textContent;
+    expect(
+      within(summary("build_hotspots")).getByTestId("gist"),
+    ).toHaveTextContent(/^Releases: 2 Repos/);
+    expect(pressed("build_hotspots", "Build-Art")).toBe("Releases");
+    expect(
+      within(fold("build_hotspots")).getAllByText("kasse/till").length,
+    ).toBeGreaterThan(0);
+    // Each block by its own gist: the durations' is about feature builds.
+    const SLOWEST = "Build-Art der längsten Builds";
+    expect(pressed("build_duration", SLOWEST)).toBe(
+      "Feature- und Bugfix-Builds",
+    );
+
+    fireEvent.click(
+      within(
+        within(fold("build_hotspots")).getByRole("group", {
+          name: "Build-Art",
+        }),
+      ).getByRole("button", { name: "Default-Branch-Builds" }),
+    );
+    expect(pressed("build_hotspots", "Build-Art")).toBe(
+      "Default-Branch-Builds",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
+    await waitFor(() =>
+      expect(
+        within(summary("build_hotspots")).getByTestId("gist"),
+      ).toHaveTextContent(/^Releases: 3 Repos/),
+    );
+    expect(pressed("build_hotspots", "Build-Art")).toBe(
+      "Default-Branch-Builds",
+    );
+  });
+
   it("open for the header's links and any link to them", async () => {
     mockFetch();
     render(<App />);
