@@ -161,10 +161,7 @@ const (
 // Succeeded / Completed (succeeded, some tasks skipped) / Failed, as
 // docs/setup-*-notification.md have them send it; anything else is none.
 func verdict(r dataset.Run) string {
-	if r.Status == nil {
-		return VerdictNone
-	}
-	switch strings.ToUpper(*r.Status) {
+	switch strings.ToUpper(deref(r.Status)) {
 	case "SUCCESS", "SUCCEEDED", "COMPLETED":
 		return VerdictSuccess
 	case "FAILURE", "UNSTABLE", "FAILED":
@@ -399,26 +396,21 @@ func teamRuns(ds *dataset.Dataset, f filter, gitops func(dataset.Run) bool, bots
 		if r.Status == nil || gitops(r) || !f.in(r.Project) {
 			continue
 		}
-		if r.Bot {
-			if bots != nil {
-				bots.Runs++
-				failed := verdict(r) == VerdictFailure
-				if failed {
-					bots.Failed++
-				}
-				if r.DurationS != nil && *r.DurationS > 0 {
-					bots.CISeconds += float64(*r.DurationS)
-					if failed {
-						bots.FailedSeconds += float64(*r.DurationS)
-					}
-				}
-			}
-			continue
-		}
 		// A finish before the start (clock skew) is no duration: read once
 		// here, so CI time, its split, medians and outliers all agree.
 		if r.DurationS != nil && *r.DurationS < 0 {
 			r.DurationS = nil
+		}
+		if r.Bot {
+			if bots != nil {
+				bots.Runs++
+				bots.CISeconds += seconds(r)
+				if verdict(r) == VerdictFailure {
+					bots.Failed++
+					bots.FailedSeconds += seconds(r)
+				}
+			}
+			continue
 		}
 		k := RunKind(r, ds.Meta.BuildTypeFrom)
 		by[k] = append(by[k], r)
@@ -482,8 +474,8 @@ func build(ds *dataset.Dataset, p Period, f filter, base *baseline) Build {
 		}
 		kr := newKindRuns(rs, base.repos, flaky)
 		b := BuildStats{Kind: kind, Prefixes: []BranchPrefix{}}
+		repos, sum := kr.byRepo()
 		var t tally
-		var durations, waits, works []float64
 		for i, r := range rs {
 			v := t.count(kr.verdicts[i])
 			if judged(r, v) {
@@ -496,39 +488,23 @@ func build(ds *dataset.Dataset, p Period, f filter, base *baseline) Build {
 			}
 			if kr.stuck[i] {
 				b.OutlierRuns++
-				b.OutlierSeconds += seconds(r)
 				continue
 			}
-			b.CISeconds += seconds(r)
 			switch v {
 			case VerdictNone:
 				b.noVerdict += seconds(r)
-				continue
-			case VerdictFailure:
-				b.WastedSeconds += seconds(r)
-				if kr.flaky[i] {
-					b.FlakySeconds += seconds(r)
-				}
-			default:
+			case VerdictSuccess:
 				b.succeeded += seconds(r)
-				// A duration is a green run's: how long a build takes. A red
-				// run stops wherever it failed, its time is wasted, not typical
-				// (user, 2026-11-18: mixing them is "stupide").
-				if kr.timed(i) {
-					durations = append(durations, float64(*r.DurationS))
-					if wait, work, ok := agentSplit(r); ok {
-						waits = append(waits, wait)
-						works = append(works, work)
-					}
-				}
 			}
 		}
+		b.CISeconds, b.OutlierSeconds = sum.ci, sum.stuck
+		b.WastedSeconds, b.FlakySeconds = sum.wasted, sum.flakySecs
 		b.total = b.CISeconds + b.OutlierSeconds
 		b.Runs, b.Succeeded, b.Failed, b.NoVerdict = t.runs, t.succeeded, t.failed, t.none
 		b.SuccessRate = ratio(b.Succeeded, b.Runs)
 		b.FlakyRate, b.FlakyOfFailed = ratio(b.FlakyRuns, b.judged), ratio(b.FlakyRuns, b.Failed)
-		b.Duration = spread(durations)
-		b.Waiting, b.Building = spread(waits), spread(works)
+		b.Duration = spread(sum.durations)
+		b.Waiting, b.Building = spread(sum.waits), spread(sum.works)
 		for _, w := range bucket(p, rs, runAt) {
 			var wt tally
 			for _, r := range w {
@@ -537,7 +513,6 @@ func build(ds *dataset.Dataset, p Period, f filter, base *baseline) Build {
 			b.Weekly = append(b.Weekly, ratio(wt.succeeded, wt.runs))
 		}
 		out.Kinds = append(out.Kinds, b)
-		repos := kr.byRepo()
 		out.repos[kind] = repos
 		k, outliers, compared := kindHotspots(kind, b.Duration, ratio(b.Failed, b.Runs), kr, repos, base)
 		k.Heatmap = []HeatRow{}
@@ -759,10 +734,10 @@ func judged(r dataset.Run, v string) bool {
 // being other code; else the commit; "" without one. A head without its
 // base keeps the merge commit: no pair rather than a wrong one.
 func code(r dataset.Run) string {
-	if head, base := orEmpty(r.HeadSHA), orEmpty(r.BaseSHA); head != "" && base != "" {
+	if head, base := deref(r.HeadSHA), deref(r.BaseSHA); head != "" && base != "" {
 		return head + "@" + base
 	}
-	return orEmpty(r.CommitSHA)
+	return deref(r.CommitSHA)
 }
 
 // shownSHA is the commit a run's row shows, by code's rule: the PR's own
@@ -770,18 +745,10 @@ func code(r dataset.Run) string {
 // commit. A head without its base shows the merge commit, as it pairs on
 // it: two rows with one SHA are always the same code.
 func shownSHA(r dataset.Run) *string {
-	if orEmpty(r.HeadSHA) != "" && orEmpty(r.BaseSHA) != "" {
+	if deref(r.HeadSHA) != "" && deref(r.BaseSHA) != "" {
 		return r.HeadSHA
 	}
 	return r.CommitSHA
-}
-
-// orEmpty is s, "" for nil.
-func orEmpty(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 // runRef names one run, the same in the facts as in the build section. The
@@ -837,17 +804,12 @@ func pairKind(kind string) string {
 // Whether tests or infrastructure failed is not in the data.
 func flakyRuns(by map[string][]dataset.Run) map[runRef]bool {
 	type key struct{ kind, source, pipeline, sha string }
-	// pass is a green run: which one, and as much of it as after reads.
-	type pass struct {
-		ref               runRef
-		started, finished *time.Time
-	}
-	green := map[key][]pass{}
+	green := map[key][]dataset.Run{}
 	for kind, rs := range by {
 		for _, r := range rs {
 			if v := verdict(r); v == VerdictSuccess && judged(r, v) {
 				k := key{pairKind(kind), r.Source, r.PipelineName, code(r)}
-				green[k] = append(green[k], pass{refOf(r), r.StartedAt, r.FinishedAt})
+				green[k] = append(green[k], r)
 			}
 		}
 	}
@@ -859,7 +821,7 @@ func flakyRuns(by map[string][]dataset.Run) map[runRef]bool {
 			}
 			ref := refOf(r)
 			for _, g := range green[key{pairKind(kind), r.Source, r.PipelineName, code(r)}] {
-				if g.ref != ref && after(dataset.Run{StartedAt: g.started, FinishedAt: g.finished}, r) {
+				if refOf(g) != ref && after(g, r) {
 					set[ref] = true
 					break
 				}
@@ -1197,21 +1159,12 @@ func failingMoreThreshold(t float64) float64 {
 	return min(max(FailingMoreFactor*t, t+FailingMoreMinPoints), (1+t)/2)
 }
 
-// topOrFlagged keeps the first hotspotTop rows and every flagged one past
-// them, in order: a flagged repo ranked low by a few short-lived repos
-// above it still shows.
-func topOrFlagged[T any](rows []T, flagged func(T) bool) []T {
-	out := rows[:0]
-	for i, r := range rows {
-		if i < hotspotTop || flagged(r) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// repoRuns are one repo's runs of a kind, as the hotspots count them.
+// repoRuns are one repo's runs of a kind, or all of the kind's (byRepo),
+// as the hotspots count them.
 type repoRuns struct {
+	// durations are a green run's only: how long a build takes. A red run
+	// stops wherever it failed, its time is wasted, not typical (user,
+	// 2026-11-18: mixing them is "stupide").
 	durations []float64
 	// waits and works split the runs of durations that report their agent
 	// start.
@@ -1224,51 +1177,59 @@ type repoRuns struct {
 	ci, stuck float64
 }
 
-// byRepo counts the runs per repo. A run without a verdict is no run
-// here, nor its duration, only its CI time; an outlier counts as a run
-// and in the failure rate, its time only in stuck, never in ci or wasted.
-func (kr kindRuns) byRepo() map[string]*repoRuns {
-	repos := map[string]*repoRuns{}
-	for i, r := range kr.runs {
+// byRepo counts the runs per repo, and all of them as sum: the rows add up
+// to the kind.
+func (kr kindRuns) byRepo() (repos map[string]*repoRuns, sum *repoRuns) {
+	repos, sum = map[string]*repoRuns{}, &repoRuns{}
+	for i := range kr.runs {
 		rr := repos[kr.repos[i]]
 		if rr == nil {
 			rr = &repoRuns{}
 			repos[kr.repos[i]] = rr
 		}
-		if kr.stuck[i] {
-			rr.stuck += seconds(r)
-		} else {
-			rr.ci += seconds(r)
-		}
-		v := kr.verdicts[i]
-		if v == VerdictNone {
-			continue
-		}
-		if kr.timed(i) {
-			rr.timed++
-			if !kr.stuck[i] {
-				rr.durations = append(rr.durations, float64(*r.DurationS))
-				if wait, work, ok := agentSplit(r); ok {
-					rr.waits = append(rr.waits, wait)
-					rr.works = append(rr.works, work)
-				}
-			}
-		}
-		rr.counted++
-		if v == VerdictFailure {
-			rr.failures++
-			if kr.flaky[i] {
-				rr.flaky++
-			}
-			if !kr.stuck[i] {
-				rr.wasted += seconds(r)
-				if kr.flaky[i] {
-					rr.flakySecs += seconds(r)
-				}
+		rr.add(kr, i)
+		sum.add(kr, i)
+	}
+	return repos, sum
+}
+
+// add counts kr's run i. A run without a verdict is no run here, nor its
+// duration, only its CI time; an outlier counts as a run and in the failure
+// rate, its time only in stuck, never in ci or wasted.
+func (rr *repoRuns) add(kr kindRuns, i int) {
+	r, stuck := kr.runs[i], kr.stuck[i]
+	if stuck {
+		rr.stuck += seconds(r)
+	} else {
+		rr.ci += seconds(r)
+	}
+	v := kr.verdicts[i]
+	if v == VerdictNone {
+		return
+	}
+	if kr.timed(i) {
+		rr.timed++
+		if !stuck {
+			rr.durations = append(rr.durations, float64(*r.DurationS))
+			if wait, work, ok := agentSplit(r); ok {
+				rr.waits = append(rr.waits, wait)
+				rr.works = append(rr.works, work)
 			}
 		}
 	}
-	return repos
+	rr.counted++
+	if v == VerdictFailure {
+		rr.failures++
+		if kr.flaky[i] {
+			rr.flaky++
+		}
+		if !stuck {
+			rr.wasted += seconds(r)
+			if kr.flaky[i] {
+				rr.flakySecs += seconds(r)
+			}
+		}
+	}
 }
 
 // against judges the repo's runs rr against its own of the previous
@@ -1341,7 +1302,6 @@ func kindHotspots(
 			compared++
 		}
 		k.Repos = append(k.Repos, h)
-		// Its own slice: topOrFlagged cuts Repos in place.
 		if h.Duration.N >= SlowestMinRuns {
 			k.Slowest = append(k.Slowest, h)
 		}
@@ -1351,10 +1311,14 @@ func kindHotspots(
 	})
 	k.Slowest = k.Slowest[:min(len(k.Slowest), slowestTop)]
 	slices.SortFunc(k.Repos, compareHotspots)
-	// A clone: topOrFlagged cuts Repos in place.
-	k.all = slices.Clone(k.Repos)
-	// Every flagged repo stays: compare counts them off this list.
-	k.Repos = topOrFlagged(k.Repos, func(h RepoHotspot) bool { return h.FailingMore || h.Slow })
+	// Every flagged repo stays, one ranked low by a few short-lived repos
+	// above it too: compare counts them off this list.
+	k.all, k.Repos = k.Repos, []RepoHotspot{}
+	for i, h := range k.all {
+		if i < hotspotTop || h.FailingMore || h.Slow {
+			k.Repos = append(k.Repos, h)
+		}
+	}
 	k.Unplotted = len(repos)
 	for _, h := range k.Repos {
 		if h.Plotted {
