@@ -3,7 +3,6 @@ package analysis
 import (
 	"strings"
 
-	"github.com/trick77/riptide/internal/config"
 	"github.com/trick77/riptide/internal/metrics"
 )
 
@@ -223,16 +222,8 @@ var states = map[string]StateGloss{
 		"Branches ohne PR, lange still", "Branches without a PR, silent for long"},
 }
 
-// stageWord is the production stage as the page writes it: upper case.
-func stageWord(stage string) string {
-	if stage == "" {
-		stage = config.DefaultProductionStage
-	}
-	return strings.ToUpper(stage)
-}
-
-// stateGlosses are the states' glosses with the production stage (as
-// stageWord writes it) in their titles.
+// stateGlosses are the states' glosses with the production stage (as the
+// page writes it) in their titles.
 func stateGlosses(word string) map[string]StateGloss {
 	out := make(map[string]StateGloss, len(states))
 	for k, g := range states {
@@ -364,20 +355,14 @@ func leverTexts(stage string) map[string]Words {
 // leversFor are the levers a signal may carry, never nil; a worse change
 // and a better one get the one that fits, a resolution none.
 func leversFor(s metrics.Signal) []string {
-	if s.State != nil {
-		if ls, ok := stateLevers[s.State.Key]; ok {
-			return ls
-		}
-		return []string{}
+	ls := kinds[s.Kind].levers
+	switch {
+	case s.State != nil:
+		ls = stateLevers[s.State.Key]
+	case s.Kind == metrics.SignalChange && s.Tone == metrics.ToneGood:
+		ls = []string{LeverNameWhatHelped}
+	case s.Kind == metrics.SignalChange:
+		ls = []string{LeverFindWhatChanged}
 	}
-	if s.Kind == metrics.SignalChange {
-		if s.Tone == metrics.ToneGood {
-			return []string{LeverNameWhatHelped}
-		}
-		return []string{LeverFindWhatChanged}
-	}
-	if ls := kinds[s.Kind].levers; ls != nil {
-		return ls
-	}
-	return []string{}
+	return append([]string{}, ls...)
 }

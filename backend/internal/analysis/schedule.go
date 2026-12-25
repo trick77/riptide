@@ -36,9 +36,9 @@ func settled(a store.Analysis) bool {
 	return a.Status == "done" || a.Attempts >= MaxAttempts
 }
 
-// underWay reports whether a scheduled attempt is running and not yet
-// stale. It settles nothing: its pod may have died, and once stale the view
-// is claimed again.
+// underWay reports whether an attempt is running and not yet stale. It
+// settles nothing: its pod may have died, and once stale the view is claimed
+// again.
 func underWay(a store.Analysis, now time.Time) bool {
 	return a.Status == "running" && now.Sub(a.CreatedAt) < StaleAfter
 }
@@ -68,7 +68,6 @@ var cadences = map[int]cadence{
 	26: {due: func(w time.Time) bool { return w.Day() <= 7 }, maxAge: 5},
 }
 
-// cadenceOf is the window's cadence.
 func cadenceOf(weeks int) cadence {
 	if c, ok := cadences[weeks]; ok {
 		return c
@@ -76,21 +75,13 @@ func cadenceOf(weeks int) cadence {
 	return weekly
 }
 
-// due reports whether the window is worded for the closed weeks ending at
-// weekStart (a Monday 00:00).
-func due(weeks int, weekStart time.Time) bool { return cadenceOf(weeks).due(weekStart) }
-
 // weekNumber counts the weeks from Monday 5 January 1970 to the Monday
 // weekStart, by calendar days, whatever the zone's DST.
 func weekNumber(weekStart time.Time) int {
 	y, m, d := weekStart.Date()
-	days := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Sub(time.Date(1970, 1, 5, 0, 0, 0, 0, time.UTC)).Hours() / 24
-	return int(days+0.5) / 7
+	since := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Sub(time.Date(1970, 1, 5, 0, 0, 0, 0, time.UTC))
+	return int(since / (7 * 24 * time.Hour))
 }
-
-// weekStart is metrics' own, so the schedule's week and the claimed
-// period's end are one instant: two would leave a settled week unseen.
-var weekStart = metrics.WeekStart
 
 // NextRun is when the schedule next words the window: the first due
 // Monday from now on, RunAfter in; this week's if not yet past. False when
@@ -98,7 +89,7 @@ var weekStart = metrics.WeekStart
 // spin forever.
 func (s *Service) NextRun(weeks int) (time.Time, bool) {
 	n := s.now()
-	w := weekStart(n, s.Loc)
+	w := metrics.WeekStart(n, s.Loc)
 	c := cadenceOf(weeks)
 	for i := range 2*c.maxAge + 1 {
 		start := w.AddDate(0, 0, 7*i)
@@ -130,7 +121,9 @@ func (s *Service) tick(ctx context.Context, teams []string) {
 		return
 	}
 	n := s.now()
-	w := weekStart(n, s.Loc)
+	// metrics' own, so the schedule's week and the claimed period's end are
+	// one instant: two would leave a settled week unseen.
+	w := metrics.WeekStart(n, s.Loc)
 	if n.Before(w.Add(RunAfter)) {
 		return
 	}
@@ -140,7 +133,7 @@ func (s *Service) tick(ctx context.Context, teams []string) {
 			if ctx.Err() != nil {
 				return
 			}
-			if !due(weeks, w) {
+			if !cadenceOf(weeks).due(w) {
 				continue
 			}
 			// The window's views share their datasets (the period, the

@@ -214,72 +214,41 @@ func (c *checker) mirror(out *Output) {
 	}
 	both(&out.DE.Trend, &out.EN.Trend, "trend")
 	both(&out.DE.Question, &out.EN.Question, "question")
+	mirrorItems(c, "focus", &out.DE.Focus, &out.EN.Focus,
+		func(f *FocusText) (string, **string, *string) { return f.Repo, &f.Retro, &f.Lever })
+	mirrorItems(c, "card", &out.DE.Cards, &out.EN.Cards,
+		func(k *CardText) (string, **string, *string) { return k.Signal, &k.Retro, &k.Lever })
+}
 
-	focus := func(t Text) map[string]bool {
-		m := map[string]bool{}
-		for _, f := range t.Focus {
-			m[f.Repo] = true
-		}
-		return m
-	}
-	cards := func(t Text) map[string]bool {
-		m := map[string]bool{}
-		for _, k := range t.Cards {
-			m[k.Signal] = true
-		}
-		return m
-	}
-	fd, fe, cd, ce := focus(out.DE), focus(out.EN), cards(out.DE), cards(out.EN)
-	keepF := func(t *Text, other map[string]bool) {
-		kept := []FocusText{}
-		for _, f := range t.Focus {
-			if other[f.Repo] {
-				kept = append(kept, f)
+// mirrorItems is mirror for one list; parts are an item's key, retro
+// question and lever. The lists come out never nil.
+func mirrorItems[T any](c *checker, what string, de, en *[]T, parts func(*T) (string, **string, *string)) {
+	keep := func(items, other []T) []T {
+		kept := []T{}
+		for _, x := range items {
+			key, _, _ := parts(&x)
+			if slices.ContainsFunc(other, func(o T) bool { k, _, _ := parts(&o); return k == key }) {
+				kept = append(kept, x)
 			} else {
-				c.drop("both", "focus "+f.Repo, "missing in the other language")
+				c.drop("both", what+" "+key, "missing in the other language")
 			}
 		}
-		t.Focus = kept
+		return kept
 	}
-	keepC := func(t *Text, other map[string]bool) {
-		kept := []CardText{}
-		for _, k := range t.Cards {
-			if other[k.Signal] {
-				kept = append(kept, k)
-			} else {
-				c.drop("both", "card "+k.Signal, "missing in the other language")
-			}
-		}
-		t.Cards = kept
-	}
-	keepF(&out.DE, fe)
-	keepF(&out.EN, fd)
-	keepC(&out.DE, ce)
-	keepC(&out.EN, cd)
+	*de, *en = keep(*de, *en), keep(*en, *de)
 	// The retro question too: a question in one language only is none. The
 	// lever is the German one in both: a key, worded by the page.
-	for i := range out.DE.Focus {
-		for j := range out.EN.Focus {
-			d, e := &out.DE.Focus[i], &out.EN.Focus[j]
-			if d.Repo != e.Repo {
+	for i := range *de {
+		dKey, dRetro, dLever := parts(&(*de)[i])
+		for j := range *en {
+			eKey, eRetro, eLever := parts(&(*en)[j])
+			if dKey != eKey {
 				continue
 			}
-			if (d.Retro == nil) != (e.Retro == nil) {
-				d.Retro, e.Retro = nil, nil
+			if (*dRetro == nil) != (*eRetro == nil) {
+				*dRetro, *eRetro = nil, nil
 			}
-			e.Lever = d.Lever
-		}
-	}
-	for i := range out.DE.Cards {
-		for j := range out.EN.Cards {
-			d, e := &out.DE.Cards[i], &out.EN.Cards[j]
-			if d.Signal != e.Signal {
-				continue
-			}
-			if (d.Retro == nil) != (e.Retro == nil) {
-				d.Retro, e.Retro = nil, nil
-			}
-			e.Lever = d.Lever
+			*eLever = *dLever
 		}
 	}
 }
@@ -298,7 +267,7 @@ func (c *checker) covered(t Text) map[string]bool {
 	return out
 }
 
-// show maps every alias of a checked text back to its repo.
+// showText maps every alias of a checked text back to its repo.
 func (al *aliases) showText(t Text) Text {
 	t.Headline, t.Trend, t.Question = al.show(t.Headline), al.show(t.Trend), al.show(t.Question)
 	showP := func(p *string) *string {
@@ -319,7 +288,6 @@ func (al *aliases) showText(t Text) Text {
 	return t
 }
 
-// errNoAnswer: the model answered no JSON object.
 var errNoAnswer = errors.New("no JSON object in the answer")
 
 // validate checks the model's raw answer against the assessment, both
