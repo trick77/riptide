@@ -93,7 +93,7 @@ func TestAnalysisRulesVersion(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("claim %v %v", ok, err)
 		}
-		r := AnalysisResult{Assessment: json.RawMessage(`{}`), RulesVersion: ptr(2), At: at.Add(time.Minute)}
+		r := AnalysisResult{Assessment: json.RawMessage(`{}`), RulesVersion: new(2), At: at.Add(time.Minute)}
 		if status == "done" {
 			err = s.FinishAnalysis(ctx, id, r)
 		} else {

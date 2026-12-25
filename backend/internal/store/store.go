@@ -252,9 +252,5 @@ func (s *Store) RecentActivity(ctx context.Context, since time.Time, team string
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Activity, error) {
-		var a Activity
-		err := r.Scan(&a.Source, &a.Identifier, &a.Team, &a.Events)
-		return a, err
-	})
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Activity])
 }

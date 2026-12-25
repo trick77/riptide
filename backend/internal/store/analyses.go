@@ -53,14 +53,6 @@ const analysisColumns = `id, team, weeks, product, period_from, period_to, trigg
 	input_hash, assessment, output, report, input_tokens, output_tokens, cost_nano_usd, error, attempts,
 	created_at, finished_at, rules_version`
 
-func scanAnalysis(r pgx.CollectableRow) (Analysis, error) {
-	var a Analysis
-	err := r.Scan(&a.ID, &a.Team, &a.Weeks, &a.Product, &a.PeriodFrom, &a.PeriodTo, &a.Trigger,
-		&a.Status, &a.Model, &a.InputHash, &a.Assessment, &a.Output, &a.Report, &a.InputTokens, &a.OutputTokens,
-		&a.CostNanoUSD, &a.Error, &a.Attempts, &a.CreatedAt, &a.FinishedAt, &a.RulesVersion)
-	return a, err
-}
-
 // ClaimAnalysis starts an attempt and returns its id. A scheduled one is
 // one per view and closed week, whatever the replicas: ok is false when
 // another has it, is done, or failed MaxAttempts times.
@@ -128,7 +120,7 @@ func (s *Store) DoneAnalyses(ctx context.Context, v AnalysisView, limit int) ([]
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, scanAnalysis)
+	return pgx.CollectRows(rows, pgx.RowToStructByName[Analysis])
 }
 
 // DoneWeeksBefore is the view's newest done analysis with an assessment of
@@ -144,7 +136,7 @@ func (s *Store) DoneWeeksBefore(ctx context.Context, v AnalysisView, to time.Tim
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, scanAnalysis)
+	return pgx.CollectRows(rows, pgx.RowToStructByName[Analysis])
 }
 
 // ScheduledAttempt is the view's scheduled attempt for the closed weeks
@@ -160,7 +152,7 @@ func (s *Store) ScheduledAttempt(ctx context.Context, v AnalysisView, to time.Ti
 }
 
 func oneAnalysis(rows pgx.Rows) (*Analysis, error) {
-	a, err := pgx.CollectExactlyOneRow(rows, scanAnalysis)
+	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Analysis])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
