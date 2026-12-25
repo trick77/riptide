@@ -10,8 +10,6 @@ import (
 	"time"
 	_ "time/tzdata" // the viewer's zone, whatever the image ships
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/trick77/riptide/internal/config"
 	"github.com/trick77/riptide/internal/dataset"
 	"github.com/trick77/riptide/internal/httpapi"
@@ -210,8 +208,6 @@ func (d Deps) periods(ctx context.Context, v view, ps []metrics.Period, running 
 		})
 	}
 	if running != nil {
-		// Open PRs, releases, merges and runs: no lead times, reviews,
-		// environments or libraries.
 		wg.Go(func() {
 			if run, errs[len(ps)] = d.load(ctx, v, running.From, running.To, readRunning, sh, running.To); errs[len(ps)] != nil {
 				cancel()
@@ -235,32 +231,24 @@ const statusViewerLeft = 499
 // viewerLeft reports a read cut short by its viewer (tab closed, team or
 // period switched: the UI aborts) and answers it 499, no body: no failure,
 // nothing to log, nobody to read it. The request's context is done and the
-// read ended in a cancellation: context.Canceled, or Postgres' 57014
-// query_canceled should pgx ever cancel by a cancel request instead of its
-// default deadline (that one returns context.Canceled). A shutdown that
-// cuts the request's context lands here too: accepted.
+// read ended in context.Canceled, which pgx's default handler returns for a
+// cancelled query. A shutdown that cuts the request's context lands here
+// too: accepted.
 func viewerLeft(w http.ResponseWriter, r *http.Request, err error) bool {
-	if r.Context().Err() == nil {
-		return false
-	}
-	var pgErr *pgconn.PgError
-	if !errors.Is(err, context.Canceled) && (!errors.As(err, &pgErr) || pgErr.Code != pgerrQueryCanceled) {
+	if r.Context().Err() == nil || !errors.Is(err, context.Canceled) {
 		return false
 	}
 	w.WriteHeader(statusViewerLeft)
 	return true
 }
 
-// pgerrQueryCanceled is Postgres' query_canceled.
-const pgerrQueryCanceled = "57014"
-
-// failed logs a dataset that would not load and answers 500, unless the
+// failed logs msg for a team's read that failed and answers 500, unless the
 // viewer left.
-func (d Deps) failed(w http.ResponseWriter, r *http.Request, team string, err error) {
+func (d Deps) failed(w http.ResponseWriter, r *http.Request, msg, team string, err error) {
 	if viewerLeft(w, r, err) {
 		return
 	}
-	d.serverError(w, r, "dataset_failed", err, "team", team)
+	d.serverError(w, r, msg, err, "team", team)
 }
 
 // metrics serves every number of the page for one team and period.
@@ -283,7 +271,7 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	ds, running, err := d.periods(r.Context(), v, ps, &v.params.Running, false)
 	if err != nil {
-		d.failed(w, r, v.team, err)
+		d.failed(w, r, "dataset_failed", v.team, err)
 		return
 	}
 	p := v.params
@@ -314,7 +302,7 @@ func (d Deps) facts(w http.ResponseWriter, r *http.Request) {
 		ds, err = d.load(r.Context(), v, v.params.Period.From, v.now, readFacts, sh, v.now)
 	}
 	if err != nil {
-		d.failed(w, r, v.team, err)
+		d.failed(w, r, "dataset_failed", v.team, err)
 		return
 	}
 	f := metrics.ComputeFacts(ds, v.params, r.URL.Query().Get("q"))

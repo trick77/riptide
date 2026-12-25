@@ -122,7 +122,7 @@ func TestProbes(t *testing.T) {
 	if w := local(s, "/readyz"); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"check":"database"`) {
 		t.Errorf("readyz down = %d %s", w.Code, w.Body)
 	}
-	if ls := lines(t, buf); len(ls) != 1 || ls[0]["check"] != "database" || ls[0]["error.message"] != "boom" {
+	if ls := lines(t, buf); len(ls) != 1 || ls[0]["message"] != "readiness check failed" || ls[0]["check"] != "database" || ls[0]["error.message"] != "boom" {
 		t.Errorf("readiness transition = %v", ls)
 	}
 	// Anyone but this host: as if the probes did not exist.
