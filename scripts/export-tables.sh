@@ -23,14 +23,6 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-ALL_TABLES=(
-  bitbucket_events
-  pipeline_events
-  argocd_events
-  noergler_events
-  schema_migrations
-)
-
 OUTDIR="$REPO_ROOT/exports"
 TABLES=()
 KEEP=0
@@ -50,7 +42,6 @@ while getopts ":o:t:knh" opt; do
 done
 shift $(( OPTIND - 1 ))
 [ $# -gt 1 ] && usage 1
-[ ${#TABLES[@]} -eq 0 ] && TABLES=("${ALL_TABLES[@]}")
 
 command -v psql >/dev/null || { echo "error: psql not found in PATH" >&2; exit 1; }
 
@@ -80,6 +71,13 @@ PSQL=(psql "$DB_URL" -v ON_ERROR_STOP=1 --no-psqlrc -q)
 
 "${PSQL[@]}" -Atc 'select 1' >/dev/null || {
   echo "error: cannot connect with BACKEND_DB_URL" >&2; exit 1; }
+
+# Asked of the database, not listed here: a list misses the next new table.
+if [ ${#TABLES[@]} -eq 0 ]; then
+  ALL_TABLES="$("${PSQL[@]}" -Atc "select tablename from pg_tables where schemaname = 'public' order by 1")"
+  while IFS= read -r t; do [ -n "$t" ] && TABLES+=("$t"); done <<<"$ALL_TABLES"
+  [ ${#TABLES[@]} -gt 0 ] || { echo "error: no tables in schema public" >&2; exit 1; }
+fi
 
 # --- staging dir -------------------------------------------------------------
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
