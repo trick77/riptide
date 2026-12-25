@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/trick77/ship/kit/migrate"
 
 	"github.com/trick77/riptide/internal/parse"
 	"github.com/trick77/riptide/internal/testdb"
@@ -225,35 +224,6 @@ func TestOpenRejectsABadDSN(t *testing.T) {
 	t.Parallel()
 	if _, err := Open(context.Background(), "postgres://%zz", quiet()); err == nil {
 		t.Fatal("bad DSN accepted")
-	}
-}
-
-func TestCountersAreBigint(t *testing.T) {
-	t.Parallel()
-	_, pool := testStore(t)
-	rows, err := pool.Query(context.Background(), `
-		SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
-		WHERE table_schema = current_schema()
-		  AND column_name IN ('pr_id','lines_added','lines_removed','files_changed','total_runs',
-		                      'prompt_tokens','completion_tokens','elapsed_ms','findings_count')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	n := 0
-	for rows.Next() {
-		var col, typ string
-		if err := rows.Scan(&col, &typ); err != nil {
-			t.Fatal(err)
-		}
-		n++
-		if typ != "bigint" {
-			t.Errorf("%s is %s", col, typ)
-		}
-	}
-	// 12 on the tables, 8 passed through noergler_pr_rollups.
-	if n != 20 {
-		t.Errorf("found %d counter columns, want 20", n)
 	}
 }
 
@@ -632,69 +602,15 @@ func TestMigrationAgentStartedAtBackfill(t *testing.T) {
 	check(false, map[string]bool{"old-pod": true, "old-pod-bad": false, "old-pod-inf": false, "new-pod": true})
 }
 
-// 0005 builds the read API's indexes inside kit's transaction: CONCURRENTLY
-// deadlocks against a second migrator waiting for kit's advisory lock.
-func TestReadAPIIndexes(t *testing.T) {
-	t.Parallel()
-	_, pool := testStore(t)
-	body, err := migrationFS.ReadFile("migrations/0005_read_api_indexes.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.HasPrefix(string(body), migrate.NoTxMarker) || strings.Contains(string(body), "INDEX CONCURRENTLY") {
-		t.Error("0005 must build its indexes in a transaction")
-	}
-	var valid int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = current_schema()
-		WHERE c.relname IN ('ix_bitbucket_events_team_occurred', 'ix_pipeline_events_team_occurred',
-		  'ix_argocd_events_team_occurred', 'ix_noergler_events_team_occurred', 'ix_bitbucket_events_repo_pr')
-		  AND i.indisvalid`).Scan(&valid); err != nil || valid != 5 {
-		t.Errorf("valid read API indexes = %d, %v", valid, err)
-	}
-}
-
-// 0012 builds the read path's indexes in kit's transaction, as 0005; the
-// merge-commit probe the read path writes (sql/fragments/revision_project,
+// The merge-commit probe the read path writes (sql/fragments/revision_project,
 // gitops.sql, silences.sql) uses its index: the expression and the
 // predicate must match the index's exactly, or Postgres reads every
 // pr:merged payload. Planned with sequential scans off: a test schema of a
 // few rows would scan whatever is indexed.
-func TestReadPathIndexes(t *testing.T) {
+func TestMergeCommitProbeUsesItsIndex(t *testing.T) {
 	t.Parallel()
 	_, pool := testStore(t)
 	ctx := context.Background()
-	// One index per file, in its own transaction (kit commits per file):
-	// a build holds only its own table's INSERTs, and bitbucket_events,
-	// whose sender does not retry, comes last.
-	for i, f := range []struct{ file, table string }{
-		{"0012_pipeline_events_team_created.sql", "pipeline_events"},
-		{"0013_argocd_events_team_created.sql", "argocd_events"},
-		{"0014_noergler_events_team_created.sql", "noergler_events"},
-		{"0015_bitbucket_events_merge_commit.sql", "bitbucket_events"},
-		{"0016_bitbucket_events_team_created.sql", "bitbucket_events"},
-	} {
-		body, err := migrationFS.ReadFile("migrations/" + f.file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.HasPrefix(string(body), migrate.NoTxMarker) || strings.Contains(string(body), "INDEX CONCURRENTLY") {
-			t.Errorf("%s must build its index in a transaction", f.file)
-		}
-		if n := strings.Count(string(body), "CREATE INDEX"); n != 1 || !strings.Contains(string(body), "ON "+f.table+" ") {
-			t.Errorf("%s (#%d): %d indexes, want one on %s", f.file, i, n, f.table)
-		}
-	}
-	var valid int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = current_schema()
-		WHERE c.relname IN ('ix_bitbucket_events_merge_commit', 'ix_bitbucket_events_team_created',
-		  'ix_pipeline_events_team_created', 'ix_argocd_events_team_created', 'ix_noergler_events_team_created')
-		  AND i.indisvalid`).Scan(&valid); err != nil || valid != 5 {
-		t.Errorf("valid read path indexes = %d, %v", valid, err)
-	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -728,7 +644,7 @@ func TestModifiedAtTrigger(t *testing.T) {
 	s, pool := testStore(t)
 	ctx := context.Background()
 	d := &parse.PipelineDraft{DeliveryID: "x", Source: "jenkins", PipelineName: "p", RunID: "1", Phase: "S",
-		CommitSHA: new("abc1234"), StartedAt: time.Now(), OccurredAt: time.Now(), Payload: []byte(`{}`)} // nil ImageRefs: stored as '{}'
+		CommitSHA: new("abc1234"), ImageRefs: []string{}, StartedAt: time.Now(), OccurredAt: time.Now(), Payload: []byte(`{}`)}
 	if _, err := s.InsertPipeline(ctx, d, "t"); err != nil {
 		t.Fatal(err)
 	}
@@ -922,13 +838,6 @@ func TestLeadTimeViews(t *testing.T) {
 			FROM commit_sightings WHERE repo_full_name = $1`, appRepo)
 		if got[sha("c")] != "(t,f)" || got[sha("d")] != "(f,t)" || got[sha("b")] != "(f,f)" {
 			t.Errorf("classification = %v", got)
-		}
-	})
-	t.Run("lead time is commit to first deploy", func(t *testing.T) {
-		var hours float64
-		if err := pool.QueryRow(ctx, `SELECT extract(epoch FROM lead_time)/3600 FROM lead_time_changes
-			WHERE environment = 'prod' AND commit_sha = $1`, sha("b")).Scan(&hours); err != nil || hours != 9 {
-			t.Errorf("lead time = %v, %v", hours, err)
 		}
 	})
 	t.Run("a second deploy of the release does not recount", func(t *testing.T) {

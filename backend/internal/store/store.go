@@ -84,17 +84,11 @@ func (s *Store) Close() {
 	s.pool.Close()
 }
 
-// Ping asks the database for a round trip.
-func (s *Store) Ping(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `SELECT 1`)
-	return err
-}
-
 // ReadyChecks are /readyz's: the database answers. Not the schema: serve
 // refuses to start on one that is behind, and nothing un-applies a migration
 // under a running binary.
 func (s *Store) ReadyChecks() []httpx.Check {
-	return []httpx.Check{{Name: "database", Run: s.Ping}}
+	return []httpx.Check{{Name: "database", Run: s.pool.Ping}}
 }
 
 // migrations is the embedded migrations directory as kit/migrate reads it.
@@ -150,19 +144,11 @@ func (s *Store) SchemaCurrent(ctx context.Context) error {
 	return nil
 }
 
-// insert runs one INSERT ... ON CONFLICT (delivery_id) DO NOTHING RETURNING
-// delivery_id. inserted is false when the row already existed: that is the
-// `deduped` outcome.
+// insert runs one INSERT ... ON CONFLICT (delivery_id) DO NOTHING. inserted
+// is false when the row already existed: that is the `deduped` outcome.
 func (s *Store) insert(ctx context.Context, sql string, args ...any) (inserted bool, err error) {
-	var id string
-	err = s.pool.QueryRow(ctx, sql, args...).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	tag, err := s.pool.Exec(ctx, sql, args...)
+	return tag.RowsAffected() == 1, err
 }
 
 // InsertBitbucket stores a Bitbucket delivery.
@@ -171,26 +157,20 @@ func (s *Store) InsertBitbucket(ctx context.Context, d *parse.BitbucketDraft, au
 		delivery_id, event_type, repo_full_name, pr_id, commit_sha, author, author_display_name,
 		branch_name, change_type, jira_keys, automation_source, is_revert, occurred_at, team, payload
 	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
-	ON CONFLICT (delivery_id) DO NOTHING RETURNING delivery_id`,
+	ON CONFLICT (delivery_id) DO NOTHING`,
 		d.DeliveryID, d.EventType, d.RepoFullName, d.PRID, d.CommitSHA, d.Author, d.AuthorDisplayName,
 		d.BranchName, d.ChangeType, d.JiraKeys, nullable(automationSource), d.IsRevert, d.OccurredAt, team, string(d.Payload))
 }
 
 // InsertPipeline stores a CI event.
 func (s *Store) InsertPipeline(ctx context.Context, d *parse.PipelineDraft, team string) (bool, error) {
-	// A nil slice encodes as NULL, which image_refs (NOT NULL) rejects: a draft
-	// that published nothing stores the empty list.
-	images := d.ImageRefs
-	if images == nil {
-		images = []string{}
-	}
 	return s.insert(ctx, `INSERT INTO pipeline_events (
 		delivery_id, source, pipeline_name, run_id, phase, status, commit_sha, head_sha, base_sha, image_refs,
 		actor_handle, actor_account_kind, build_type, started_at, agent_started_at, finished_at, occurred_at, team,
 		payload
 	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::jsonb)
-	ON CONFLICT (delivery_id) DO NOTHING RETURNING delivery_id`,
-		d.DeliveryID, d.Source, d.PipelineName, d.RunID, d.Phase, d.Status, d.CommitSHA, d.HeadSHA, d.BaseSHA, images,
+	ON CONFLICT (delivery_id) DO NOTHING`,
+		d.DeliveryID, d.Source, d.PipelineName, d.RunID, d.Phase, d.Status, d.CommitSHA, d.HeadSHA, d.BaseSHA, d.ImageRefs,
 		d.ActorHandle, d.ActorAccountKind, d.BuildType, d.StartedAt, d.AgentStartedAt, d.FinishedAt, d.OccurredAt,
 		team, string(d.Payload))
 }
@@ -201,7 +181,7 @@ func (s *Store) InsertArgoCD(ctx context.Context, d *parse.ArgoCDDraft, team str
 		delivery_id, app_name, revision, sync_status, operation_phase, started_at, finished_at,
 		occurred_at, team, destination_namespace, environment, payload
 	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
-	ON CONFLICT (delivery_id) DO NOTHING RETURNING delivery_id`,
+	ON CONFLICT (delivery_id) DO NOTHING`,
 		d.DeliveryID, d.AppName, d.Revision, d.SyncStatus, d.OperationPhase, d.StartedAt, d.FinishedAt,
 		d.OccurredAt, team, d.DestinationNamespace, d.Environment, string(d.Payload))
 }
@@ -215,7 +195,7 @@ func (s *Store) InsertNoergler(ctx context.Context, d *parse.NoerglerDraft, team
 		findings_count, cost_usd, finding_id, verdict, actor, occurred_at, team, payload
 	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
 		$19, $20::numeric, $21, $22, $23, $24, $25, $26::jsonb)
-	ON CONFLICT (delivery_id) DO NOTHING RETURNING delivery_id`,
+	ON CONFLICT (delivery_id) DO NOTHING`,
 		d.DeliveryID, d.EventType, d.PRKey, d.Repo, d.CommitSHA, d.Outcome, d.ReviewerHandle,
 		d.ReviewerAccountKind, d.MergeCommitSHA, d.LinesAdded, d.LinesRemoved, d.FilesChanged,
 		d.TotalRuns, d.ModelsUsed, d.FirstReviewAt, d.PromptTokens, d.CompletionTokens, d.ElapsedMS,
