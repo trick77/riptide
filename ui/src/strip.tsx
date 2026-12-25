@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import type { Change, Metrics } from "./api";
 import { Tip } from "./charts";
 import { dur, num, pct, stage } from "./format";
-import { SubHead } from "./ui";
+import { Fold } from "./ui";
 
 type Row = {
   key: string;
@@ -147,13 +147,11 @@ export function Strip({ m }: { m: Metrics }) {
   const [active, setActive] = useState<string | null>(null);
   const list = rows(t, m);
   return (
-    <>
-      <SubHead title={t("strip.title")} text={t("strip.text")} />
-      <div
-        role="group"
-        aria-label={t("strip.aria")}
-        className="mt-3 rounded-ui-lg border border-border bg-panel px-3 py-3 sm:px-4"
-      >
+    <Fold block="strip" className="mt-8" name={t("strip.title")}>
+      <p className="m-0 max-w-[90ch] text-[13px] text-muted">
+        {t("strip.text")}
+      </p>
+      <div role="group" aria-label={t("strip.aria")} className="mt-4">
         <div className={`${GRID} text-[11px]`}>
           <span className="max-sm:hidden" />
           <div className="relative h-5">
@@ -231,7 +229,7 @@ export function Strip({ m }: { m: Metrics }) {
           </div>
         </div>
       </div>
-    </>
+    </Fold>
   );
 }
 

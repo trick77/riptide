@@ -332,6 +332,141 @@ export const en = {
   tile: {
     details: "Details and derivation",
   },
+  fold: {
+    open: "open",
+    close: "close",
+    // The sections' folds are named by nav, the comparison's by strip.title.
+    name: {
+      throughput: "Merged PRs",
+      ridge: "Spread of the time",
+      review: "Review",
+      open_prs: "Open PRs",
+      build_duration: "Duration and success",
+      build_agents: "Waiting for build agents",
+      build_hotspots: "Hotspots",
+      ci_hours: "CI hours",
+      outliers: "Stuck builds",
+    },
+  },
+  more: {
+    title: "More sections",
+    lead: "Each section first says what it shows. Open is what a finding points to.",
+  },
+  // One sentence per block and key of the backend's gists. [[id]] is the
+  // fact's previous value; n words a count with its noun.
+  gist: {
+    n: {
+      merged_one: "{{n}} PR",
+      merged_other: "{{n}} PRs",
+      batch_size_one: "{{n}} changed line",
+      batch_size_other: "{{n}} changed lines",
+      repos_one: "{{n}} repo",
+      repos_other: "{{n}} repos",
+      prs_one: "{{n}} PR",
+      prs_other: "{{n}} PRs",
+      open_one: "{{n}} PR",
+      open_other: "{{n}} PRs",
+      long_days_one: "{{n}} day",
+      long_days_other: "{{n}} days",
+      compared_one: "{{n}} repo",
+      compared_other: "{{n}} repos",
+      hotspots_one: "{{n}} repo",
+      hotspots_other: "{{n}} repos",
+      runs_one: "{{n}} build",
+      runs_other: "{{n}} builds",
+      deploys_one: "{{n}} deploy",
+      deploys_other: "{{n}} deploys",
+      unattributed_one: "{{n}} deploy",
+      unattributed_other: "{{n}} deploys",
+    },
+    throughput: {
+      default:
+        "{{merged}} merged[[merged]], typically {{batch_size}} per PR[[batch_size]].",
+      merged_compared:
+        "{{merged}} merged[[merged]], typically {{batch_size}} per PR.",
+      no_previous: "{{merged}} merged, typically {{batch_size}} per PR.",
+      no_size: "{{merged}} merged[[merged]], no PR size known.",
+      no_size_no_previous: "{{merged}} merged, no PR size known.",
+      empty: "No PR was merged in the period.",
+    },
+    repos: {
+      default:
+        "{{repos}}, {{flagged}} of them standing out, among them {{repo_list}}.",
+      none_flagged:
+        "{{repos}}, 0 of them standing out, {{unjudged}} cannot be judged.",
+      empty: "No repos in the period.",
+    },
+    flow: {
+      default:
+        "Most of the time is in “{{stage_name}}”: typically {{stage}}[[stage]].",
+      no_previous:
+        "Most of the time is in “{{stage_name}}”: typically {{stage}}, from {{prs}}.",
+      no_prod: "{{merged}} merged. None could be traced to {{prod}}.",
+      empty: "No section has data in the period.",
+    },
+    review: {
+      default:
+        "Once a PR is ready, its first approval typically takes {{review_time}}[[review_time]].",
+      no_previous:
+        "Once a PR is ready, its first approval typically takes {{review_time}}, from {{prs}}.",
+      empty: "The time to approval is known for no PR in the period.",
+    },
+    open_prs: {
+      default: "{{open}} open, {{long}} of them for {{long_days}} or longer.",
+      none_long: "{{open}} open, 0 of them for {{long_days}} or longer.",
+      empty: "No PR is open right now.",
+    },
+    build_duration: {
+      default:
+        "{{duration_name}}: typically {{duration}}, longest in {{slowest_name}} with {{slowest}}. Slower than in its own previous period: {{slower}} of {{compared}}.",
+      no_previous:
+        "{{duration_name}}: typically {{duration}}, longest in {{slowest_name}} with {{slowest}}.",
+      no_slowest: "{{duration_name}}: typically {{duration}}, from {{runs}}.",
+      no_duration:
+        "{{runs_name}}: {{runs}}, 0 of them successful, so no typical duration.",
+      empty: "No builds in the period.",
+    },
+    build_agents: {
+      default:
+        "{{wait_name}}: typically {{wait}} waiting for a build agent ({{runs}}), typical duration {{duration}}.",
+      long_wait:
+        "{{wait_name}}: typically {{wait}} waiting for a build agent ({{runs}}), a large part of the typical duration of {{duration}}.",
+      empty: "No build reports when it got a build agent.",
+    },
+    build_hotspots: {
+      default:
+        "{{hotspots_name}}: {{hotspots}} slower or failing more often, share of the CI time in failed builds {{failed_time}}.",
+      no_failed_time:
+        "{{hotspots_name}}: {{hotspots}} slower or failing more often.",
+      none: "{{compared_name}}: {{compared}} compared with the previous period, 0 of them marked as a hotspot.",
+      not_compared:
+        "{{runs_name}}: {{runs}}, no repo comparable with the previous period.",
+      empty: "No builds in the period.",
+    },
+    deploys: {
+      default:
+        "{{deploys}} on {{deploys_name}}, {{releases}} of them with a new version.",
+      maybe_unattributed:
+        "No deploy on {{unattributed_name}} is assigned to this project. Without a known project: {{unattributed}}.",
+      not_reporting: "Argo CD sends no data for the team.",
+      empty: "No deploy on {{prod}} in the period.",
+    },
+    mix: {
+      default: "Of the merged PRs: {{share_list}}.",
+      empty: "No PR was merged in the period.",
+    },
+    costs: {
+      default:
+        "{{total}} spent in the period. A merged PR cost {{per_pr}} on average, promotions not counted.",
+      no_merged: "{{total}} spent in the period, no merged PR with a review.",
+      empty: "No noergler reviews in the period.",
+    },
+    facts: {
+      default:
+        "Every number down to its row: {{prs}}, {{runs}} and {{deploys}}, the running week and open PRs included.",
+      empty: "No entries in the period.",
+    },
+  },
   why: {
     means: "What does this mean?",
     watch: "Look closer when",
@@ -1394,6 +1529,9 @@ export const en = {
       "Recognised are branches starting feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ and PRs' builds. {{count}} builds on branches without a known prefix are under “Other branches” (release/, docs/, doc/, nightly builds and bots not counted), likely the team's feature builds.",
     sparkAria: "Share of successful builds per week, {{kind}}: {{parts}}",
     successful: "successful",
+    leadSub: "Share of successful builds per week, {{span}}",
+    leadAria: "{{kind}}: share of successful builds per week",
+    viewFailed: "View failed builds",
     typicalDuration: "typical successful build, all repos",
     repos:
       "Of {{compared}} repos, {{slower}} got slower and {{failing}} fail more often than in the previous period",
@@ -1401,8 +1539,6 @@ export const en = {
     redRuns: "in failed builds, of {{h}} CI time",
     waitingTitle:
       "Typical value over {{n}} of {{total}} builds: only these report when they got a build agent",
-    waiting:
-      "of which typically {{wait}} waiting for a build agent, {{build}} building",
     scale: "CW {{kw}} · successful, scale {{low}}–100 %",
     runs_one: "{{count}} build",
     runs_other: "{{count}} builds",
@@ -1482,6 +1618,8 @@ export const en = {
     colRed: "Failed CI time",
     viewRuns: "View builds →",
     noneOfKind: "No builds of this kind with a result.",
+    slowestKind: "Kind of the longest builds",
+    slowestNone: "No repo with enough successful builds of this kind.",
     slowestTitle: "Longest builds",
     slowestSub:
       "By the typical duration of successful builds, outliers aside, from {{min}} of them.",
@@ -1492,7 +1630,6 @@ export const en = {
     noAgentRepo: "None of the builds reports when it got a build agent",
     hotspotsRule:
       "Fails more often: the share of failed builds is at least {{failing}} times the previous period's and {{points}} points above it (with a share already high, half the way to 100 % suffices), with {{failures}} failed builds or more. Got slower: the typical duration is at least {{slow}} times the previous period's. Both from {{min}} builds in the period and the previous period.",
-    stuckTitle: "Stuck builds",
     stuckSub:
       "Builds over {{factor}}× the typical duration of their kind and over {{min}}",
     stuck_one: "1 build got stuck",

@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import type { Metrics, TrendGap, TrendSeries, TrendWeek } from "./api";
 import { labelEvery } from "./charts";
 import { num, weekSpan } from "./format";
-import { Card, CardHead, Legend } from "./ui";
+import { CardHead, Legend, Part } from "./ui";
 
 // The top of a scale: a round value at or above v.
 function niceTop(v: number): number {
@@ -60,6 +60,8 @@ export function TrendChart({
   stroke = "var(--color-s1)",
   small = false,
   max,
+  low = 0,
+  axis = (v) => num(v, v % 1 ? 1 : 0),
   className,
 }: {
   weeks: TrendWeek[];
@@ -71,6 +73,10 @@ export function TrendChart({
   small?: boolean;
   // A scale shared with other charts; the series' own otherwise.
   max?: number;
+  // Where the scale starts: a share's weeks all sit near the top.
+  low?: number;
+  // The scale's labels. 12.5 stays 12.5: a rounded one sits off its line.
+  axis?: (v: number) => string;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -90,7 +96,7 @@ export function TrendChart({
   const x = (i: number) => padL + (n < 2 ? iw / 2 : i * step);
   const known = series.values.filter((v): v is number => v != null);
   const top = niceTop(max ?? Math.max(0, ...known));
-  const y = (v: number) => padT + ih - (v / top) * ih;
+  const y = (v: number) => padT + ih - ((v - low) / (top - low)) * ih;
   const pt = (i: number, v: number): Pt => ({ i, x: x(i), y: y(v), v });
   const { segs, running } = runs(series.values, weeks, pt);
   const band = split > 0 && split < n ? (x(split - 1) + x(split)) / 2 : 0;
@@ -172,13 +178,13 @@ export function TrendChart({
         <line
           x1="0"
           x2={W}
-          y1={y(0)}
-          y2={y(0)}
+          y1={y(low)}
+          y2={y(low)}
           stroke="var(--color-grid-minor)"
         />
       ) : (
         <>
-          {[0, top / 2, top].map((v) => (
+          {[low, (low + top) / 2, top].map((v) => (
             <g key={v}>
               <line
                 x1={padL}
@@ -186,7 +192,7 @@ export function TrendChart({
                 y1={y(v)}
                 y2={y(v)}
                 stroke={
-                  v === 0 ? "var(--color-grid)" : "var(--color-grid-minor)"
+                  v === low ? "var(--color-grid)" : "var(--color-grid-minor)"
                 }
               />
               <text
@@ -196,8 +202,7 @@ export function TrendChart({
                 fontSize="10"
                 fill="var(--color-muted)"
               >
-                {/* 12.5 stays 12.5: a rounded label sits off its line. */}
-                {num(v, v % 1 ? 1 : 0)}
+                {axis(v)}
               </text>
             </g>
           ))}
@@ -311,8 +316,8 @@ export function TileSpark({
   );
 }
 
-// The flow section's trend card: merged PRs and their typical size per
-// week, the previous period beside the period.
+// The throughput's weeks: merged PRs and their typical size per week, the
+// previous period beside the period.
 export function TrendCard({ m }: { m: Metrics }) {
   const { t } = useTranslation();
   const tr = m.trends;
@@ -342,7 +347,7 @@ export function TrendCard({ m }: { m: Metrics }) {
     [...tr.merged.gaps, ...tr.batch.gaps].filter((g) => g && g !== "none"),
   );
   return (
-    <Card className="mt-3">
+    <Part>
       <CardHead
         title={t("trends.title")}
         sub={t("trends.sub", {
@@ -418,6 +423,6 @@ export function TrendCard({ m }: { m: Metrics }) {
           )}
         </Legend>
       </div>
-    </Card>
+    </Part>
   );
 }

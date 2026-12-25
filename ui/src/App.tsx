@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
@@ -13,6 +20,7 @@ import { Costs } from "./Costs";
 import { Deploys, Mix } from "./Deploys";
 import { Facts } from "./Facts";
 import { Flow } from "./Flow";
+import { closedFoldAt, FoldsContext, useFolds } from "./folds";
 import { dateTime, fullDate, fullDay, stage, weekSpan } from "./format";
 import { FrameworkMap } from "./FrameworkMap";
 import { PAGE_SECTIONS, SectionNav, sectionOf, useActiveSection } from "./nav";
@@ -24,7 +32,7 @@ import {
   type Tab,
   type ViewState,
 } from "./state";
-import { Button, Disclosure, LanguageSwitch, Mono } from "./ui";
+import { Button, Disclosure, LanguageSwitch, Mono, SectionHead } from "./ui";
 
 const SOURCES: [keyof Metrics["meta"]["data_end"], string][] = [
   ["bitbucket", "Bitbucket"],
@@ -189,11 +197,47 @@ export default function App() {
     facts.loaded && team && facts.loaded.key.startsWith(`${team}|`)
       ? facts.loaded.data
       : null;
+  const { folds, setListed, reset } = useFolds();
+  const setFold = folds.set;
+  // Opens the fold a jump to that id leads into, on the page at once: the
+  // jump that follows needs the room below it to scroll to. Whether there
+  // was one to open.
+  const reveal = useCallback(
+    (id: string) => {
+      const block = closedFoldAt(id);
+      if (block == null) return false;
+      flushSync(() => setFold(block, true));
+      return true;
+    },
+    [setFold],
+  );
   // A link from a finding or a hotspot: the facts behind it, searched.
-  const onFacts = useCallback((tab: Tab, q: string) => {
-    setState((s) => ({ ...s, tab, q }));
-    document.getElementById("daten")?.scrollIntoView?.({ behavior: "smooth" });
-  }, []);
+  const onFacts = useCallback(
+    (tab: Tab, q: string) => {
+      setState((s) => ({ ...s, tab, q }));
+      reveal("daten");
+      document
+        .getElementById("daten")
+        ?.scrollIntoView?.({ behavior: "smooth" });
+    },
+    [reveal],
+  );
+  // Any link on the page to a place on it. On the click, not only on the
+  // hash's change: a second click on the same link changes no hash.
+  const onLink = (e: MouseEvent) => {
+    const a = (e.target as Element).closest('a[href^="#"]');
+    if (a) reveal(sectionOf(a.getAttribute("href")!));
+  };
+  // A hash changed without a click here (the address bar, the back button):
+  // the browser jumped to what was still closed.
+  useEffect(() => {
+    const jump = () => {
+      const id = sectionOf(window.location.hash);
+      if (reveal(id)) document.getElementById(id)?.scrollIntoView?.();
+    };
+    window.addEventListener("hashchange", jump);
+    return () => window.removeEventListener("hashchange", jump);
+  }, [reveal]);
   const weeks = m?.period.weeks ?? [];
   const active = useActiveSection(PAGE_SECTIONS, m != null, headHeight);
 
@@ -206,15 +250,16 @@ export default function App() {
     landed.current = true;
     const id = sectionOf(window.location.hash);
     if (id)
-      requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        reveal(id);
         document
           .getElementById(id)
-          ?.scrollIntoView?.({ behavior: "instant" as ScrollBehavior }),
-      );
-  }, [m]);
+          ?.scrollIntoView?.({ behavior: "instant" as ScrollBehavior });
+      });
+  }, [m, reveal]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-ink">
+    <div className="flex min-h-screen flex-col bg-bg text-ink" onClick={onLink}>
       <header
         ref={head}
         className="sticky-head sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-x-[22px] gap-y-1.5 border-b border-border bg-panel px-6 py-2.5"
@@ -248,7 +293,10 @@ export default function App() {
           <select
             id="team"
             value={team ?? ""}
-            onChange={(e) => set({ team: e.target.value, product: null })}
+            onChange={(e) => {
+              set({ team: e.target.value, product: null });
+              reset();
+            }}
             disabled={!teams?.length}
             className="h-8 rounded-ui-sm border border-border bg-panel px-2 text-[13px] text-ink-dim"
           >
@@ -518,24 +566,42 @@ export default function App() {
           </div>
         )}
         {shown && m && (
-          <>
-            <Overview m={m} query={shown.view} onFacts={onFacts} />
+          <FoldsContext value={folds}>
+            <Overview
+              m={m}
+              query={shown.view}
+              onFacts={onFacts}
+              onBlocks={setListed}
+            />
             <Flow m={m} onFacts={onFacts} />
             <Build m={m} onFacts={onFacts} />
-            <Deploys m={m} />
-            <Mix m={m} />
-            <Costs m={m} />
-            <Facts
-              facts={shownFacts}
-              failed={facts.failure != null && facts.failure.key === factsKey}
-              q={search}
-              input={state.q}
-              onInput={(q) => set({ q })}
-              tab={state.tab}
-              onTab={(tab) => set({ tab })}
-            />
-            <FrameworkMap prod={stage(m.delivery.production_stage)} />
-          </>
+            {/* The rest of the page: each section its gist first. */}
+            <div className="mt-[72px]">
+              <SectionHead
+                id="h-mehr"
+                title={t("more.title")}
+                lead={t("more.lead")}
+              />
+              <div className="grid grid-cols-1 gap-3">
+                <Deploys m={m} />
+                <Mix m={m} />
+                <Costs m={m} />
+                <Facts
+                  m={m}
+                  facts={shownFacts}
+                  failed={
+                    facts.failure != null && facts.failure.key === factsKey
+                  }
+                  q={search}
+                  input={state.q}
+                  onInput={(q) => set({ q })}
+                  tab={state.tab}
+                  onTab={(tab) => set({ tab })}
+                />
+                <FrameworkMap prod={stage(m.delivery.production_stage)} />
+              </div>
+            </div>
+          </FoldsContext>
         )}
       </main>
     </div>

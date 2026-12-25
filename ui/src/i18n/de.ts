@@ -329,6 +329,142 @@ export const de = {
   tile: {
     details: "Details und Herleitung",
   },
+  fold: {
+    open: "öffnen",
+    close: "schliessen",
+    // The sections' folds are named by nav, the comparison's by strip.title.
+    name: {
+      throughput: "Durchsatz",
+      ridge: "Verteilung der Zeit",
+      review: "Review",
+      open_prs: "Offene PRs",
+      build_duration: "Dauer und Erfolg",
+      build_agents: "Warten auf Build-Agents",
+      build_hotspots: "Hotspots",
+      ci_hours: "CI-Stunden",
+      outliers: "Hängende Builds",
+    },
+  },
+  more: {
+    title: "Weitere Abschnitte",
+    lead: "Jeder Abschnitt sagt zuerst, was er zeigt. Offen ist, worauf ein Befund zeigt.",
+  },
+  // One sentence per block and key of the backend's gists. [[id]] is the
+  // fact's previous value; n words a count with its noun.
+  gist: {
+    n: {
+      merged_one: "{{n}} PR",
+      merged_other: "{{n}} PRs",
+      batch_size_one: "{{n}} geänderte Zeile",
+      batch_size_other: "{{n}} geänderte Zeilen",
+      repos_one: "{{n}} Repo",
+      repos_other: "{{n}} Repos",
+      prs_one: "{{n}} PR",
+      prs_other: "{{n}} PRs",
+      open_one: "{{n}} PR",
+      open_other: "{{n}} PRs",
+      long_days_one: "{{n}} Tag",
+      long_days_other: "{{n}} Tagen",
+      compared_one: "{{n}} Repo",
+      compared_other: "{{n}} Repos",
+      hotspots_one: "{{n}} Repo",
+      hotspots_other: "{{n}} Repos",
+      runs_one: "{{n}} Build",
+      runs_other: "{{n}} Builds",
+      deploys_one: "{{n}} Deploy",
+      deploys_other: "{{n}} Deploys",
+      unattributed_one: "{{n}} Deploy",
+      unattributed_other: "{{n}} Deploys",
+    },
+    throughput: {
+      default:
+        "{{merged}} gemerged[[merged]], typisch {{batch_size}} pro PR[[batch_size]].",
+      merged_compared:
+        "{{merged}} gemerged[[merged]], typisch {{batch_size}} pro PR.",
+      no_previous: "{{merged}} gemerged, typisch {{batch_size}} pro PR.",
+      no_size: "{{merged}} gemerged[[merged]], keine PR-Grösse bekannt.",
+      no_size_no_previous: "{{merged}} gemerged, keine PR-Grösse bekannt.",
+      empty: "Im Zeitraum wurde kein PR gemerged.",
+    },
+    repos: {
+      default:
+        "{{repos}}, {{flagged}} davon auffällig, darunter {{repo_list}}.",
+      none_flagged:
+        "{{repos}}, 0 davon auffällig, {{unjudged}} nicht beurteilbar.",
+      empty: "Keine Repos im Zeitraum.",
+    },
+    flow: {
+      default:
+        "Die meiste Zeit liegt in «{{stage_name}}»: typisch {{stage}}[[stage]].",
+      no_previous:
+        "Die meiste Zeit liegt in «{{stage_name}}»: typisch {{stage}}, aus {{prs}}.",
+      no_prod: "{{merged}} gemerged. Bis {{prod}} liess sich keiner verfolgen.",
+      empty: "Für keinen Abschnitt gibt es im Zeitraum Daten.",
+    },
+    review: {
+      default:
+        "Ist ein PR bereit, dauert es typisch {{review_time}} bis zur ersten Freigabe[[review_time]].",
+      no_previous:
+        "Ist ein PR bereit, dauert es typisch {{review_time}} bis zur ersten Freigabe, aus {{prs}}.",
+      empty: "Zu keinem PR im Zeitraum ist die Zeit bis zur Freigabe bekannt.",
+    },
+    open_prs: {
+      default: "{{open}} offen, {{long}} davon seit {{long_days}} oder länger.",
+      none_long: "{{open}} offen, 0 davon seit {{long_days}} oder länger.",
+      empty: "Gerade ist kein PR offen.",
+    },
+    build_duration: {
+      default:
+        "{{duration_name}}: typisch {{duration}}, am längsten in {{slowest_name}} mit {{slowest}}. Langsamer als in der eigenen Vorperiode: {{slower}} von {{compared}}.",
+      no_previous:
+        "{{duration_name}}: typisch {{duration}}, am längsten in {{slowest_name}} mit {{slowest}}.",
+      no_slowest: "{{duration_name}}: typisch {{duration}}, aus {{runs}}.",
+      no_duration:
+        "{{runs_name}}: {{runs}}, 0 davon erfolgreich, darum keine typische Dauer.",
+      empty: "Keine Builds im Zeitraum.",
+    },
+    build_agents: {
+      default:
+        "{{wait_name}}: typisch {{wait}} auf einen Build-Agent gewartet ({{runs}}), typische Dauer {{duration}}.",
+      long_wait:
+        "{{wait_name}}: typisch {{wait}} auf einen Build-Agent gewartet ({{runs}}), ein grosser Teil der typischen Dauer von {{duration}}.",
+      empty: "Kein Build meldet, wann er einen Build-Agent bekam.",
+    },
+    build_hotspots: {
+      default:
+        "{{hotspots_name}}: {{hotspots}} langsamer oder fehleranfälliger geworden, Anteil an der CI-Zeit fehlgeschlagener Builds {{failed_time}}.",
+      no_failed_time:
+        "{{hotspots_name}}: {{hotspots}} langsamer oder fehleranfälliger geworden.",
+      none: "{{compared_name}}: {{compared}} mit der Vorperiode verglichen, 0 davon als Hotspot markiert.",
+      not_compared:
+        "{{runs_name}}: {{runs}}, kein Repo mit der Vorperiode vergleichbar.",
+      empty: "Keine Builds im Zeitraum.",
+    },
+    deploys: {
+      default:
+        "{{deploys}} auf {{deploys_name}}, {{releases}} davon mit neuer Version.",
+      maybe_unattributed:
+        "Kein Deploy auf {{unattributed_name}} ist diesem Projekt zugeordnet. Ohne bekanntes Projekt: {{unattributed}}.",
+      not_reporting: "Argo CD liefert für das Team keine Daten.",
+      empty: "Kein Deploy auf {{prod}} im Zeitraum.",
+    },
+    mix: {
+      default: "Von den gemergten PRs: {{share_list}}.",
+      empty: "Im Zeitraum wurde kein PR gemerged.",
+    },
+    costs: {
+      default:
+        "{{total}} Ausgaben im Zeitraum. Ein gemergter PR kostete im Schnitt {{per_pr}}, Promotionen nicht mitgezählt.",
+      no_merged:
+        "{{total}} Ausgaben im Zeitraum, kein gemergter PR mit Review.",
+      empty: "Keine noergler-Reviews im Zeitraum.",
+    },
+    facts: {
+      default:
+        "Jede Zahl bis zur Zeile: {{prs}}, {{runs}} und {{deploys}}, samt laufender Woche und offenen PRs.",
+      empty: "Keine Einträge im Zeitraum.",
+    },
+  },
   why: {
     means: "Was heisst das?",
     watch: "Genauer hinschauen, wenn",
@@ -1412,6 +1548,9 @@ export const de = {
       "Erkannt werden Branches mit feature/, feat/, bugfix/, fix/, hotfix/, chore/, refactor/ und Builds von PRs. {{count}} Builds auf Branches ohne bekanntes Präfix stehen unter «Übrige Branches» (release/, docs/, doc/, nächtliche Builds und Bots nicht mitgezählt), vermutlich die Feature-Builds des Teams.",
     sparkAria: "Anteil erfolgreicher Builds pro Woche, {{kind}}: {{parts}}",
     successful: "erfolgreich",
+    leadSub: "Anteil erfolgreicher Builds pro Woche, {{span}}",
+    leadAria: "{{kind}}: Anteil erfolgreicher Builds pro Woche",
+    viewFailed: "Fehlgeschlagene Builds ansehen",
     typicalDuration: "typischer erfolgreicher Build, alle Repos",
     repos:
       "Von {{compared}} Repos sind {{slower}} langsamer, {{failing}} fehleranfälliger geworden als in der Vorperiode",
@@ -1419,8 +1558,6 @@ export const de = {
     redRuns: "in fehlgeschlagenen Builds, von {{h}} CI-Zeit",
     waitingTitle:
       "Typischer Wert über {{n}} von {{total}} Builds: Nur diese melden, wann sie einen Build-Agent bekamen",
-    waiting:
-      "davon typisch {{wait}} Warten auf einen Build-Agent, {{build}} Bauen",
     scale: "KW {{kw}} · erfolgreich, Skala {{low}}–100 %",
     runs_one: "{{count}} Build",
     runs_other: "{{count}} Builds",
@@ -1496,6 +1633,8 @@ export const de = {
     hotspotsSub:
       "Jedes Repo gegen seine eigenen Builds derselben Art in der Vorperiode",
     kindGroup: "Build-Art",
+    slowestKind: "Build-Art der längsten Builds",
+    slowestNone: "Kein Repo mit genug erfolgreichen Builds dieser Art.",
     colRepo: "Repo",
     colWhy: "Warum",
     colRed: "CI-Zeit fehlgeschlagen",
@@ -1511,7 +1650,6 @@ export const de = {
     noAgentRepo: "Keiner der Builds meldet, wann er einen Build-Agent bekam",
     hotspotsRule:
       "Fehleranfälliger geworden: Der Anteil fehlgeschlagener Builds ist mindestens {{failing}}-mal so hoch wie in der Vorperiode und {{points}} Prozentpunkte darüber (bei schon hohem Anteil genügt die halbe Strecke bis 100 %), mit mindestens {{failures}} fehlgeschlagenen Builds. Langsamer geworden: Die typische Dauer ist mindestens {{slow}}-mal so lang wie in der Vorperiode. Beides ab {{min}} Builds im Zeitraum und in der Vorperiode.",
-    stuckTitle: "Hängende Builds",
     stuckSub:
       "Builds über {{factor}}× der typischen Dauer ihrer Art und über {{min}}",
     stuck_one: "1 Build hing",

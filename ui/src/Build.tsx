@@ -3,7 +3,7 @@
 // runs stuck together as one sentence.
 
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   BranchPrefix,
@@ -28,7 +28,9 @@ import {
   num,
   partPct,
   pct,
+  weekSpan,
 } from "./format";
+import { gistText } from "./gist";
 import { shareLow, Spark } from "./charts";
 import { FailureHeatmap } from "./heatmap";
 import { Quiver } from "./quiver";
@@ -36,16 +38,21 @@ import { spreadOf, StripBlock } from "./repostrip";
 import { Sankey, type SankeyLink, type SankeyNode } from "./sankey";
 import { SEP, TABLE_CELL as CELL, TABLE_HEAD as HEAD } from "./shared";
 import type { Tab } from "./state";
+import { TrendChart } from "./trends";
 import {
+  Button,
   Card,
   CardHead,
   Compare,
   Delta,
+  Fold,
   Mono,
   Note,
+  Part,
   Pill,
   SectionHead,
   type Tone,
+  Verdict,
 } from "./ui";
 
 // Line colours in the series ramp's fixed order, by kind, so a kind keeps
@@ -78,6 +85,144 @@ function KindSpark({ b, low }: { b: BuildStats; low: number }) {
   );
 }
 
+// The kind developers wait on, in one picture and one number: its success
+// rate against the previous period, and the way to its failed builds.
+function LeadCard({
+  b,
+  m,
+  onFacts,
+}: {
+  b: BuildStats;
+  m: Metrics;
+  onFacts: (tab: Tab, q: string) => void;
+}) {
+  const { t } = useTranslation();
+  const change = m.comparison.build.find((c) => c.kind === b.kind)?.success;
+  const weeks = m.period.weeks;
+  const kind = t(`build.kind.${b.kind}`);
+  return (
+    <Card className="mt-3 grid grid-cols-[minmax(0,1fr)_280px] gap-7">
+      <div className="min-w-0">
+        <CardHead
+          title={kind}
+          sub={t("build.leadSub", {
+            span: weekSpan(t, weeks[0], weeks.at(-1)),
+          })}
+        />
+        <TrendChart
+          weeks={weeks.map((w) => ({ ...w, running: false }))}
+          split={0}
+          series={{ values: b.weekly, n: [], gaps: b.weekly.map(() => "") }}
+          format={pct}
+          axis={pct}
+          low={shareLow(b.weekly)}
+          max={1}
+          stroke={KIND_STROKE[b.kind]}
+          label={t("build.leadAria", { kind })}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col items-start gap-3 border-l border-border-soft pl-6">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-serif text-[40px] leading-none text-ink tabular-nums">
+            {pct(b.success_rate)}
+          </span>
+          <span className="text-[13.5px] text-muted">
+            {t("build.successful")}
+          </span>
+        </div>
+        {change && <Verdict change={change} format={pct} />}
+        {b.failed > 0 && (
+          <Button
+            look="go"
+            className="mt-1"
+            onClick={() => onFacts("runs", t("facts.runOutcome.failed"))}
+          >
+            {t("build.viewFailed")}
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// Which kind of build a list shows.
+function KindSwitch({
+  label,
+  stats,
+  shown,
+  onKind,
+}: {
+  label: string;
+  stats: BuildStats[];
+  shown: RunKind;
+  onKind: (k: RunKind) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="no-print flex flex-wrap gap-1"
+    >
+      {stats.map((s) => (
+        <button
+          key={s.kind}
+          type="button"
+          aria-pressed={s.kind === shown}
+          onClick={() => onKind(s.kind)}
+          className={`rounded-md border-0 px-2.5 py-1 text-xs ${
+            s.kind === shown
+              ? "bg-active text-ink shadow-[inset_0_0_0_1px] shadow-elevated-border"
+              : "bg-transparent text-muted"
+          }`}
+        >
+          {t(`build.kind.${s.kind}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// How long each kind's builds wait for an agent, of those that report it.
+function AgentWaits({ stats }: { stats: BuildStats[] }) {
+  const { t } = useTranslation();
+  const known = stats.filter((b) => b.waiting.n > 0);
+  if (!known.length)
+    return (
+      <p className="m-0 text-[13.5px] text-muted">
+        {t("gist.build_agents.empty")}
+      </p>
+    );
+  return (
+    <ul className="m-0 grid list-none gap-4 p-0">
+      {known.map((b) => (
+        <li key={b.kind}>
+          <div className="flex items-center gap-2 text-[13.5px] text-ink">
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-[3px]"
+              style={{ background: KIND_STROKE[b.kind] }}
+            />
+            {t(`build.kind.${b.kind}`)}
+          </div>
+          <div className="mt-0.5 text-[13.5px] text-ink-dim">
+            {t("build.repoWait", {
+              wait: dur(b.waiting.p50),
+              build: dur(b.building.p50),
+            })}
+          </div>
+          <div className="text-xs text-muted">
+            {t("build.waitingTitle", {
+              n: b.waiting.n,
+              total: b.duration.n,
+            })}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function KindCard({
   b,
   low,
@@ -98,7 +243,7 @@ function KindCard({
   return (
     <div
       className={`flex min-w-0 flex-col gap-1 rounded-ui border bg-panel px-4 py-3.5 ${
-        lead ? "border-accent-dim md:col-span-2" : "border-border"
+        lead ? "border-elevated-border md:col-span-2" : "border-border"
       }`}
     >
       <div
@@ -157,20 +302,6 @@ function KindCard({
               <Prefix p={p} />
             </span>
           ))}
-        </div>
-      )}
-      {b.waiting.n > 0 && (
-        <div
-          className="text-xs text-muted"
-          title={t("build.waitingTitle", {
-            n: b.waiting.n,
-            total: b.duration.n,
-          })}
-        >
-          {t("build.waiting", {
-            wait: dur(b.waiting.p50),
-            build: dur(b.building.p50),
-          })}
         </div>
       )}
       {/* A normal card's width on the wide one: the line keeps its shape. */}
@@ -276,8 +407,8 @@ function Prefix({ p }: { p: BranchPrefix }) {
 }
 
 // The backend's feature hint: no feature build recognised, while other
-// branches that look like work in progress ran. In the feature card's place,
-// so the empty slot says where to look.
+// branches that look like work in progress ran. Above the card that leads in
+// their place, so it says where to look.
 function FeatureMissing({
   hint,
   stats,
@@ -289,7 +420,7 @@ function FeatureMissing({
   const other = stats.find((s) => s.kind === "other");
   if (!hint) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 self-start rounded-ui border border-dashed border-ochre bg-ochre-wash px-4 py-3.5 md:col-span-2">
+    <div className="mt-3 flex min-w-0 flex-col gap-1.5 rounded-ui border border-dashed border-ochre bg-ochre-wash px-4 py-3.5">
       <div className="flex items-center gap-2 text-[15px] font-medium text-ochre">
         <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-ochre" />
         {t("build.featureMissingTitle")}
@@ -480,22 +611,35 @@ function RunsLink({
 function SlowestTable({
   rows,
   minRuns,
+  kinds,
   onFacts,
 }: {
   rows: RepoHotspot[];
   minRuns: number;
+  // The switch between the kinds.
+  kinds: ReactNode;
   onFacts: (tab: Tab, q: string) => void;
 }) {
   const { t } = useTranslation();
-  if (!rows.length) return null;
+  const head = (
+    <CardHead
+      title={t("build.slowestTitle")}
+      sub={t("build.slowestSub", { min: minRuns })}
+      right={kinds}
+    />
+  );
+  if (!rows.length)
+    return (
+      <Part>
+        {head}
+        <p className="mt-3 mb-0 text-[13.5px] text-muted">
+          {t("build.slowestNone")}
+        </p>
+      </Part>
+    );
   return (
-    <div className="mt-5">
-      <div className="text-[13.5px] font-medium text-ink">
-        {t("build.slowestTitle")}
-      </div>
-      <div className="text-[12.5px] text-muted">
-        {t("build.slowestSub", { min: minRuns })}
-      </div>
+    <Part>
+      {head}
       <div className="mt-2 overflow-x-auto">
         <div className="grid min-w-[820px] grid-cols-[minmax(150px,1.3fr)_80px_150px_150px_60px_150px] items-center gap-x-3.5">
           {[
@@ -552,7 +696,7 @@ function SlowestTable({
           ))}
         </div>
       </div>
-    </div>
+    </Part>
   );
 }
 
@@ -746,7 +890,7 @@ function FlowCard({ f, h }: { f: CIFlow; h: Hotspots }) {
     ],
   }));
   return (
-    <Card className="mt-3">
+    <Fold block="ci_hours" className="mt-3" name={t("fold.name.ci_hours")}>
       <CardHead
         title={t("build.flow.title")}
         sub={t("build.flow.sub", { sep: SEP })}
@@ -770,7 +914,7 @@ function FlowCard({ f, h }: { f: CIFlow; h: Hotspots }) {
           }),
         })}
       </p>
-    </Card>
+    </Fold>
   );
 }
 
@@ -797,12 +941,16 @@ export function Build({
     ? kind
     : (fallback ?? "feature");
   const k = h.kinds.find((x) => x.kind === shown);
+  // The kind the section leads with, by the same preference.
+  const lead =
+    stats.find((s) => s.kind === "feature") ??
+    stats.find((s) => s.kind === fallback);
   // One scale for every card, so a dip reads the same in each: from the
   // lowest week, rounded down to 10 %, to 100 %.
   const low = shareLow(stats.flatMap((s) => s.weekly));
 
   return (
-    <section id="build" aria-labelledby="h-build" className="mt-10">
+    <section id="build" aria-labelledby="h-build" className="mt-[72px]">
       <SectionHead
         id="h-build"
         title={t("build.title")}
@@ -846,42 +994,69 @@ export function Build({
         </Card>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
-            <FeatureMissing hint={b.feature_hint} stats={stats} />
-            {stats.map((s) => (
-              <KindCard key={s.kind} b={s} low={low} m={m} onFacts={onFacts} />
-            ))}
-          </div>
-          <p className="mt-2 mb-0 text-xs text-muted">{t("build.legend")}</p>
+          <FeatureMissing hint={b.feature_hint} stats={stats} />
+          {lead && <LeadCard b={lead} m={m} onFacts={onFacts} />}
 
-          <FlowCard f={b.ci_flow} h={h} />
+          <Fold
+            block="build_duration"
+            className="mt-3"
+            name={t("fold.name.build_duration")}
+            gist={gistText(m, t, "build_duration")}
+          >
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+              {stats.map((s) => (
+                <KindCard
+                  key={s.kind}
+                  b={s}
+                  low={low}
+                  m={m}
+                  onFacts={onFacts}
+                />
+              ))}
+            </div>
+            <p className="mt-2 mb-0 text-xs text-muted">{t("build.legend")}</p>
+            {k && h.kinds.some((x) => x.slowest.length > 0) && (
+              <SlowestTable
+                rows={k.slowest}
+                minRuns={h.slowest_min_runs}
+                kinds={
+                  <KindSwitch
+                    label={t("build.slowestKind")}
+                    stats={stats}
+                    shown={shown}
+                    onKind={setKind}
+                  />
+                }
+                onFacts={onFacts}
+              />
+            )}
+          </Fold>
 
-          <Card className="mt-3">
+          <Fold
+            block="build_agents"
+            className="mt-3"
+            name={t("fold.name.build_agents")}
+            gist={gistText(m, t, "build_agents")}
+          >
+            <AgentWaits stats={stats} />
+          </Fold>
+
+          <Fold
+            block="build_hotspots"
+            className="mt-3"
+            name={t("fold.name.build_hotspots")}
+            gist={gistText(m, t, "build_hotspots")}
+          >
             <CardHead
               title={t("build.hotspotsTitle")}
               sub={t("build.hotspotsSub")}
               right={
-                <div
-                  role="group"
-                  aria-label={t("build.kindGroup")}
-                  className="no-print flex flex-wrap gap-1"
-                >
-                  {stats.map((s) => (
-                    <button
-                      key={s.kind}
-                      type="button"
-                      aria-pressed={s.kind === shown}
-                      onClick={() => setKind(s.kind)}
-                      className={`rounded-md border-0 px-2.5 py-1 text-xs ${
-                        s.kind === shown
-                          ? "bg-active text-ink shadow-[inset_0_0_0_1px] shadow-elevated-border"
-                          : "bg-transparent text-muted"
-                      }`}
-                    >
-                      {t(`build.kind.${s.kind}`)}
-                    </button>
-                  ))}
-                </div>
+                <KindSwitch
+                  label={t("build.kindGroup")}
+                  stats={stats}
+                  shown={shown}
+                  onKind={setKind}
+                />
               }
             />
             {k && (k.repos.length > 0 || k.unplotted > 0) && (
@@ -1005,23 +1180,21 @@ export function Build({
               // Keyed by kind: a hovered cell never carries over to another.
               <FailureHeatmap key={k.kind} k={k} h={h} weeks={m.period.weeks} />
             )}
-            {k && (
-              <SlowestTable
-                rows={k.slowest}
-                minRuns={h.slowest_min_runs}
-                onFacts={onFacts}
-              />
-            )}
-          </Card>
+          </Fold>
 
-          <Card className="mt-3">
-            <CardHead
-              title={t("build.stuckTitle")}
-              sub={t("build.stuckSub", {
+          <FlowCard f={b.ci_flow} h={h} />
+
+          <Fold
+            block="outliers"
+            className="mt-3"
+            name={t("fold.name.outliers")}
+          >
+            <p className="m-0 text-[12.5px] text-muted">
+              {t("build.stuckSub", {
                 factor: num(h.outlier_factor, 0),
                 min: dur(h.outlier_min_s),
               })}
-            />
+            </p>
             {h.outliers.length ? (
               <>
                 <p className="mt-2 mb-0 text-[13.5px] text-ink-dim">
@@ -1049,7 +1222,7 @@ export function Build({
                 factor: num(h.outlier_factor, 0),
               })}
             </p>
-          </Card>
+          </Fold>
         </>
       )}
     </section>

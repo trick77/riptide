@@ -7,14 +7,15 @@ import type { Change, Metrics } from "./api";
 import { DayCalendar } from "./calendar";
 import { WeekStack } from "./charts";
 import { fullDate, num, pct, stage } from "./format";
+import { gistText } from "./gist";
 import {
-  Card,
   CardHead,
   Compare,
   Delta,
-  Eyebrow,
+  Fold,
+  FoldHead,
   Legend,
-  SectionHead,
+  Part,
   Swatch,
   WarnLine,
 } from "./ui";
@@ -39,7 +40,7 @@ function HeadNumber({
 }) {
   return (
     <div className="text-right">
-      <Eyebrow>{label}</Eyebrow>
+      <div className="text-[12.5px] text-muted">{label}</div>
       <div className="text-[20px] font-medium text-ink tabular-nums">
         {value}
         {unit && (
@@ -60,17 +61,22 @@ export function Deploys({ m }: { m: Metrics }) {
   const freq = m.delivery.frequency;
   const weeks = m.period.weeks;
   return (
-    <section id="deploys" aria-labelledby="h-deploys" className="mt-10">
-      <SectionHead
+    <section id="deploys" aria-labelledby="h-deploys">
+      <Fold
+        block="deploys"
+        section
         id="h-deploys"
-        title={t("deploys.title", { prod })}
-        frameworks={[
-          ["DORA", "Deployment frequency"],
-          ["Core 4", t("deploys.fwSpeed")],
-          ["Flow", "Flow velocity"],
-        ]}
-      />
-      <Card>
+        name={t("nav.deploys")}
+        gist={gistText(m, t, "deploys")}
+      >
+        <FoldHead
+          title={t("deploys.title", { prod })}
+          frameworks={[
+            ["DORA", "Deployment frequency"],
+            ["Core 4", t("deploys.fwSpeed")],
+            ["Flow", "Flow velocity"],
+          ]}
+        />
         <CardHead
           title={t("deploys.cardTitle", { prod })}
           sub={t("deploys.cardSub")}
@@ -141,38 +147,44 @@ export function Deploys({ m }: { m: Metrics }) {
             days: freq.grace_days,
           })}
         </p>
-      </Card>
-      <Card className="mt-3">
-        <CardHead
-          title={t("calendar.cardTitle", { prod })}
-          sub={t("calendar.cardSub")}
-          right={
-            freq.argo_reporting && (
-              <Legend>
-                <Swatch className="bg-cell-empty" label={t("calendar.none")} />
-                <Swatch className="bg-seq-1" label="1" />
-                <Swatch className="bg-seq-2" label="2" />
-                <Swatch className="bg-seq-3" label="3" />
-                <Swatch className="bg-seq-4" label={t("calendar.four")} />
-                <Swatch className="texture-gap" label={t("calendar.noData")} />
-              </Legend>
-            )
-          }
-        />
-        {freq.argo_reporting ? (
-          <DayCalendar
-            weeks={weeks}
-            days={freq.days}
-            weekdays={freq.weekdays}
-            noDataDays={freq.no_data_days}
-            prod={prod}
+        <Part>
+          <CardHead
+            title={t("calendar.cardTitle", { prod })}
+            sub={t("calendar.cardSub")}
+            right={
+              freq.argo_reporting && (
+                <Legend>
+                  <Swatch
+                    className="bg-cell-empty"
+                    label={t("calendar.none")}
+                  />
+                  <Swatch className="bg-seq-1" label="1" />
+                  <Swatch className="bg-seq-2" label="2" />
+                  <Swatch className="bg-seq-3" label="3" />
+                  <Swatch className="bg-seq-4" label={t("calendar.four")} />
+                  <Swatch
+                    className="texture-gap"
+                    label={t("calendar.noData")}
+                  />
+                </Legend>
+              )
+            }
           />
-        ) : (
-          <p className="mt-3.5 mb-0 text-[13.5px] text-muted">
-            {t("overview.freq.notReporting")}
-          </p>
-        )}
-      </Card>
+          {freq.argo_reporting ? (
+            <DayCalendar
+              weeks={weeks}
+              days={freq.days}
+              weekdays={freq.weekdays}
+              noDataDays={freq.no_data_days}
+              prod={prod}
+            />
+          ) : (
+            <p className="mt-3.5 mb-0 text-[13.5px] text-muted">
+              {t("overview.freq.notReporting")}
+            </p>
+          )}
+        </Part>
+      </Fold>
     </section>
   );
 }
@@ -190,17 +202,22 @@ export function Mix({ m }: { m: Metrics }) {
   const mix = MIX.map(([k, cls]) => [k, t(`mix.${k}`), cls] as const);
   const shown = mix.filter(([k]) => (r.mix_share[k] ?? 0) > 0);
   return (
-    <section id="arbeitsmix" aria-labelledby="h-arbeitsmix" className="mt-10">
-      <SectionHead
+    <section id="arbeitsmix" aria-labelledby="h-arbeitsmix">
+      <Fold
+        block="mix"
+        section
         id="h-arbeitsmix"
-        title={t("mix.title")}
-        lead={t("mix.lead")}
-        frameworks={[
-          ["Core 4", t("mix.fwImpact")],
-          ["Flow", "Flow distribution"],
-        ]}
-      />
-      <Card>
+        name={t("nav.arbeitsmix")}
+        gist={gistText(m, t, "mix")}
+      >
+        <FoldHead
+          title={t("mix.title")}
+          text={t("mix.lead")}
+          frameworks={[
+            ["Core 4", t("mix.fwImpact")],
+            ["Flow", "Flow distribution"],
+          ]}
+        />
         <CardHead
           title={t("mix.cardTitle")}
           sub={t("mix.cardSub", { count: r.merged })}
@@ -256,7 +273,7 @@ export function Mix({ m }: { m: Metrics }) {
         </div>
         <Delta change={m.comparison.untracked} format={pct} />
         <Compare change={m.comparison.untracked} />
-      </Card>
+      </Fold>
     </section>
   );
 }

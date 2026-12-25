@@ -11,7 +11,7 @@ import type { LeadChain, Stage, StageKey } from "./api";
 import { Tip } from "./charts";
 import { dur, num } from "./format";
 import { SEP } from "./shared";
-import { Card, CardHead, SrTable } from "./ui";
+import { CardHead, Fold, SrTable } from "./ui";
 
 // Drawn in rendered px: the plot measures its width, so dots and labels
 // keep their size on a phone as on a wide screen.
@@ -103,12 +103,12 @@ function curveY(segs: Seg[], x: number, base: number): number {
 type Colors = { fill: string; stroke: string };
 
 function colors(s: Stage, i: number): Colors {
-  // As the chain's bar above: the hot stage in the accent, the others in
-  // its two alternating greys.
+  // As the chain's bar above: the hot stage in the lightest grey, the
+  // others in its two darker ones.
   if (s.hot)
     return {
-      fill: "var(--color-accent-fill)",
-      stroke: "var(--color-accent-strong)",
+      fill: "var(--color-muted)",
+      stroke: "var(--color-ink)",
     };
   return {
     fill: i % 2 ? "var(--color-ink-3)" : "var(--color-other)",
@@ -338,7 +338,7 @@ export function StageRidge({
   };
 
   return (
-    <Card className="mt-3">
+    <Fold block="ridge" className="mt-3" name={t("fold.name.ridge")}>
       <CardHead title={t("flow.ridge.title")} sub={t("flow.ridge.sub")} />
       {/* For assistive tech the numbers once, as a table; the drawing and
           its tooltip are hidden from it. */}
@@ -631,6 +631,6 @@ export function StageRidge({
         </div>
       </div>
       <p className="mt-2.5 mb-0 text-xs text-muted">{t("flow.ridge.note")}</p>
-    </Card>
+    </Fold>
   );
 }
