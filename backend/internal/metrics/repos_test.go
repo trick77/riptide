@@ -441,7 +441,9 @@ func TestRepoViewGates(t *testing.T) {
 		mod          func(*dataset.Dataset)
 	}{
 		{"argo only reports intg", RepoReasonNoProdStage, func(d *dataset.Dataset) {
-			d.Releases = []dataset.AppRelease{{App: "kasse-prod", Environment: "intg", At: endAgo(30)}}
+			// The first to production came after the period's end.
+			d.Releases = []dataset.AppRelease{{App: "kasse-prod", Environment: "intg", At: endAgo(30)},
+				release("kasse-prod", -0.3, false)}
 			d.Traces["kasse/kasse-api"] = dataset.RepoTrace{DeployedSince: endAgoP(150)}
 		}},
 		{"argo silent", RepoReasonArgoSilent, func(d *dataset.Dataset) { d.Meta.DataEnd.ArgoCD = endAgoP(20) }},

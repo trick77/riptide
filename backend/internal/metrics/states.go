@@ -954,6 +954,15 @@ func newStateInput(a *assessor) *stateInput {
 	return in
 }
 
+// readFrom is where the look-back over a source's rows starts, start its
+// first data: what began right after it may have begun before.
+func (in *stateInput) readFrom(start *time.Time) time.Time {
+	if start != nil && start.After(in.from) {
+		return *start
+	}
+	return in.from
+}
+
 // prKey names a PR across the windows read: one PR is read by one window,
 // but a window's bounds are no promise.
 func prKey(pr dataset.PR) string { return pr.Repo + "#" + strconv.FormatInt(pr.PRID, 10) }
