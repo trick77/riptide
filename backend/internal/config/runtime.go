@@ -30,10 +30,10 @@ type Runtime struct {
 	// nothing, so a bad file is parsed and logged once, not every
 	// 30 seconds.
 	seenCfg, seenKeys string
-	// crossCfg and crossKeys are the versions whose cross-validation failure
-	// was last reported, per file, so a config waiting for keys the kubelet
-	// has not mounted yet is reported once, whatever keys arrive meanwhile.
-	crossCfg, crossKeys [sha256.Size]byte
+	// crossCfg and crossKeys: the cross-validation failure of the file as it
+	// is now was reported, so a config waiting for keys the kubelet has not
+	// mounted yet is reported once, whatever keys arrive meanwhile.
+	crossCfg, crossKeys bool
 }
 
 // Load reads and cross-validates both files. Any fault is fatal: a
@@ -115,6 +115,8 @@ func (r *Runtime) Reload() {
 	}
 	cfgNew, keysNew := cfgState != r.seenCfg, keysState != r.seenKeys
 	r.seenCfg, r.seenKeys = cfgState, keysState
+	r.crossCfg = r.crossCfg && !cfgNew
+	r.crossKeys = r.crossKeys && !keysNew
 
 	cfg, keys := r.cfg.Load(), r.keys.Load()
 	cfgSum, keysSum := r.cfgSum, r.keysSum
@@ -152,15 +154,15 @@ func (r *Runtime) Reload() {
 	}
 
 	rejectConfig := func(err error) {
-		if cfgSum != r.crossCfg {
-			r.crossCfg = cfgSum
+		if !r.crossCfg {
+			r.crossCfg = true
 			r.fail("config_reload_failed", r.configPath, err)
 		}
 		cfgChanged = false
 	}
 	rejectKeys := func(err error) {
-		if keysSum != r.crossKeys {
-			r.crossKeys = keysSum
+		if !r.crossKeys {
+			r.crossKeys = true
 			r.fail("team_keys_reload_failed", r.keysPath, err)
 		}
 		keysChanged = false

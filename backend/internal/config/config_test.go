@@ -598,6 +598,25 @@ func TestConfigWaitingForKeysReportsOnce(t *testing.T) {
 	}
 }
 
+// A file that does not fit the other, taken back and deployed again
+// unchanged, is reported again.
+func TestReloadReportsAWithdrawnMismatchAgain(t *testing.T) {
+	rt, cfgPath, keysPath, logs := newRuntime(t)
+	for i := range 2 {
+		write(t, cfgPath, strings.Replace(validConfig, `"teams": [`, `"teams": [{"name": "team-y", "group_email": "y@example.com"},`, 1))
+		rt.Reload()
+		write(t, cfgPath, validConfig)
+		rt.Reload()
+		write(t, keysPath, `{"checkout": {"argocd": "a"}}`)
+		rt.Reload()
+		write(t, keysPath, twoTeamKeys)
+		rt.Reload()
+		if logs.cfgFailures() != i+1 || logs.keysFailures() != i+1 {
+			t.Fatalf("round %d: failures = %d/%d", i+1, logs.cfgFailures(), logs.keysFailures())
+		}
+	}
+}
+
 // A config waiting for its team's keys does not hold back a key rotation, nor
 // keys that drop a configured team an unrelated config change.
 func TestReloadAppliesTheFileThatFitsTheLiveOther(t *testing.T) {
