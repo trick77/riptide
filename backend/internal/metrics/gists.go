@@ -76,6 +76,8 @@ const (
 	// deploys of no known product are there
 	// (DeployFrequency.MaybeUnattributed).
 	GistMaybeUnattributed = "maybe_unattributed"
+	// GistNoneSucceeded: deploys finished, every one of them failed.
+	GistNoneSucceeded = "none_succeeded"
 	// GistNoMerged: spend, but no merged PR to spread it over.
 	GistNoMerged = "no_merged"
 )
@@ -430,6 +432,8 @@ func deploysGist(d Delivery) Gist {
 	case fr.MaybeUnattributed:
 		return gist(BlockDeploys, GistMaybeUnattributed,
 			gistFact("unattributed", UnitCount, f64(fr.Unattributed)).of(d.ProductionStage))
+	case fr.Syncs == 0 && fr.Finished > 0:
+		return gist(BlockDeploys, GistNoneSucceeded)
 	case fr.Syncs == 0:
 		return gist(BlockDeploys, GistEmpty)
 	}

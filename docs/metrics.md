@@ -899,6 +899,7 @@ that compares never has a null `prev` there. `name` is in brackets.
 | | `not_compared` | `runs` (run kind) |
 | `deploys` | `default` | `deploys` (stage), `releases` |
 | | `maybe_unattributed` (a project view) | `unattributed` (stage) |
+| | `none_succeeded` (every finished deploy failed) | |
 | `mix` | `default` | `share_1`..`share_3` (change type) |
 | `costs` | `default` | `total`, `per_pr` |
 | | `no_merged` | `total` |

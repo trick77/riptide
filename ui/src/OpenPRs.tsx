@@ -19,8 +19,8 @@ import { TABLE_CELL as CELL, TABLE_HEAD as HEAD, WAITS } from "./shared";
 import type { Tab } from "./state";
 import { CardHead, Direction, Fold, Mono, Pill, Tile, type Why } from "./ui";
 
-// stuck: the PRs counted are long open or jammed, so waiting for a first
-// review is what is stuck (red); a fresh PR waiting for one is not.
+// stuck: a PR among them is long open and waits for its first review, so
+// that is what is stuck (red); a fresh PR waiting for one is not.
 function Waits({ w, stuck }: { w: WaitingCounts; stuck: boolean }) {
   const { t } = useTranslation();
   const parts = WAITS.filter((k) => w[k] > 0);
@@ -193,7 +193,10 @@ export function OpenPRs({
                   {dur(r.age.p50)}
                 </div>
                 <div className={CELL}>
-                  <Waits w={r.waiting} stuck={r.jammed} />
+                  <Waits
+                    w={r.waiting}
+                    stuck={r.jammed && r.long_waiting.first_review > 0}
+                  />
                 </div>
                 <div
                   className={`${CELL} text-right ${r.inactive > 0 ? "text-ink-dim" : "text-muted"}`}

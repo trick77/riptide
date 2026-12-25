@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import type { Change, Metrics } from "./api";
 import { Tip } from "./charts";
 import { dur, num, pct, stage } from "./format";
+import { releaseRate } from "./shared";
 import { Fold } from "./ui";
 
 type Row = {
@@ -38,7 +39,7 @@ function rows(t: TFunction, m: Metrics): Row[] {
         prod: stage(m.delivery.production_stage),
       }),
       change: c.deploy_frequency,
-      now: freq.syncs ? num(freq.per_week, 1) : "–",
+      now: releaseRate(freq),
       format: (v) => num(v, 1),
     },
     {

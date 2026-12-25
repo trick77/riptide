@@ -10,6 +10,7 @@ import { dur, durParts, fullDate, num, pct, stage } from "./format";
 import { gistText } from "./gist";
 import { Ranking } from "./Ranking";
 import { spreadOf, StripBlock } from "./repostrip";
+import { hasReleaseRate, releaseRate } from "./shared";
 import type { Tab } from "./state";
 import { Strip } from "./strip";
 import { BatchTile, MergedTile } from "./Throughput";
@@ -52,7 +53,16 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
     freq.syncs
       ? [t("overview.freq.note", { count: freq.releases }), unattributed, infra]
       : freq.argo_reporting
-        ? [unattributed ?? t("overview.freq.noDeploys"), infra]
+        ? [
+            unattributed ??
+              // Every one of them failed: the success tile counts them.
+              t(
+                freq.finished > 0
+                  ? "overview.freq.noneSucceeded"
+                  : "overview.freq.noDeploys",
+              ),
+            infra,
+          ]
         : [t("overview.freq.notReporting")]
   )
     .filter((x) => x != null)
@@ -164,8 +174,8 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
             label={t("overview.freq.label", { prod })}
             dora={t("overview.freq.dora")}
             question={t("overview.freq.question", { prod })}
-            value={freq.syncs ? num(freq.per_week, 1) : "–"}
-            unit={freq.syncs ? t("overview.freq.unit") : ""}
+            value={releaseRate(freq)}
+            unit={hasReleaseRate(freq) ? t("overview.freq.unit") : ""}
             note={freqNote}
             direction={
               <Direction
@@ -215,12 +225,15 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
             }
             note={
               <>
-                {lt.human.n === 0
-                  ? t("overview.lead.noHuman", { prod })
-                  : t("overview.lead.slowest", {
+                {lt.human.n > 0
+                  ? t("overview.lead.slowest", {
                       p90: dur(lt.human.p90),
                       count: lt.human.n,
-                    })}
+                    })
+                  : // Traced, but without a known start: the line below
+                    // says why there is no time.
+                    m.coverage.on_prod === 0 &&
+                    t("overview.lead.noHuman", { prod })}
                 {/* Of how many merged PRs, and how many are not there yet:
                   the number reads only with its base (owner, 2026-11). */}
                 {m.coverage.merged > 0 && (
