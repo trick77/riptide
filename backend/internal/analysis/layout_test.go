@@ -125,6 +125,35 @@ func TestLayoutSlots(t *testing.T) {
 	}
 }
 
+// The blocks the page opens are those of the findings it shows, on a card or
+// in the focus: no gain's, and no chip's.
+func TestLayoutBlocks(t *testing.T) {
+	change := func(metric, tone string) metrics.Signal {
+		s := sig("change:"+metric, tone)
+		s.Metric = &metric
+		return s
+	}
+	jam := sig("jam", metrics.ToneHint)
+	jam.Kind = metrics.SignalPRJam
+	a := metrics.Assessment{
+		Signals: []metrics.Signal{change("deploy_success", metrics.ToneAttention), change("lead_time", metrics.ToneAttention),
+			jam, change("batch_size", metrics.ToneGood)},
+		Focus: []metrics.FocusRepo{{Repo: "kasse/kasse-api", Signals: []string{"jam"}}},
+	}
+	want := []string{metrics.BlockFlow, metrics.BlockOpenPRs, metrics.BlockDeploys}
+	if got := layout(a, nil).Blocks; !slices.Equal(got, want) {
+		t.Errorf("blocks = %v, want %v", got, want)
+	}
+	// Worded without the lead time: a chip, its block stays closed.
+	text := &Text{Focus: []FocusText{{Repo: "kasse/kasse-api"}}, Cards: []CardText{{Signal: "change:deploy_success"}}}
+	if got := layout(a, text).Blocks; !slices.Equal(got, []string{metrics.BlockOpenPRs, metrics.BlockDeploys}) {
+		t.Errorf("blocks with words = %v", got)
+	}
+	if got := layout(metrics.Assessment{}, nil).Blocks; got == nil || len(got) != 0 {
+		t.Errorf("blocks without a finding = %v, want an empty array", got)
+	}
+}
+
 // The question counts in the tally: a number that moved notably stands
 // out. Without one, nothing is counted for it.
 func TestTallyCountsTheQuestion(t *testing.T) {

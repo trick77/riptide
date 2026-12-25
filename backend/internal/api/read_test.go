@@ -363,7 +363,8 @@ func TestRepoViewMatchesOpenAPISpec(t *testing.T) {
 	validateResponse(t, specRouter(t), http.MethodGet, "/api/metrics", w)
 	for _, want := range []string{`"group":"none"`, `"group":"regular"`, `"group":"library"`, `"group":"unjudged"`,
 		`"reason":"untraced"`, `"apart":true`, `"key":"no_release"`, `"verdict":"hint"`, `"gaps":[`, `"lost"`,
-		`"running":true`, `"key":"build_duration","kind":"feature"`} {
+		`"running":true`, `"key":"build_duration","kind":"feature"`,
+		`"block":"repos","key":"default"`, `"block":"build_duration","key":"no_previous"`, `"name":"lager/lager-api"`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("metrics have no %s", want)
 		}
@@ -491,8 +492,9 @@ func TestAnalysisShapesMatchOpenAPISpec(t *testing.T) {
 		},
 		Coverage: metrics.PRCoverage{ToProd: share, Sized: share, Opened: share}}
 	st := analysis.Status{State: analysis.StateNone, Enabled: true, Outdated: true, Assessment: a,
-		Layout: analysis.Layout{Focus: []analysis.LayoutFocus{}, Cards: []analysis.LayoutCard{}, Also: []analysis.LayoutCard{}},
-		Zone:   "UTC"}
+		Layout: analysis.Layout{Focus: []analysis.LayoutFocus{}, Cards: []analysis.LayoutCard{}, Also: []analysis.LayoutCard{},
+			Blocks: []string{}},
+		Zone: "UTC"}
 	h := newHarness(t, &analystMem{memStore: newMemStore(), st: st})
 	w := h.serveUI(newRequest(http.MethodGet, "/api/analysis?team=checkout", nil))
 	expectStatus(t, w, http.StatusOK)
@@ -613,8 +615,9 @@ func TestStateCardsMatchOpenAPISpec(t *testing.T) {
 		QuietReasons: []string{metrics.QuietFindings}, Limits: []metrics.Limit{},
 		Coverage: metrics.PRCoverage{ToProd: share, Sized: share, Opened: share}}
 	st := analysis.Status{State: analysis.StateNone, Enabled: true, Assessment: a,
-		Layout: analysis.Layout{Focus: []analysis.LayoutFocus{}, Cards: []analysis.LayoutCard{}, Also: []analysis.LayoutCard{}},
-		Zone:   "UTC"}
+		Layout: analysis.Layout{Focus: []analysis.LayoutFocus{}, Cards: []analysis.LayoutCard{}, Also: []analysis.LayoutCard{},
+			Blocks: metrics.FindingBlocks(a.Signals)},
+		Zone: "UTC"}
 	h := newHarness(t, &analystMem{memStore: newMemStore(), st: st})
 	w := h.serveUI(newRequest(http.MethodGet, "/api/analysis?team=checkout", nil))
 	expectStatus(t, w, http.StatusOK)

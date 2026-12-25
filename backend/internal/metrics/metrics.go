@@ -92,6 +92,9 @@ type Metrics struct {
 	// Repos are the period's numbers per repo: the ranking and a strip per
 	// number, so a team number never stands alone where repos differ.
 	Repos RepoView `json:"repos"`
+	// Gists are what each block of the page says while it is closed, one per
+	// block, in the page's order.
+	Gists []Gist `json:"gists"`
 }
 
 // RunningWeek is the week running now so far, counted as the page counts
@@ -135,8 +138,8 @@ func runningWeek(ds *dataset.Dataset, p Period, f filter) RunningWeek {
 // or no p.Running, keeps the open PRs at the period's end and counts no
 // running week.
 //
-// The trends and the per-repo view are the page's only: the assessment
-// (Assess) reads neither, so they cost its request nothing.
+// The trends, the per-repo view and the gists are the page's only: the
+// assessment (Assess) reads none, so they cost its request nothing.
 func Compute(ds, prev, running *dataset.Dataset, p Params) Metrics {
 	ds, prev = classified(ds, prev)
 	m, pm := computeBoth(ds, prev, running, p)
@@ -149,6 +152,7 @@ func Compute(ds, prev, running *dataset.Dataset, p Params) Metrics {
 		earlier = p.Earlier.Classified(ds.Apps)
 	}
 	m.Repos = repoView(ds, prev, earlier, m, pm, p, f)
+	m.Gists = gists(ds, prev, running, m, pm, f)
 	return m
 }
 

@@ -726,10 +726,7 @@ func (a *assessor) buildSignals() {
 	}
 	// Agents: a hint, the platform's capacity and not the team's builds.
 	for _, b := range a.m.Build.Kinds {
-		if b.Waiting.N < lowSample || b.Waiting.P50 == nil || b.Duration.P50 == nil || *b.Duration.P50 <= 0 {
-			continue
-		}
-		if *b.Waiting.P50 / *b.Duration.P50 + eps < AgentWaitShare || *b.Waiting.P50+eps < AgentWaitMinS {
+		if !longAgentWait(b) {
 			continue
 		}
 		id := "agent_wait:" + b.Kind
