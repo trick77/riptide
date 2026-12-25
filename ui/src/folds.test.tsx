@@ -538,7 +538,9 @@ describe("folds", () => {
       screen.getByRole("button", { name: "Fehlgeschlagene Builds ansehen" }),
     );
     expect(openAt).toEqual([true]);
-    expect(window.location.search).toBe("?q=Fehlgeschlagen&tab=runs");
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("tab")).toBe("runs");
+    expect(params.get("q")).toBe("Feature- und Bugfix-Builds, Fehlgeschlagen");
   });
 });
 

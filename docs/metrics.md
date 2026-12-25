@@ -592,7 +592,8 @@ bots' PRs never count. `GET /api/facts` takes the same parameters
 plus `q` and returns the PRs, deploys and runs behind the numbers, the
 period's and the running week's, newest
 first (the PRs open now ahead of them, oldest first, with
-their age and wait), searched; a row of the running week is marked
+their age and wait), searched (a comma narrows, every part must match:
+"Releases, Failed"); a row of the running week is marked
 `running` (a PR by its merge, else its opening; never one open now) and
 counts in no number. It reads no lead times or reviews, so it takes the product
 as given, the one `/api/metrics` answered. Each number follows the rules of
