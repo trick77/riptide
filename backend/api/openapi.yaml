@@ -472,6 +472,11 @@ paths:
         - $ref: "#/components/parameters/ReadWeeks"
         - $ref: "#/components/parameters/ReadTZ"
         - $ref: "#/components/parameters/ReadProduct"
+        - name: X-Riptide-Ask
+          in: header
+          required: true
+          description: Says that the caller means to spend a model call.
+          schema: { type: string, enum: ["1"] }
       responses:
         "202":
           description: Started.

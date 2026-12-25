@@ -115,6 +115,31 @@ func TestAcceptedFixturesMatchTheRequestSchemas(t *testing.T) {
 	}
 }
 
+// The header the handler demands is a parameter of the contract: a request
+// without it is invalid under the spec too, not only refused.
+func TestAskHeaderIsInTheSpec(t *testing.T) {
+	router := specRouter(t)
+	valid := func(header string) error {
+		req := httptest.NewRequest(http.MethodPost, "/api/analysis?team=checkout", nil)
+		if header != "" {
+			req.Header.Set(AskHeader, header)
+		}
+		route, params, err := router.FindRoute(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return openapi3filter.ValidateRequest(context.Background(), &openapi3filter.RequestValidationInput{
+			Request: req, PathParams: params, Route: route,
+		})
+	}
+	if err := valid("1"); err != nil {
+		t.Errorf("with the header: %v", err)
+	}
+	if valid("") == nil || valid("yes") == nil {
+		t.Error("the spec takes a request the handler refuses")
+	}
+}
+
 func specRouter(t *testing.T) routers.Router {
 	t.Helper()
 	doc := loadSpec(t)
