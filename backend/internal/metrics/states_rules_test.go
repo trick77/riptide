@@ -35,9 +35,9 @@ func TestNotOnProdSkipsInfraRepos(t *testing.T) {
 	}
 }
 
-// Declined after long work, whenever opened: a PR opened in the previous
-// period and declined in this one counts; one a later PR from the same
-// branch took on does not.
+// Declined after long work: a PR opened in the previous period and declined
+// in this one counts; one opened before the look-back, which only a long
+// view reads, does not, nor one a later PR from the same branch took on.
 func TestLateDeclineAcrossWindows(t *testing.T) {
 	ds := stateData()
 	prev := &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps}
@@ -52,6 +52,11 @@ func TestLateDeclineAcrossWindows(t *testing.T) {
 	if x := stateSignal(assessBoth(t, ds, prev, nil), StateLateDecline); x == nil || x.State.Units[0].Value != 3 {
 		t.Errorf("late decline = %+v, want the 3 PRs opened in the previous period", x)
 	}
+	prev.PRs[0].OpenedAt = endAgoP(200)
+	if x := stateSignal(assessBoth(t, ds, prev, nil), StateLateDecline); x != nil {
+		t.Errorf("a PR opened before the look-back counted: %+v", x.State.Units)
+	}
+	prev.PRs[0].OpenedAt = endAgoP(40)
 	// A new PR from the same branch carries one on: superseded.
 	ds.PRs = append(ds.PRs, merged(2, 1, func(p *dataset.PR) {
 		p.SourceRef, p.OpenedAt = "feature/KAS-50", endAgoP(2)

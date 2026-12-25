@@ -116,7 +116,7 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 				// Worked on past BranchOpenDays since then; the work is older
 				// where its run starts at the look-back's start.
 				r.oldest, r.since = age, new(run.AddDate(0, 0, th.BranchOpenDays))
-				r.lower = !run.After(a.states.from.AddDate(0, 0, 1))
+				r.lower = !run.After(a.states.readFrom(a.ds.Meta.DataStart.Bitbucket).AddDate(0, 0, 1))
 			}
 		case !last.Before(silentFrom) && last.Before(silentTo):
 			r.silent = append(r.silent, b.Branch)

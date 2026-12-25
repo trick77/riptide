@@ -236,7 +236,7 @@ func (a *assessor) notOnProdStates(at stateAt) []stateEval {
 			status: r.status(end, limit)}
 		if r.oldest != nil {
 			u.Value, u.Count, u.Since = calendarDays(*r.oldest, end), new(r.notYet), new(*r.oldest)
-			u.LowerBound = r.oldest.Before(a.states.from.AddDate(0, 0, 7))
+			u.LowerBound = r.oldest.Before(a.states.readFrom(a.ds.Meta.DataStart.Bitbucket).AddDate(0, 0, 7))
 		}
 		lying.units = append(lying.units, u)
 		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Count: new(len(r.waits)),
@@ -326,15 +326,24 @@ func (a *assessor) honestyStates(stateAt) []stateEval {
 
 	noProd := stateEval{key: StateNoProdStage, unit: UnitTeam, source: dataset.SourceArgoCD, tone: ToneLimit,
 		facts: "deploys", tier: tierLimit, threshold: StateThreshold{Value: 1, Unit: ThresholdCount}, namesKind: NamesStage}
-	if len(a.ds.Releases) > 0 {
-		envs := map[string]bool{}
-		for _, r := range a.ds.Releases {
-			envs[r.Environment] = true
-		}
-		noProd.units = append(noProd.units, stateUnit{StateUnit: StateUnit{Name: "", Value: float64(len(envs)), Count: new(len(envs)),
-			Names: slices.Sorted(mapsKeys(envs))}, status: firesIf(!envs[a.ds.Meta.ProductionStage])})
+	if stages := releasedStages(a.ds, a.p.Period.To); len(stages) > 0 {
+		noProd.units = append(noProd.units, stateUnit{StateUnit: StateUnit{Name: "", Value: float64(len(stages)),
+			Count: new(len(stages)), Names: stages},
+			status: firesIf(!slices.Contains(stages, a.ds.Meta.ProductionStage))})
 	}
 	return []stateEval{untraced, unattributed, noProd}
+}
+
+// releasedStages are the stages Argo CD reported a release to before end,
+// sorted: a later one must not move a closed period.
+func releasedStages(ds *dataset.Dataset, end time.Time) []string {
+	stages := map[string]bool{}
+	for _, r := range ds.Releases {
+		if r.At.Before(end) {
+			stages[r.Environment] = true
+		}
+	}
+	return slices.Sorted(mapsKeys(stages))
 }
 
 // mainReason is the reason most of a repo's PRs tracing cannot place have,

@@ -598,6 +598,51 @@ func TestHonestyStates(t *testing.T) {
 	}
 }
 
+// A closed period knows no release after its end: one to production then
+// takes no card away, one to any stage raises none.
+func TestNoProdStageFrozenAtTheEnd(t *testing.T) {
+	intg := func(days float64) dataset.AppRelease {
+		return dataset.AppRelease{App: "kasse-prod", Environment: "intg", At: endAgo(days)}
+	}
+	for _, c := range []struct {
+		name     string
+		releases []dataset.AppRelease
+		want     bool
+	}{
+		{"production after the end", []dataset.AppRelease{intg(3), release("kasse-prod", -0.3, false)}, true},
+		{"nothing before the end", []dataset.AppRelease{intg(-0.3)}, false},
+	} {
+		a := assessStates(t, stateData(func(d *dataset.Dataset) { d.Releases = c.releases }), nil, History{})
+		if x := stateSignal(a, StateNoProdStage); (x != nil) != c.want {
+			t.Errorf("%s: card %+v, want one: %v", c.name, x, c.want)
+		}
+	}
+}
+
+// A unit's onset within days of its source's first event is a lower bound:
+// it may have begun before anybody reported it.
+func TestSinceLowerBoundAtTheSourceStart(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		ds := stateData(func(d *dataset.Dataset) {
+			if late {
+				d.Meta.DataStart.ArgoCD, d.Meta.DataStart.Bitbucket = endAgoP(22), endAgoP(22)
+			}
+			d.Releases = []dataset.AppRelease{release("kasse-prod", 2, false)}
+			d.PRs = []dataset.PR{merged(1, 20)}
+			d.Deploys = []dataset.Deploy{prodDeploy("kasse-prod", "Failed", 20)}
+			d.Branches = []dataset.BranchLife{branchLife("feature/kas-9", 22, 1, func(b *dataset.BranchLife) {
+				b.PushTimes = []time.Time{endAgo(22), endAgo(12), endAgo(1)}
+			})}
+		})
+		a := assessStates(t, ds, nil, History{})
+		for _, key := range []string{StateNotOnProd, StateDeployFailing, StateBranchOpen} {
+			if x := stateSignal(a, key); x == nil || x.State.Units[0].LowerBound != late {
+				t.Errorf("%s, source starting there %v: card %+v", key, late, x)
+			}
+		}
+	}
+}
+
 // shippedOn is a PR on production days before the period's end.
 func shippedOn(days float64) func(*dataset.PR) {
 	return func(p *dataset.PR) {

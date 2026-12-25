@@ -487,8 +487,8 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 	}
 	// Argo CD reports deploys but none to the production stage
 	// (StateNoProdStage): no release to judge.
-	noProd := len(ds.Releases) > 0 &&
-		!slices.ContainsFunc(ds.Releases, func(r dataset.AppRelease) bool { return r.Environment == prod })
+	stages := releasedStages(ds, end)
+	noProd := len(stages) > 0 && !slices.Contains(stages, prod)
 	projects := lastReleases(ds, f, end)
 	// Where a PR stands on production at the period's end, by every
 	// window's traces, as the states place it.

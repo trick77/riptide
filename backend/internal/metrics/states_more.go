@@ -109,7 +109,8 @@ func (a *assessor) deployFailingStates(at stateAt) []stateEval {
 		if failing > 0 && first != nil {
 			u.Value, u.Count, u.Since = round1(workingDays(*first, end, loc)), new(failing), first
 			// The run may have begun before the deploys read.
-			u.LowerBound = first.Equal(ds[0].At) && !first.After(a.states.from.AddDate(0, 0, 7))
+			u.LowerBound = first.Equal(ds[0].At) &&
+				!first.After(a.states.readFrom(a.ds.Meta.DataStart.ArgoCD).AddDate(0, 0, 7))
 			u.status = firesIf(u.Value >= th.DeployFailingDays)
 		}
 		now.units = append(now.units, u)
@@ -567,8 +568,9 @@ func (a *assessor) buildsSilentState(at stateAt) []stateEval {
 // BigPRMin), big PRs approved within FastApprovalMinutes of being ready
 // without a person's touch before (FastApprovalPRs), merged without a
 // person's approval (UnapprovedShare on UnapprovedMin), declined in the
-// period after more than DeclinedDays working days open, whenever opened
-// (DeclinedPRs), unless a later PR from the same branch took the work on.
+// period after more than DeclinedDays working days open, opened within the
+// look-back (DeclinedPRs), unless a later PR from the same branch took the
+// work on.
 // Housekeeping and bots' PRs are no merged work and none of these.
 func (a *assessor) reviewStates(at stateAt) []stateEval {
 	th, loc := a.states.th, a.states.loc
@@ -614,6 +616,11 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 	for _, pr := range all {
 		if pr.Bot || pr.GitOps || pr.State != "declined" || pr.ClosedAt == nil || !at.period.In(pr.ClosedAt) ||
 			!a.f.inKey(pr.Project) {
+			continue
+		}
+		// Only a long view reads PRs opened before the look-back: every view
+		// judges the same ones.
+		if pr.OpenedAt != nil && pr.OpenedAt.Before(a.states.from) {
 			continue
 		}
 		start := pr.ReadyAt

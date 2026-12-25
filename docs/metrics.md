@@ -1257,8 +1257,8 @@ The states, their conditions and starting values (`thresholds` keys):
   before Bitbucket reported, is left out: its approvals are not read),
   `late_decline` (`declined_prs` 3 PRs
   declined in the period after more than `declined_days` 10 working days,
-  whenever opened, unless a later PR from the same branch carries the work
-  on; team-wide, the repos named): hints until held two sprints.
+  opened within the look-back in every view, unless a later PR from the
+  same branch carries the work on; team-wide, the repos named): hints until held two sprints.
 - `branch_life`: a repo's typical working days from a branch's first commit
   to its PR being ready over `branch_life_days` (5) on `branch_life_min_prs`
   (5) (a lower bound: a rebase resets the first commit). `branch_open`:
@@ -1289,8 +1289,8 @@ The states, their conditions and starting values (`thresholds` keys):
   `build.bot_runs` (runs, CI seconds, and of them the failed ones).
 - Data honesty (tone limit): `untraced`, a repo's merged PRs tracing cannot
   place on production, with the main reason (`coverage`'s); `unattributed`,
-  releases to production of no project; `no_prod_stage`, Argo CD reports
-  deploys, none to the production stage.
+  releases to production of no project; `no_prod_stage`, Argo CD reported
+  deploys by the period's end, none to the production stage.
 
 The calm line counts a repo with a state's finding (not data honesty) as
 not calm, and one a state judged clear on a sample (a typical value or a
