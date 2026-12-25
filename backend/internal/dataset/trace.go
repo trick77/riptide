@@ -3,7 +3,6 @@ package dataset
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -71,7 +70,6 @@ type traceBody struct {
 
 // traceRun is a row of sql/trace_runs.sql.
 type traceRun struct {
-	ID        int64     `db:"id"`
 	CommitSHA string    `db:"commit_sha"`
 	StartedAt time.Time `db:"started_at"`
 	ImageRefs []string  `db:"image_refs"`
@@ -129,14 +127,11 @@ func loadTrace(ctx context.Context, tx pgx.Tx, team string) (*traceInput, error)
 // link names none), its slug, and the old and the new end.
 type link struct{ project, slug, old, new string }
 
-// links are body's compare links, each once.
+// links are body's compare links.
 func links(body string) []link {
 	var out []link
 	for _, m := range compareLink.FindAllStringSubmatch(body, -1) {
-		l := link{project: strings.ToLower(m[1]), slug: m[2], old: m[3], new: m[4]}
-		if !slices.Contains(out, l) {
-			out = append(out, l)
-		}
+		out = append(out, link{project: strings.ToLower(m[1]), slug: m[2], old: m[3], new: m[4]})
 	}
 	return out
 }
@@ -150,7 +145,6 @@ func links(body string) []link {
 // first went out is unknown. A lower bound at an earlier deploy's time is not
 // Unseen: what landed after that deploy was not in it.
 type Stretch struct {
-	DeployID    int64
 	App         string
 	Environment string
 	At          time.Time
@@ -166,6 +160,23 @@ type Stretch struct {
 // (branch "": the PR's payload named no target, any trunk branch).
 func (s Stretch) holds(at time.Time, branch string) bool {
 	return (branch == "" || branch == s.Branch) && at.After(s.From) && !at.After(s.To)
+}
+
+// extend makes s the union with o, another stretch of the same repo in the
+// same deploy: a lower bound when its start is one, ending where the later
+// of the two does. Reports whether that is o.
+func (s *Stretch) extend(o Stretch) bool {
+	switch {
+	case o.From.Before(s.From):
+		s.From, s.LowerBound, s.Unseen = o.From, o.LowerBound, o.Unseen
+	case o.From.Equal(s.From):
+		s.LowerBound, s.Unseen = s.LowerBound && o.LowerBound, s.Unseen && o.Unseen
+	}
+	if !o.To.After(s.To) {
+		return false
+	}
+	s.To, s.Branch = o.To, o.Branch
+	return true
 }
 
 // RepoTrace is what tracing knows of one repo: since when an App is known
@@ -325,18 +336,15 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		_, slug, _ := strings.Cut(repo, "/")
 		bySlug[strings.ToLower(slug)] = append(bySlug[strings.ToLower(slug)], repo)
 	}
-	// A link's repo: its slug's, the project telling two apart.
-	repoOf := func(l link) string {
-		var hit []string
+	// The repos a link may be of: its slug's, the project telling two apart.
+	reposOf := func(l link) []string {
+		var hits []string
 		for _, r := range bySlug[l.slug] {
 			if l.project == "" || strings.EqualFold(strings.SplitN(r, "/", 2)[0], l.project) {
-				hit = append(hit, r)
+				hits = append(hits, r)
 			}
 		}
-		if len(hit) == 1 {
-			return hit[0]
-		}
-		return ""
+		return hits
 	}
 	// Where sha reached repo's trunk; ok false when it did not.
 	reached := func(sha, repo string) (tracePosition, bool) {
@@ -383,10 +391,10 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 	headOf := func(ref string, deployed time.Time) (repo string, h *head) {
 		var run *traceRun
 		for i, r := range runsOf[ref] {
-			// The latest run started before the deploy: a tag pushed again
+			// The latest run started before the deploy, the last of them
+			// (sql/trace_runs.sql orders them by start): a tag pushed again
 			// names the rebuild (docs/correlating-deploys-to-commits.md).
-			if !r.StartedAt.After(deployed) && (run == nil || r.StartedAt.After(run.StartedAt) ||
-				(r.StartedAt.Equal(run.StartedAt) && r.ID > run.ID)) {
+			if !r.StartedAt.After(deployed) {
 				run = &runsOf[ref][i]
 			}
 		}
@@ -396,19 +404,13 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		if run.Repo != nil {
 			repo = *run.Repo
 		}
-		var pos *tracePosition
-		for i, p := range at[run.CommitSHA] {
-			if p.Repo == repo {
-				pos = &at[run.CommitSHA][i]
-				break
-			}
-		}
+		pos, ok := reached(run.CommitSHA, repo)
 		if repo == "" && len(at[run.CommitSHA]) == 1 {
 			// Bitbucket saw the commit nowhere else: the one trunk it reached
 			// (as imageRepos tells a run's repo; of several, none).
-			pos = &at[run.CommitSHA][0]
+			pos, ok = at[run.CommitSHA][0], true
 		}
-		if pos == nil {
+		if !ok {
 			return repo, nil
 		}
 		if pos.At.After(deployed) {
@@ -499,8 +501,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		stretches map[string][]Stretch
 		unchanged map[string]bool
 		links     bool
-		changed   map[string]bool
-		// changedIRs are changed's keys, sorted.
+		// changedIRs are the image repositories whose tags changed.
 		changedIRs []string
 	}
 	last := map[appEnv]map[string]*imageSet{}
@@ -549,7 +550,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		if len(d.Images) > 0 {
 			previous[key] = d.Images
 		}
-		rel := release{d: d, stretches: map[string][]Stretch{}, unchanged: map[string]bool{}, changed: map[string]bool{}}
+		rel := release{d: d, stretches: map[string][]Stretch{}, unchanged: map[string]bool{}}
 
 		// Route 1: the compare links.
 		byRepo := map[string]*Stretch{}
@@ -558,8 +559,10 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		named := map[string]bool{}
 		for _, l := range linksOf[d.Revision] {
 			rel.links = true
-			repo := repoOf(l)
-			if repo == "" {
+			repo, hits := "", reposOf(l)
+			if len(hits) == 1 {
+				repo = hits[0]
+			} else {
 				// Resolve the slug through the new end's repo.
 				for _, p := range at[l.new] {
 					if strings.HasSuffix(p.Repo, "/"+l.slug) {
@@ -570,10 +573,8 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			}
 			if repo == "" {
 				// Not told apart: the link may be any of its slug's repos'.
-				for _, r := range bySlug[l.slug] {
-					if l.project == "" || strings.EqualFold(strings.SplitN(r, "/", 2)[0], l.project) {
-						named[r] = true
-					}
+				for _, r := range hits {
+					named[r] = true
 				}
 				continue
 			}
@@ -601,23 +602,14 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			} else {
 				continue
 			}
-			st := byRepo[repo]
-			if st == nil {
-				byRepo[repo] = &Stretch{DeployID: d.ID, App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
-					Branch: branch, From: from, To: to, Route: RouteCompare, LowerBound: lower, Unseen: unseen}
-				endSHA[repo] = l.new
-				continue
-			}
+			st := Stretch{App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
+				Branch: branch, From: from, To: to, Route: RouteCompare, LowerBound: lower, Unseen: unseen}
 			// Several links of one repo (Apps of the product on different
-			// versions): their union, a lower bound when its start is one.
-			switch {
-			case from.Before(st.From):
-				st.From, st.LowerBound, st.Unseen = from, lower, unseen
-			case from.Equal(st.From):
-				st.LowerBound, st.Unseen = st.LowerBound && lower, st.Unseen && unseen
-			}
-			if to.After(st.To) {
-				st.To, st.Branch = to, branch
+			// versions): their union.
+			if o := byRepo[repo]; o == nil {
+				byRepo[repo] = &st
+				endSHA[repo] = l.new
+			} else if o.extend(st) {
 				endSHA[repo] = l.new
 			}
 		}
@@ -645,7 +637,7 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 			prevSet := last[key][ir]
 			changed := prevSet == nil || !slices.Equal(prevSet.refs, s.refs)
 			if changed {
-				rel.changed[ir] = true
+				rel.changedIRs = append(rel.changedIRs, ir)
 			}
 			for repo, h := range s.heads {
 				if !changed || byRepo[repo] != nil {
@@ -671,22 +663,14 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 					}
 					from, lower, unseen = ds, true, early
 				}
-				st := &Stretch{DeployID: d.ID, App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
+				st := Stretch{App: d.App, Environment: d.Environment, At: d.At, Repo: repo,
 					Branch: h.branch, From: from, To: h.at, Route: RouteImage, LowerBound: lower, Unseen: unseen}
+				// Two image repositories of one repo: their union.
 				if o := image[repo]; o != nil {
-					// Two image repositories of one repo: their union, a lower
-					// bound when its start is one.
-					switch {
-					case o.From.Before(st.From):
-						st.From, st.LowerBound, st.Unseen = o.From, o.LowerBound, o.Unseen
-					case o.From.Equal(st.From):
-						st.LowerBound, st.Unseen = st.LowerBound && o.LowerBound, st.Unseen && o.Unseen
-					}
-					if o.To.After(st.To) {
-						st.To, st.Branch = o.To, o.Branch
-					}
+					o.extend(st)
+				} else {
+					image[repo] = &st
 				}
-				image[repo] = st
 			}
 		}
 		for repo, st := range image {
@@ -708,11 +692,9 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 		// Shipped nothing of a repo: the links name others only, and none of
 		// its own images changed (a repo whose image changed while no link
 		// names it is no proof of anything).
-		changedIRs := slices.Sorted(maps.Keys(rel.changed))
-		rel.changedIRs = changedIRs
 		if rel.links {
 			for repo := range repos {
-				if !named[repo] && !slices.ContainsFunc(changedIRs, func(ir string) bool {
+				if !named[repo] && !slices.ContainsFunc(rel.changedIRs, func(ir string) bool {
 					return owns(repo, ir, d.At)
 				}) {
 					rel.unchanged[repo] = true
@@ -846,10 +828,4 @@ func place(d *Dataset, t *trace) {
 	for i := range d.Deploys {
 		d.Deploys[i].Traced = t.traced[d.Deploys[i].ID]
 	}
-}
-
-// String names a stretch for a test's failure.
-func (s Stretch) String() string {
-	return fmt.Sprintf("%s %s@%s %s %s:%s (%s, %s] lower=%v", s.App, s.Environment, s.At.UTC().Format(time.RFC3339),
-		s.Route, s.Repo, s.Branch, s.From.UTC().Format(time.RFC3339Nano), s.To.UTC().Format(time.RFC3339Nano), s.LowerBound)
 }

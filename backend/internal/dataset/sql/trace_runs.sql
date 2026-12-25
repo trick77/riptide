@@ -2,11 +2,11 @@
 -- docs/correlating-deploys-to-commits.md's join, a deployed image's full
 -- reference equal to one of a run's image_refs, as Go does it
 -- (dataset.trace). The run's commit is its head; its repo is the one
--- Bitbucket saw the commit in, as runs.sql finds it.
+-- Bitbucket saw the commit in. Oldest start first: Go takes the last one
+-- started before a deploy.
 --
 -- $1 team.
-SELECT p.id,
-       lower(p.commit_sha) AS commit_sha,
+SELECT lower(p.commit_sha) AS commit_sha,
        p.started_at,
        p.image_refs::text[] AS image_refs,
        (SELECT b.repo_full_name
