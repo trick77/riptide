@@ -533,6 +533,30 @@ func TestRepoViewNoneWithoutMerges(t *testing.T) {
 	}
 }
 
+// A repo past the release rule whose merged work is known to lie before
+// production is set apart, red; with one PR tracing cannot place, which may
+// have got there, nothing is claimed.
+func TestRepoViewNoneApartOnlyWhenAllWait(t *testing.T) {
+	for _, offTrunk := range []bool{false, true} {
+		ds := stateData(func(d *dataset.Dataset) {
+			d.Releases = []dataset.AppRelease{release("kasse-prod", 40, false)}
+			d.PRs = []dataset.PR{merged(1, 5), merged(2, 20, func(p *dataset.PR) {
+				if offTrunk {
+					p.TrunkAt, p.OffTrunk = nil, true
+				}
+			})}
+		})
+		v := repoViewOf(ds, &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps})
+		if r := rowOf(t, v, "kasse/kasse-api"); r.Group != RepoGroupNone || r.Merged != 2 {
+			t.Fatalf("row = %+v", r)
+		}
+		s := spreadOf(t, v, SpreadToProd, nil)
+		if (s.Apart == 1) == offTrunk {
+			t.Errorf("off the trunk %v: %d repos apart", offTrunk, s.Apart)
+		}
+	}
+}
+
 // The rows read the PRs the cards read, in every view: a 26-week view's
 // previous period lies past the states' look-back and flags nothing; work
 // inside it flags the row and the card alike.

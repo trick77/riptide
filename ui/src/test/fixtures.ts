@@ -302,6 +302,7 @@ export function repoView(): RepoView {
       to_prod: null,
       to_prod_n: 0,
       shipped: 0,
+      merged: 3,
       not_yet: 3,
       flags: [{ key: "no_release", tone: "breach", value: 37 }],
     }),

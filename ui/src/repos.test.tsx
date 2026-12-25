@@ -246,11 +246,14 @@ describe("repo strip", () => {
     expect(unitValue(t, "per_week", 0)).toBe("0 pro Woche");
   });
 
-  it("never calls PRs on production lying, though their wait is unknown", () => {
+  it.each([
+    ["on production, their wait unknown", { shipped: 6 }],
+    ["one tracing cannot place among them", { merged: 6, not_yet: 5 }],
+  ])("never calls PRs lying: %s", (_, over) => {
     const m = metrics();
     const [first, ...rest] = m.repos.rows;
     expect(first.group).toBe("none");
-    const rows = [{ ...first, shipped: 6 }, ...rest];
+    const rows = [{ ...first, ...over }, ...rest];
     render(
       <Ranking m={{ ...m, repos: { ...m.repos, rows } }} onRepo={() => {}} />,
     );

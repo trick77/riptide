@@ -851,7 +851,8 @@ their own: the rule is its project's, said in the ranking's group and flag,
 so every dot on the releases strip is `neutral`, and every repo with no
 release in the period is set apart at the strip's end, not placed at zero,
 whatever its project's standing. On the wait to production a repo of the
-`none` group whose merged PRs none reached production is set apart, red. Placed repos at one value only make no strip (every dot on
+`none` group whose merged PRs are all known not to be on production is set
+apart, red; one with a PR tracing cannot place is not. Placed repos at one value only make no strip (every dot on
 one spot reads as a picture of nothing): `same` carries the value for a line
 instead. The typical repo is the median of the placed repos. A note says what the team's number hides,
 from 3 repos with a value on: one repo carrying half of the team's own
