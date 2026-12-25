@@ -39,13 +39,6 @@ spec:
         the Argo CD deploy back to this build; see
         docs/correlating-deploys-to-commits.md
       default: ""
-    - name: started-at
-      description: >-
-        PipelineRun status.startTime (ISO 8601 UTC): the run's own start,
-        identical on every event and every retry of that run, never the time
-        of sending. A second send with another value counts as another run.
-    - name: finished-at
-      description: PipelineRun status.completionTime (ISO 8601 UTC)
     - name: riptide-url
       default: https://riptide.example.com/webhooks/pipeline
   steps:
@@ -63,8 +56,23 @@ spec:
         # must NEVER fail the PipelineRun. We deliberately do not `set -e` and
         # exit 0 at the end regardless of the curl outcome.
         set -u
-        microdnf install -y --nodocs jq curl >/dev/null 2>&1 || {
-          echo "riptide-notify: could not install curl/jq, skipping"; exit 0; }
+        # jq only: the image has curl (curl-minimal), and asking for the full
+        # curl conflicts with it and fails the whole install.
+        microdnf install -y --nodocs jq >/dev/null 2>&1 || {
+          echo "riptide-notify: could not install jq, skipping"; exit 0; }
+        # The run's own start, identical on every retry, never the time of
+        # sending: another value counts as another run. Tekton has no variable
+        # for it, so it is read off the PipelineRun.
+        SA=/var/run/secrets/kubernetes.io/serviceaccount
+        RUNS="https://kubernetes.default.svc/apis/tekton.dev/v1/namespaces/$(cat $SA/namespace)/pipelineruns"
+        STARTED_AT=$(curl -sS --connect-timeout 3 --max-time 5 --cacert $SA/ca.crt \
+          -H "Authorization: Bearer $(cat $SA/token)" "$RUNS/$(params.run-id)" \
+          | jq -r '.status.startTime // empty')
+        [ -n "$STARTED_AT" ] || {
+          echo "riptide-notify: cannot read the PipelineRun's startTime (may its service account get pipelineruns?), skipping"
+          exit 0; }
+        # No completionTime yet: the run is not complete while this task runs.
+        FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
         # Tekton's $(tasks.status) is one of: Succeeded, Failed, Completed, None
         STATUS="$(params.aggregate-status)"
         BODY=$(jq -n \
@@ -75,8 +83,8 @@ spec:
           --arg st "$STATUS" \
           --arg sha "$(params.commit-sha)" \
           --arg img "$(params.image-ref)" \
-          --arg sa "$(params.started-at)" \
-          --arg fa "$(params.finished-at)" \
+          --arg sa "$STARTED_AT" \
+          --arg fa "$FINISHED_AT" \
           '{source:$src, pipeline_name:$pn, run_id:$rid, phase:$phase,
             status:$st, commit_sha:$sha, started_at:$sa, finished_at:$fa}
            + ([$img | splits("\\s+")] | map(select(. != "")) as $imgs
@@ -147,9 +155,9 @@ spec:
     - name: notify-riptide
       taskRef: { name: riptide-notify }
       # Hard ceiling so a hung pod can never delay the PipelineRun.
-      # curl budget is ~14s (connect 3s + max 10s + 1 retry); 30s adds
-      # headroom for pod startup without making humans wait.
-      timeout: "30s"
+      # curl budget is ~26s (5s for the start, twice 10s and 1s between for
+      # the event); 60s adds headroom for pod startup and the jq install.
+      timeout: "60s"
       params:
         - name: pipeline-name
           value: $(context.pipeline.name)
@@ -161,10 +169,18 @@ spec:
           value: $(params.commit-sha)
         - name: image-ref
           value: $(params.image-ref)
-        - name: started-at
-          value: $(context.pipelineRun.startTime)
-        - name: finished-at
-          value: $(context.pipelineRun.completionTime)
+```
+
+The notify task reads the run's start from the Kubernetes API, as the
+PipelineRun's service account: it needs `get` on `pipelineruns` in its
+namespace. OpenShift Pipelines' `pipeline` account usually has it (role
+`edit`); any other account gets it with:
+
+```bash
+oc -n <pipeline-namespace> create role riptide-notify \
+  --verb=get --resource=pipelineruns.tekton.dev
+oc -n <pipeline-namespace> create rolebinding riptide-notify \
+  --role=riptide-notify --serviceaccount=<pipeline-namespace>:<service-account>
 ```
 
 ## 3) Provide the team's bearer token Secret
@@ -196,7 +212,7 @@ LIMIT 5;
 ## Why a `finally` task and not Tekton Triggers / CloudEvents?
 
 `finally:` runs once per `PipelineRun` regardless of upstream failures, with
-the data we want already in scope (`$(tasks.status)`, `$(context.pipelineRun.*)`).
+the data we want in reach (`$(tasks.status)`, the PipelineRun by its name).
 Tekton CloudEvents would force riptide to learn the CloudEvents envelope; the
 `finally` approach keeps the wire format identical to Jenkins so the same
 endpoint serves both.
