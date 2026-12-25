@@ -202,9 +202,7 @@ export function signalTitle(t: TFunction, s: Signal, prod = "PROD"): string {
     defaultValue: "",
   });
   // Only a title a label leads: a repo or a source keeps its own case.
-  return s.kind === "question" || (s.kind === "resolved" && !s.repo)
-    ? upperFirst(title)
-    : title;
+  return s.kind === "resolved" && !s.repo ? upperFirst(title) : title;
 }
 
 // A title led by a number's label ("gemergte PRs pro Woche: …") starts
@@ -1408,12 +1406,12 @@ function Panel({
             {t("overview.assess.tally.done")}
           </TallyCount>
         )}
-        {(tally.hint ?? 0) > 0 && (
+        {tally.hint > 0 && (
           <TallyCount look={COLUMN_STYLE.hint} n={num(tally.hint)}>
             {t("overview.assess.tally.hint")}
           </TallyCount>
         )}
-        {(tally.limit ?? 0) > 0 && (
+        {tally.limit > 0 && (
           <TallyCount look={COLUMN_STYLE.limit} n={num(tally.limit)}>
             {t("overview.assess.tally.limit")}
           </TallyCount>

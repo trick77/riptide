@@ -46,8 +46,10 @@ func (w Words) staged(stage string) Words {
 	return Words{strings.ReplaceAll(w.DE, metrics.StageWord, stage), strings.ReplaceAll(w.EN, metrics.StageWord, stage)}
 }
 
-// kindGloss is a signal kind: what it means, its levers, and the page's
-// word for the kind (ui/src/i18n: overview.assess.kind.<kind>).
+// kindGloss is a signal kind: what it means, its levers, and its word. The
+// page has the word only for a kind a resolution can follow (pr_jam,
+// failing_more, slower_build, change; ui/src/i18n:
+// overview.assess.kind.<kind>), and must have the same.
 type kindGloss struct {
 	means  string
 	levers []string

@@ -944,15 +944,10 @@ export const de = {
       seen_one: "schon {{count}} Mal davor",
       seen_other: "schon {{count}} Mal davor",
       kind: {
-        data_gap: "Datenlücke",
         pr_jam: "PR-Stau",
         slower_build: "langsamer geworden",
         failing_more: "scheitert öfter",
         change: "wichtige Veränderung",
-        agent_wait: "Warten auf Build-Agents",
-        resolved: "erledigt",
-        question: "Frage",
-        state: "Befund",
       },
       title: {
         data_gap: "{{source}} liefert keine Daten",
@@ -963,7 +958,6 @@ export const de = {
         changeBad: "{{label}}: deutlich schlechter",
         agent_wait: "{{kind}} warten auf Build-Agents",
         resolved: "{{what}}: erledigt",
-        question: "{{label}}",
       },
       rule: {
         data_gap:

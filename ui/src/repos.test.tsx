@@ -451,10 +451,6 @@ describe("ranking", () => {
     expect(weekSpan(t, weeks[4], weeks[7])).toBe(
       `KW ${weeks[4].kw}–${weeks[7].kw}`,
     );
-    // An assessment stored before the year: the short form.
-    expect(weekSpan(t, { ...weeks[0], year: 0 }, weeks[7])).toBe(
-      `KW ${first}–${weeks[7].kw}`,
-    );
   });
 });
 

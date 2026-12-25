@@ -10,11 +10,10 @@ const LOCALE = "de-CH";
 
 // A span of calendar weeks as every label of the page writes it: "KW 22–47"
 // within one ISO year, both years named once it runs across a new year
-// ("KW 48/2025–KW 47/2026"), each the backend's (Week.year). An assessment
-// stored before the year keeps the short form.
+// ("KW 48/2025–KW 47/2026"), each the backend's (Week.year).
 export function weekSpan(t: TFunction, first?: Week, last?: Week): string {
   if (!first || !last) return "";
-  return first.year && last.year && first.year !== last.year
+  return first.year !== last.year
     ? t("common.cwSpanYears", {
         from: first.kw,
         fromYear: first.year,

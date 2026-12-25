@@ -45,7 +45,7 @@ export type Silence = {
 
 export type Product = { key: string; repos: string[]; apps: string[] };
 
-// year: the ISO year kw counts in; 0 in an assessment stored before it.
+// year: the ISO year kw counts in.
 export type Week = { start: string; end: string; kw: number; year: number };
 
 // last_day: the last calendar day before `to`, YYYY-MM-DD, the backend's.
@@ -1111,11 +1111,10 @@ export type Signal = {
   waiting: WaitingCounts | null;
   drivers: Driver[] | null;
   // The hero number week by week, where the backend counts it anyway
-  // (deploy frequency, build success); absent otherwise and in an analysis
-  // stored before the field.
+  // (deploy frequency, build success); absent otherwise.
   series?: { prev: (number | null)[]; cur: (number | null)[] };
-  // A state's card (kind state); null otherwise, absent in older rows.
-  state?: StateCard | null;
+  // A state's card (kind state); null otherwise.
+  state: StateCard | null;
 };
 
 // A team-wide signal as the page shows it: its column and lever are the
