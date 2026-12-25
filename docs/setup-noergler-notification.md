@@ -166,11 +166,8 @@ SELECT 1.0 - (
 
 ## Troubleshooting
 
-- **All rows have `team = null`**: the bearer dependency was bypassed —
-  shouldn't happen, since `/webhooks/noergler` requires it.
 - **Wrong team**: noergler is using another team's bearer. Reset
   `RIPTIDE_TOKEN`.
-- **No rows arriving** but noergler logs say emit succeeded: check that
-  the team in `riptide.json` actually has a key entry — startup
-  cross-validation prevents missing keys, but a stale deployment can
-  diverge.
+- **noergler's startup check passes, its events get a 401**: `RIPTIDE_TOKEN`
+  is the team's key for another source. The check takes any of the team's
+  keys, `/webhooks/noergler` only the `noergler` one.

@@ -71,8 +71,8 @@ failed. The full contract: `/docs` on the instance.
    path.
 4. **Status**: Active.
 5. **Skip certificate verification**: leave **off**.
-6. **Secret**: paste the team's `bitbucket` HMAC secret (the `BACKEND_TEAM_KEY`
-   value). BBS uses this to sign each delivery.
+6. **Secret**: paste the team's `bitbucket` HMAC secret. BBS uses this to sign
+   each delivery.
 7. **Triggers** — select:
    - Repository: **Push**
    - Pull request: **Opened**, **Source branch updated**, **Modified**,
@@ -111,5 +111,4 @@ the top-level `credentials` block via REST — BBS DC silently drops
 | Symptom | Likely cause |
 |---|---|
 | Bitbucket shows `401` with `Invalid signature.` | Wrong/missing HMAC secret in BBS, or wrong team segment in the URL. Run `onboard` again: it always rewrites the secret (BBS redacts it on read-back). A `status` run lists every hook still pointing elsewhere. |
-| Bitbucket shows `422` | Malformed payload — open an issue with the delivery UUID |
 | No log line at all | Webhook URL wrong, or network policy blocks Bitbucket → cluster |

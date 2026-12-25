@@ -39,7 +39,7 @@ gateway. Config is a JSON file changed by pull request, not an admin UI.
 - Whole calendar weeks (4, 12 or 26), each number against the same span right
   before it, never against other teams or survey benchmarks
 - Every number says which way is better and has a "Was heisst das?" with its
-  definition, its basis and the query it follows
+  definition, its data basis, its filters and how complete the data is
 - Filter by product (Bitbucket project); the view lives in the query string,
   so a link or a printout reproduces it
 - German or English, Swiss number and date formats in both; print / PDF
@@ -50,9 +50,9 @@ gateway. Config is a JSON file changed by pull request, not an admin UI.
   next to them
 - Metrics computed on read in Go, against real Postgres in the tests; the UI
   renders and computes nothing
-- Deploys tied to commits through the full image reference, lead time per
-  commit as DORA defines it, GitOps stage promotions kept out of PR and build
-  metrics
+- Deploys tied to commits through the full image reference, lead time per PR
+  from its first commit to production, GitOps stage promotions kept out of PR
+  and build metrics
 - Bots and service accounts recognised at ingest and declared by the senders,
   shown apart from human work
 - Jira keys extracted from PR titles, descriptions and branches
@@ -122,9 +122,9 @@ events:
   runs), no comparison but the team's own previous period
 
 A validator checks the answer against the assessment: an unknown fact, a
-digit, an overlong sentence or a sharp s in German drops that item in both
-languages; a bad headline fails the run. Mandatory findings the text leaves
-out show as "also spotted".
+foreign lever, a repo outside the candidates, a digit, an overlong sentence
+or a sharp s in German drops that item in both languages; a bad headline
+fails the run. Mandatory findings the text leaves out show as "also spotted".
 
 **When**: on a schedule, Monday 06:00 in `BACKEND_ANALYSIS_TZ`, once the week
 has closed: 4 weeks every Monday, 12 every second Monday, 26 on the first
@@ -199,7 +199,7 @@ variable still set refuses the start.
   against, each optional (`release_breach_days` 28, `release_hint_days` 14,
   `not_on_prod_days` 14, `approved_wait_days` 1, `bot_loop_failures` 10 and
   more; the full list with starting values in
-  [docs/metrics.md](docs/metrics.md#states-rules-version-3)); an unknown
+  [docs/metrics.md](docs/metrics.md#states)); an unknown
   key refuses the config
 
 Adding a team: [docs/onboarding-a-team.md](docs/onboarding-a-team.md).
