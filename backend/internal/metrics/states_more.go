@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func (a *assessor) deployFailingStates(at stateAt) []stateEval {
 	again := stateEval{key: StateDeployFailures, unit: UnitApp, source: dataset.SourceArgoCD, tone: ToneHint,
 		facts: "deploys", tier: tierLasting, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "deploy_failure_streaks", Value: float64(th.DeployFailureStreaks), Unit: ThresholdCount}}
-	for _, app := range slices.Sorted(mapsKeys(by)) {
+	for _, app := range slices.Sorted(maps.Keys(by)) {
 		ds := by[app]
 		slices.SortStableFunc(ds, func(x, y dataset.Deploy) int { return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.ID, y.ID)) })
 		var project *string
@@ -106,7 +107,7 @@ func (a *assessor) deployFailingStates(at stateAt) []stateEval {
 			continue
 		}
 		u := stateUnit{StateUnit: StateUnit{Name: app, Project: project, Names: []string{}}, status: unitClear}
-		if failing > 0 && first != nil {
+		if failing > 0 {
 			u.Value, u.Count, u.Since = round1(workingDays(*first, end, loc)), new(failing), first
 			// The run may have begun before the deploys read.
 			u.LowerBound = first.Equal(ds[0].At) &&
@@ -172,7 +173,7 @@ func (a *assessor) firstReviewState(at stateAt) []stateEval {
 		facts: "prs", tier: tierLasting, lasting: true, lower: th.HysteresisShare * th.FirstReviewDays, judges: true,
 		threshold: StateThreshold{Key: "first_review_days", Value: th.FirstReviewDays, Unit: ThresholdWorkingDays,
 			MinKey: new("first_review_waiting"), Min: new(th.FirstReviewWaiting)}}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		r := by[repo]
 		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Names: []string{}}, status: unitUnjudged}
 		switch {
@@ -251,7 +252,7 @@ func (a *assessor) trunks() map[string]string {
 	out := map[string]string{}
 	for repo, by := range counts {
 		best, n := "", 0
-		for _, b := range slices.Sorted(mapsKeys(by)) {
+		for _, b := range slices.Sorted(maps.Keys(by)) {
 			if by[b] > n {
 				best, n = b, by[b]
 			}
@@ -306,7 +307,7 @@ func (a *assessor) trunkFailingState(at stateAt) []stateEval {
 		threshold: StateThreshold{Key: "trunk_failing_days", Value: th.TrunkFailingDays, Unit: ThresholdWorkingDays,
 			MinKey: new("trunk_failed_builds"), Min: new(th.TrunkFailedBuilds)}}
 	runs := a.teamRunsAt(at, a.trunks(), KindMain)
-	for _, repo := range slices.Sorted(mapsKeys(runs)) {
+	for _, repo := range slices.Sorted(maps.Keys(runs)) {
 		rs := runs[repo]
 		if !slices.ContainsFunc(rs, func(r dataset.Run) bool { return at.period.In(runAt(r)) }) {
 			continue
@@ -317,7 +318,7 @@ func (a *assessor) trunkFailingState(at stateAt) []stateEval {
 			b := strings.ToLower(r.Branch)
 			branches[b] = append(branches[b], r)
 		}
-		for _, b := range slices.Sorted(mapsKeys(branches)) {
+		for _, b := range slices.Sorted(maps.Keys(branches)) {
 			seq := branches[b]
 			var first *time.Time
 			n := 0
@@ -375,7 +376,7 @@ func (a *assessor) branchFailingState(at stateAt) []stateEval {
 		facts: "runs", tier: tierLasting, valueUnit: UnitCount, episodic: true,
 		threshold: StateThreshold{Key: "branch_failing_builds", Value: float64(th.BranchFailingBuilds), Unit: ThresholdCount,
 			WithinKey: new("branch_failing_days"), Within: new(th.BranchFailingDays), WithinUnit: new(ThresholdWorkingDays)}}
-	for _, key := range slices.Sorted(mapsKeys(by)) {
+	for _, key := range slices.Sorted(maps.Keys(by)) {
 		rs := by[key]
 		u := stateUnit{StateUnit: StateUnit{Name: key, Project: rs[0].Project, Count: new(len(rs)), Names: []string{},
 			Query: new(rs[len(rs)-1].PipelineName)}, status: unitClear}
@@ -437,9 +438,7 @@ func (a *assessor) buildStates(at stateAt) []stateEval {
 	// One unit per repo: the kind that fires, else the one judged worst,
 	// else unjudged.
 	worse := func(units map[string]stateUnit, u stateUnit) {
-		o, ok := units[u.Name]
-		rank := func(s int) int { return map[int]int{unitUnjudged: 0, unitClear: 1, unitFires: 2}[s] }
-		if !ok || rank(u.status) > rank(o.status) || (u.status == o.status && u.Value > o.Value) {
+		if o := units[u.Name]; u.status > o.status || (u.status == o.status && u.Value > o.Value) {
 			units[u.Name] = u
 		}
 	}
@@ -477,7 +476,7 @@ func (a *assessor) buildStates(at stateAt) []stateEval {
 		units map[string]stateUnit
 	}{{&flaky, fl}, {&long, lo}, {&release, re}} {
 		x.e.namesKind = NamesBuildKind
-		for _, name := range slices.Sorted(mapsKeys(x.units)) {
+		for _, name := range slices.Sorted(maps.Keys(x.units)) {
 			x.e.units = append(x.e.units, x.units[name])
 		}
 	}
@@ -543,7 +542,7 @@ func (a *assessor) buildsSilentState(at stateAt) []stateEval {
 		threshold: StateThreshold{Key: "silent_builds_days", Value: th.SilentBuildsDays, Unit: ThresholdWorkingDays,
 			MinKey: new("silent_builds_merges"), Min: new(th.SilentBuildsMerges),
 			Within: new(float64(silentBuildsBeforeDays)), WithinUnit: new(ThresholdDays)}}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		x := by[repo]
 		if !readable {
 			e.units = append(e.units, stateUnit{StateUnit: StateUnit{Name: repo, Project: new(x.project), Names: []string{}},
@@ -659,7 +658,7 @@ func (a *assessor) reviewStates(at stateAt) []stateEval {
 			WithinKey: new("declined_days"), Within: new(th.DeclinedDays), WithinUnit: new(ThresholdWorkingDays)}}
 	// Declined after long work: team-wide, the repos named.
 	teamLate, lateRepos := 0, []string{}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		r := by[repo]
 		mk := func(status int, v float64, count, of int) stateUnit {
 			return stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Value: v, Count: new(count),

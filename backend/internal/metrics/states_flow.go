@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trick77/riptide/internal/dataset"
@@ -117,7 +119,7 @@ func (a *assessor) approvedWaitingState(at stateAt) []stateEval {
 		facts: "prs", tier: tierLasting, lasting: true,
 		threshold: StateThreshold{Key: "approved_wait_days", Value: th.ApprovedWaitDays, Unit: ThresholdWorkingDays,
 			MinKey: new("approved_waiting_prs"), Min: new(th.ApprovedWaitingPRs)}}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		r := by[repo]
 		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Value: round1(r.wait), Count: new(r.n),
 			Names: []string{}}, status: unitClear}
@@ -140,12 +142,8 @@ func (a *assessor) approvedWaitingState(at stateAt) []stateEval {
 
 // projectOf is a repo's Bitbucket project: its full name's first part.
 func projectOf(repo string) string {
-	for i := range len(repo) {
-		if repo[i] == '/' {
-			return repo[:i]
-		}
-	}
-	return repo
+	project, _, _ := strings.Cut(repo, "/")
+	return project
 }
 
 func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
@@ -232,10 +230,7 @@ func (a *assessor) mergePauseState(at stateAt) []stateEval {
 		facts: "prs", tier: tierLasting, valueUnit: UnitCount, episodic: true,
 		threshold: StateThreshold{Key: "merge_pause_share", Value: th.MergePauseShare, Unit: ThresholdShare,
 			MinKey: new("merge_pause_waiting"), Min: new(th.MergePauseWaiting)}}
-	for _, p := range slices.Sorted(mapsKeys(projects)) {
-		if !a.f.inKey(p) {
-			continue
-		}
+	for _, p := range slices.Sorted(maps.Keys(projects)) {
 		// A project's PRs are its repos' ("<project>/<repo>").
 		u := stateUnit{StateUnit: StateUnit{Name: p, Project: new(p), Names: []string{}, Query: new(p + "/")},
 			status: unitIdle}
@@ -302,9 +297,8 @@ func (a *assessor) mergePauseState(at stateAt) []stateEval {
 				continue
 			}
 			slices.Sort(held)
-			week := w
 			u.status, u.Value, u.Count, u.Typical = unitFires, float64(waiting), new(n), new(round1(expect))
-			u.Since, u.Week, u.Names, u.Lost = new(w.Start), &week, held, gap
+			u.Since, u.Week, u.Names, u.Lost = new(w.Start), new(w), held, gap
 			u.ongoing = i == last
 			if i == last {
 				e.tier = tierNow

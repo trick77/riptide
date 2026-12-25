@@ -390,13 +390,7 @@ func (d *DeployFrequency) fillCalendar(p Period, argoStart *time.Time) {
 		whole[i] = !noData && !c.end.After(p.To) && !c.start.Before(*argoStart)
 	}
 	for _, at := range d.releaseAt {
-		i := dayIndex(days, p.WeekIndex(at), at)
-		if i < 0 {
-			// Weeks and days cut in different zones: never in a period
-			// NewPeriod made, but no request fails over it.
-			continue
-		}
-		d.Days[i].Releases++
+		d.Days[dayIndex(days, p.WeekIndex(at), at)].Releases++
 	}
 	for i, day := range d.Days {
 		d.Days[i].Step = min(day.Releases, maxStep)
@@ -531,30 +525,18 @@ func deployFrequency(ds *dataset.Dataset, p Period, f filter, env string) Deploy
 	return out
 }
 
-// environments are the environments the product's deploys went to, over
-// the whole dataset, the production stage last, the rest by how often they
-// were deployed to.
+// environments are the stages before production the product's deploys went
+// to, over the whole dataset, the most deployed one first.
 func environments(ds *dataset.Dataset, f filter) []string {
 	n := map[string]int{}
 	for _, d := range ds.Deploys {
-		if d.Environment != nil && *d.Environment != "" && f.in(d.Project) {
-			n[*d.Environment]++
+		if e := deref(d.Environment); e != "" && e != ds.Meta.ProductionStage && f.in(d.Project) {
+			n[e]++
 		}
 	}
-	prod := ds.Meta.ProductionStage
-	var out []string
-	for e := range n {
-		if e != prod {
-			out = append(out, e)
-		}
-	}
-	slices.SortFunc(out, func(a, b string) int {
+	return slices.SortedFunc(maps.Keys(n), func(a, b string) int {
 		return cmp.Or(cmp.Compare(n[b], n[a]), cmp.Compare(a, b))
 	})
-	if n[prod] > 0 {
-		out = append(out, prod)
-	}
-	return out
 }
 
 // LeadTimes is the lead time to one environment, per PR
@@ -624,11 +606,8 @@ func delivery(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter, ch r
 	prod := ds.Meta.ProductionStage
 	pre := ch.preEnvironment
 	if pre == nil {
-		for _, e := range environments(ds, f) {
-			if e != prod {
-				pre = new(e)
-				break
-			}
+		if before := environments(ds, f); len(before) > 0 {
+			pre = &before[0]
 		}
 	}
 	d := Delivery{
@@ -913,9 +892,6 @@ func leadChain(c rawChain) Chain {
 		out.Stages = append(out.Stages, s)
 	}
 	out.ReachesProd = out.Stages[len(out.Stages)-1].P50 != nil
-	if withData == 0 {
-		return out
-	}
 	hot := -1
 	for i := range out.Stages {
 		s := &out.Stages[i]
@@ -1197,21 +1173,14 @@ func throughput(ds *dataset.Dataset, humans []dataset.PR, p Period, f filter) Th
 	var lines, files []float64
 	weekly := make([][]float64, len(p.Weeks))
 	for _, pr := range humans {
-		i := -1
-		if pr.MergedAt != nil {
-			i = p.WeekIndex(*pr.MergedAt)
-		}
-		if i >= 0 {
-			out.Weeks[i].Merged++
-		}
+		i := p.WeekIndex(*pr.MergedAt)
+		out.Weeks[i].Merged++
 		l, fc, ok := prSize(pr)
 		if !ok {
 			continue
 		}
 		lines, files = append(lines, l), append(files, fc)
-		if i >= 0 {
-			weekly[i] = append(weekly[i], l)
-		}
+		weekly[i] = append(weekly[i], l)
 	}
 	out.BatchSize, out.BatchFiles = spread(lines), spread(files)
 	for i, w := range weekly {
@@ -1285,10 +1254,7 @@ func costs(ds *dataset.Dataset, f filter) Costs {
 		}
 		v := usd(r)
 		total.Add(total, v)
-		outcome := ""
-		if r.Outcome != nil {
-			outcome = *r.Outcome
-		}
+		outcome := deref(r.Outcome)
 		switch {
 		case r.GitOps:
 			promotion.Add(promotion, v)

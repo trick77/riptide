@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"cmp"
-	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -244,16 +243,13 @@ const (
 	NamesStage     = "stage"
 )
 
-// Unit statuses while a state is judged.
+// Unit statuses while a state is judged, the one that says more the higher
+// (worse in states_more.go ranks by them).
 const (
 	unitIdle = iota
 	unitUnjudged
 	unitClear
 	unitFires
-	// unitEscalated: past the hint into the breach its sibling state names
-	// (StateReleaseDue past ReleaseBreachDays): judged, neither firing here
-	// nor clear.
-	unitEscalated
 )
 
 // stateUnit is a unit being judged: its card row, its status, and when the
@@ -425,12 +421,12 @@ func (a *assessor) rules() []stateRule {
 	}
 }
 
-// evalAt judges the states want names at at, by key; a rule that cannot
-// judge an earlier instant is left out there.
-func (a *assessor) evalAt(at stateAt, want func(key string) bool) map[string]stateEval {
+// evalAt judges the states at at, by key; a rule that cannot judge an
+// earlier instant is left out there.
+func (a *assessor) evalAt(at stateAt) map[string]stateEval {
 	out := map[string]stateEval{}
 	for _, r := range a.rules() {
-		if (!at.now && !r.earlier) || !slices.ContainsFunc(r.keys, want) {
+		if !at.now && !r.earlier {
 			continue
 		}
 		for _, e := range r.judge(at) {
@@ -443,17 +439,6 @@ func (a *assessor) evalAt(at stateAt, want func(key string) bool) map[string]sta
 				}
 			}
 			out[e.key] = e
-		}
-	}
-	return out
-}
-
-// firing are the names of e's units that fire.
-func firing(e stateEval) map[string]bool {
-	out := map[string]bool{}
-	for _, u := range e.units {
-		if u.status == unitFires {
-			out[u.Name] = true
 		}
 	}
 	return out
@@ -472,15 +457,14 @@ func firing(e stateEval) map[string]bool {
 func (a *assessor) stateSignals() {
 	a.stateJudged, a.stateRepos, a.stateFlagged = map[string]bool{}, map[string]bool{}, map[string]bool{}
 	a.states = newStateInput(a)
-	all := func(string) bool { return true }
-	cur := a.evalAt(a.instant(0), all)
+	cur := a.evalAt(a.instant(0))
 	// The weeks back, the latest first: what the assessments before this one
 	// named (hysteresis, resolution) and a lasting state's two sprints. One
 	// week more than those read for now: whether a state was red a week
 	// back takes its own two sprints before it.
 	read := make([]map[string]stateEval, lastingSamples+1)
 	for w := range read {
-		read[w] = a.evalAt(a.instant(w+1), all)
+		read[w] = a.evalAt(a.instant(w + 1))
 	}
 	back := read[:lastingSamples]
 	for _, r := range a.rules() {
@@ -582,7 +566,7 @@ func (a *assessor) judge(e stateEval, named map[string]bool, back []map[string]s
 				u.Names = []string{}
 			}
 			fire = append(fire, u.StateUnit)
-		case unitClear, unitEscalated:
+		case unitClear:
 			card.Judged++
 		case unitUnjudged:
 			card.Unjudged++
@@ -644,7 +628,7 @@ func (a *assessor) unitsAt(e stateEval, named map[string]bool, end time.Time,
 	tone, past := e.tone, false
 	for i := range units {
 		u := &units[i]
-		if u.status == unitClear && e.lower > 0 && named[u.Name] && u.Value >= e.lower {
+		if named[u.Name] && inBand(e, *u) {
 			u.status, u.Held = unitFires, true
 		}
 		if u.status != unitFires || u.Held {
@@ -722,7 +706,7 @@ func (a *assessor) calmLine(e stateEval, fire []StateUnit) {
 // among them) and that fires on none of its units now (cur): "gelöst"
 // where every unit it named is clear on evidence, "nicht
 // mehr messbar" where one of them cannot be judged now, nothing where one
-// fell idle, went, or escalated into a sibling state. Once: a week on, the
+// fell idle or went. Once: a week on, the
 // instant before no longer raised it. An episodic state is judged by its
 // running episodes (ongoing): over on every unit now, it is "gelöst" though
 // an ended episode still shows on its card. "Gelöst" is news only where
@@ -731,13 +715,12 @@ func (a *assessor) settled(prev stateEval, named map[string]bool, cur stateEval,
 	if len(named) == 0 || a.gaps[prev.source] {
 		return
 	}
-	if (prev.episodic && len(ongoing(cur)) > 0) || (!prev.episodic && len(firing(cur)) > 0) {
+	fires := slices.ContainsFunc(cur.units, func(u stateUnit) bool { return u.status == unitFires })
+	if (prev.episodic && len(ongoing(cur)) > 0) || (!prev.episodic && fires) {
 		return
 	}
 	// Held now: still raised.
-	if cur.lower > 0 && slices.ContainsFunc(cur.units, func(u stateUnit) bool {
-		return named[u.Name] && u.status == unitClear && u.Value >= cur.lower
-	}) {
+	if slices.ContainsFunc(cur.units, func(u stateUnit) bool { return named[u.Name] && inBand(cur, u) }) {
 		return
 	}
 	status := map[string]int{}
@@ -816,15 +799,12 @@ func compareSince(x, y *time.Time) int {
 	return x.Compare(*y)
 }
 
-// mapsKeys are m's keys, for slices.Sorted.
-func mapsKeys[V any](m map[string]V) iter.Seq[string] { return maps.Keys(m) }
-
 // coveringStates are the states that speak for a team number: its notable
 // worsening is a fact on their card, not a card of its own (worsened
 // changes only where no state covers them). Only states
 // that can be red cover: a hint never takes a red change's place.
 var coveringStates = map[string][]string{
-	"deploy_frequency":             {StateNoRelease, StateReleaseDue},
+	"deploy_frequency":             {StateNoRelease},
 	"lead_time":                    {StateNotOnProd, StateSlowToProd},
 	"review_time":                  {StateFirstReviewWait, StateApprovedWaiting},
 	"merged_per_week":              {StateMergePause},

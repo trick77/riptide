@@ -6,8 +6,6 @@ import (
 	"github.com/trick77/riptide/internal/dataset"
 )
 
-// ---- Trends ----------------------------------------------------------------
-
 // Why a trend's week has no value (TrendSeries.Gaps).
 const (
 	// GapNoData: the series' source had not started reporting by the week's
@@ -66,8 +64,8 @@ type TrendSeries struct {
 	Values []*float64 `json:"values"`
 	// N is each week's base: merged PRs, PRs with a size, releases.
 	N []int `json:"n"`
-	// Gaps are why a week has no value (GapNoData, GapLost, GapNone), ""
-	// where it has one.
+	// Gaps are why a week has no value (the Gap constants), "" where it has
+	// one.
 	Gaps []string `json:"gaps"`
 }
 
@@ -136,15 +134,9 @@ func trends(m, pm Metrics, closed dataset.SourceTimes, running *dataset.Dataset,
 	var weeks []week
 	for _, x := range []Metrics{pm, m} {
 		for i, w := range x.Period.Weeks {
-			tw := week{w: TrendWeek{Week: w}, to: w.End, ends: closed, end: p.Period.To}
-			if i < len(x.Throughput.Weeks) {
-				t := x.Throughput.Weeks[i]
-				tw.merged, tw.sized, tw.batch = t.Merged, t.Sized, t.BatchP50
-			}
-			if i < len(x.Delivery.Frequency.Weeks) {
-				tw.releases = x.Delivery.Frequency.Weeks[i].Release
-			}
-			weeks = append(weeks, tw)
+			t := x.Throughput.Weeks[i]
+			weeks = append(weeks, week{w: TrendWeek{Week: w}, to: w.End, merged: t.Merged, sized: t.Sized,
+				batch: t.BatchP50, releases: x.Delivery.Frequency.Weeks[i].Release, ends: closed, end: p.Period.To})
 		}
 	}
 	if running != nil && len(p.Running.Weeks) == 1 {

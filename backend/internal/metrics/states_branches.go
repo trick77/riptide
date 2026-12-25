@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -75,7 +76,7 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 			lives[pr.Repo] = append(lives[pr.Repo], workingDays(*pr.FirstCommitAt, *pr.ReadyAt, loc))
 		}
 	}
-	for _, repo := range slices.Sorted(mapsKeys(lives)) {
+	for _, repo := range slices.Sorted(maps.Keys(lives)) {
 		ws := lives[repo]
 		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Count: new(len(ws)),
 			Names: []string{}}, status: unitUnjudged}
@@ -134,25 +135,19 @@ func (a *assessor) branchStates(at stateAt) []stateEval {
 		tier: tierLasting, valueUnit: UnitCount,
 		threshold: StateThreshold{Key: "branch_silent_days", Value: float64(th.BranchSilentDays), Unit: ThresholdDays,
 			MinKey: new("branch_silent_min"), Min: new(th.BranchSilentMin)}}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		r := by[repo]
 		slices.Sort(r.open)
 		slices.Sort(r.silent)
 		o := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Value: r.oldest,
 			Count: new(len(r.open)), Since: r.since, LowerBound: r.lower, Names: r.open}, status: firesIf(len(r.open) > 0)}
-		if o.Names == nil {
-			o.Names = []string{}
-		}
 		if len(r.open) > 0 {
 			o.began = r.since
 		}
 		open.units = append(open.units, o)
-		s := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)), Value: float64(len(r.silent)),
-			Count: new(len(r.silent)), Since: r.silAt, Names: r.silent}, status: firesIf(len(r.silent) >= th.BranchSilentMin)}
-		if s.Names == nil {
-			s.Names = []string{}
-		}
-		silent.units = append(silent.units, s)
+		silent.units = append(silent.units, stateUnit{StateUnit: StateUnit{Name: repo, Project: new(projectOf(repo)),
+			Value: float64(len(r.silent)), Count: new(len(r.silent)), Since: r.silAt, Names: r.silent},
+			status: firesIf(len(r.silent) >= th.BranchSilentMin)})
 	}
 	return []stateEval{life, open, silent}
 }

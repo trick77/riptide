@@ -392,12 +392,7 @@ type repoAcc struct {
 // trendWeekIndex is the index of the week t falls in among weeks, -1
 // outside them.
 func trendWeekIndex(weeks []Week, t time.Time) int {
-	for i, w := range weeks {
-		if !t.Before(w.Start) && t.Before(w.End) {
-			return i
-		}
-	}
-	return -1
+	return slices.IndexFunc(weeks, func(w Week) bool { return !t.Before(w.Start) && t.Before(w.End) })
 }
 
 // weeksSince are the weeks of p a source reported in, start its first data:
