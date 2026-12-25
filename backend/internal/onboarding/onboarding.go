@@ -307,15 +307,9 @@ type Onboarder struct {
 	Log    *slog.Logger
 
 	// projectHooks caches projectHook per project for the request: repo
-	// targets of one project ask once. Run is sequential, no lock.
+	// targets of one project ask once. Run is sequential, no lock. No
+	// request names a project and a repo of it: the API refuses that.
 	projectHooks map[string]projectState
-}
-
-func (o *Onboarder) log() *slog.Logger {
-	if o.Log == nil {
-		return slog.New(slog.DiscardHandler)
-	}
-	return o.Log
 }
 
 // ours reports a hook of this team's: named riptide and delivering to this
@@ -435,15 +429,11 @@ func (o *Onboarder) projectHook(ctx context.Context, t Target) (projectState, er
 	if own, _ := o.find(hooks); len(own) > 0 {
 		s.hook = &own[0]
 	}
-	o.setProjectHook(t.Project, s)
-	return s, nil
-}
-
-func (o *Onboarder) setProjectHook(project string, s projectState) {
 	if o.projectHooks == nil {
 		o.projectHooks = map[string]projectState{}
 	}
-	o.projectHooks[project] = s
+	o.projectHooks[t.Project] = s
+	return s, nil
 }
 
 type repoHook struct {
@@ -608,7 +598,7 @@ func (o *Onboarder) Onboard(ctx context.Context, t Target) Row {
 			if err := o.Client.do(ctx, http.MethodPost, hooksPath(t), nil, o.body(), &kept); err != nil {
 				return row(t, "failed", detail("create webhook", err))
 			}
-			o.log().InfoContext(ctx, "onboard_webhook_created", "team", o.Team, "target", t.Key())
+			o.Log.InfoContext(ctx, "onboard_webhook_created", "team", o.Team, "target", t.Key())
 		}
 		r = row(t, "ok", fmt.Sprintf("%swebhook created (id=%d)", prefix, kept.ID))
 		r.Diff = []string{"create"}
@@ -621,7 +611,7 @@ func (o *Onboarder) Onboard(ctx context.Context, t Target) Row {
 			if err := o.Client.do(ctx, http.MethodPut, hookPath(t, kept.ID), nil, o.body(), nil); err != nil {
 				return row(t, "failed", detail("update webhook", err))
 			}
-			o.log().InfoContext(ctx, "onboard_webhook_updated", "team", o.Team, "target", t.Key(), "changes", len(d))
+			o.Log.InfoContext(ctx, "onboard_webhook_updated", "team", o.Team, "target", t.Key(), "changes", len(d))
 		}
 		if len(d) > 0 {
 			r = row(t, "ok", fmt.Sprintf("%swebhook updated (id=%d)", prefix, kept.ID))
@@ -637,7 +627,7 @@ func (o *Onboarder) Onboard(ctx context.Context, t Target) Row {
 					r.Detail += "; " + detail(fmt.Sprintf("delete duplicate id=%d", dup.ID), err)
 					return r
 				}
-				o.log().InfoContext(ctx, "onboard_duplicate_webhook_deleted", "team", o.Team, "target", t.Key())
+				o.Log.InfoContext(ctx, "onboard_duplicate_webhook_deleted", "team", o.Team, "target", t.Key())
 			}
 			r.Diff = append(r.Diff, fmt.Sprintf("duplicate id=%d deleted", dup.ID))
 		}
@@ -648,10 +638,6 @@ func (o *Onboarder) Onboard(ctx context.Context, t Target) Row {
 	if !t.IsProject() {
 		return r
 	}
-	// Repo targets of this project later in the run see the hook, a dry
-	// run's planned one too.
-	o.setProjectHook(t.Project, projectState{hook: &kept})
-
 	stray, foreign, err := o.repoHooks(ctx, t.Project)
 	if err != nil {
 		r.Detail += "; " + detail("repo webhook prune", err)
@@ -666,7 +652,7 @@ func (o *Onboarder) Onboard(ctx context.Context, t Target) Row {
 				r.Status = "failed"
 				return r
 			}
-			o.log().InfoContext(ctx, "onboard_repo_webhook_pruned", "team", o.Team, "target", s.repo.Key())
+			o.Log.InfoContext(ctx, "onboard_repo_webhook_pruned", "team", o.Team, "target", s.repo.Key())
 		}
 		r.RepoHooks = append(r.RepoHooks, s.repo.Repo)
 	}
@@ -693,9 +679,6 @@ func (o *Onboarder) Remove(ctx context.Context, t Target) Row {
 	case len(own) == 0:
 		return row(t, "skipped", "only another team's riptide webhook ("+other.URL+"); left alone")
 	}
-	if t.IsProject() {
-		o.setProjectHook(t.Project, projectState{})
-	}
 	if o.DryRun {
 		r := row(t, "ok", "dry run: would remove webhook")
 		for _, h := range own {
@@ -712,7 +695,7 @@ func (o *Onboarder) Remove(ctx context.Context, t Target) Row {
 			r.Detail = detail(fmt.Sprintf("delete webhook id=%d", h.ID), err) + "; left: id=" + ids(own[i:])
 			return r
 		}
-		o.log().InfoContext(ctx, "onboard_webhook_removed", "team", o.Team, "target", t.Key())
+		o.Log.InfoContext(ctx, "onboard_webhook_removed", "team", o.Team, "target", t.Key())
 		r.Diff = append(r.Diff, fmt.Sprintf("webhook id=%d deleted", h.ID))
 	}
 	return r
