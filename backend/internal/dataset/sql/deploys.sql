@@ -71,7 +71,6 @@ SELECT a.id,
            AND r.operation_phase = 'Succeeded') AS revision_first_at,
        a.occurred_at AS at,
        a.operation_phase AS phase,
-       a.duration_seconds AS duration_s,
        coalesce((SELECT array_agg(i ORDER BY i) FROM jsonb_array_elements_text(a.payload->'images') i),
                 '{}')::text[] AS images,
        CASE

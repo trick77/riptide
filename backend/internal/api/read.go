@@ -140,7 +140,6 @@ const (
 
 // load reads the team's dataset from from to to, with sh, the request's
 // shared reads, its deploys classed by the Apps as of classAt (zero: to).
-// A nil sh reads them for this window alone.
 func (d Deps) load(ctx context.Context, v view, from, to time.Time, kind readKind, sh *dataset.Shared,
 	classAt time.Time) (*dataset.Dataset, error) {
 	cfg := v.cfg
@@ -186,8 +185,8 @@ func (d Deps) periods(ctx context.Context, v view, ps []metrics.Period, running 
 	// The approvals and branches over the states' look-back, whatever the
 	// view's length: an approved PR still open is judged alike in every view.
 	look := metrics.StateLookbackFrom(ps[0])
-	sh, err := d.Reader.Shared(ctx, dataset.SharedParams{Team: v.team, From: from, ClassEnds: ends, Now: v.now, Libraries: true,
-		Trace: true, States: states, ApprovalsFrom: look, BranchesFrom: look, Automated: v.cfg.AutomatedAtRead,
+	sh, err := d.Reader.Shared(ctx, dataset.SharedParams{Team: v.team, From: from, ClassEnds: ends, Now: v.now,
+		States: states, ApprovalsFrom: look, BranchesFrom: look, Automated: v.cfg.AutomatedAtRead,
 		BotPrefixes: v.cfg.BotPrefixes()})
 	if err != nil {
 		return nil, nil, err
@@ -295,7 +294,7 @@ func (d Deps) facts(w http.ResponseWriter, r *http.Request) {
 	// listed, marked, counted nowhere.
 	// The shared reads first, the tracing beside the rest, then the window.
 	sh, err := d.Reader.Shared(r.Context(), dataset.SharedParams{Team: v.team, From: v.params.Period.From,
-		ClassEnds: []time.Time{v.now}, Now: v.now, Libraries: true, Trace: true, Automated: v.cfg.AutomatedAtRead,
+		ClassEnds: []time.Time{v.now}, Now: v.now, Automated: v.cfg.AutomatedAtRead,
 		BotPrefixes: v.cfg.BotPrefixes()})
 	var ds *dataset.Dataset
 	if err == nil {

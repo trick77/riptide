@@ -92,9 +92,6 @@ const (
 	// Bitbucket marks every PR whose commits an umbrella branch brought in
 	// merged in the umbrella's second, without a merge commit of its own.
 	ImplicitMergeWindow = time.Second
-	// AppHistory is how far back an App's deploys decide its product and
-	// whether it is infrastructure (sql/apps.sql).
-	AppHistory = 26 * 7 * 24 * time.Hour
 	// LostCommitReach is how long before an App went live a lost Bitbucket
 	// silence may have ended and still hold the GitOps commit it went live
 	// with: a production sync waits for its commit up to a week, a hole
@@ -164,7 +161,7 @@ type Params struct {
 	ProductionStage string
 	// Automated is riptide's ingest-time automation detection for a commit
 	// author (login and display name), so a commit and a PR by the same bot
-	// agree; nil detects nothing.
+	// agree.
 	Automated func(author, displayName string) bool
 	// Excluded is config's excluded_projects: rows of an excluded Bitbucket
 	// project key are dropped, so neither a number nor the product list
@@ -186,7 +183,7 @@ type Params struct {
 	// its merged PRs, releases and runs, nothing traced.
 	CountsOnly bool
 	// Shared are the reads every window of one page shares (LoadShared),
-	// read once for all of them; nil reads them for this window alone.
+	// read once for all of them.
 	Shared *Shared
 	// Lean reads the PRs and deploys only, no open PRs, runs or reviews: a
 	// window before the compared periods that the assessment's states look
@@ -224,7 +221,7 @@ type Dataset struct {
 	Apps []App `json:"-"`
 	// Releases are every App's releases per environment over all history
 	// (AppRelease), oldest first, whatever the window: since when a project
-	// has not released. Empty for a read without tracing (CountsOnly).
+	// has not released.
 	Releases []AppRelease `json:"-"`
 	// Approvals are the PRs approved since SharedParams.ApprovalsFrom less
 	// ApprovalLookback, whenever opened or merged (sql/approvals.sql);
@@ -239,12 +236,9 @@ type Dataset struct {
 // push, when a PR came from it, whether it is a PR's target, when its last
 // head reached the trunk without a PR. Its deletion is never stored.
 type BranchLife struct {
-	Repo    string    `db:"repo"`
-	Project string    `db:"project"`
-	Branch  string    `db:"branch"`
-	FirstAt time.Time `db:"first_at"`
-	LastAt  time.Time `db:"last_at"`
-	Pushes  int64     `db:"pushes"`
+	Repo    string `db:"repo"`
+	Project string `db:"project"`
+	Branch  string `db:"branch"`
 	// PushTimes are its pushes, oldest first: what a state judging at an
 	// earlier instant sees of it.
 	PushTimes []time.Time `db:"push_times"`
@@ -552,7 +546,8 @@ func (a Approval) LastActivity(t time.Time) *time.Time {
 	return out
 }
 
-// App is one of the team's Apps as its deploys over AppHistory show it.
+// App is one of the team's Apps as its deploys over 26 weeks show it
+// (sql/apps.sql).
 type App struct {
 	Name string
 	// Project is its product: the one most of its deploys' revisions name.
@@ -886,7 +881,6 @@ type Deploy struct {
 	RevisionFirstAt *time.Time `json:"revision_first_at" db:"revision_first_at"`
 	At              time.Time  `json:"at" db:"at"`
 	Phase           string     `json:"phase" db:"phase"`
-	DurationS       *int64     `json:"duration_s" db:"duration_s"`
 	Images          []string   `json:"images" db:"images"`
 	Kind            *string    `json:"kind" db:"kind"`
 	// NewImages are the images a release brought, those the previous
@@ -962,20 +956,15 @@ type DB interface {
 
 // SharedParams select what one page request's windows share: the team,
 // the earliest window start, the ends whose Apps class a window (each
-// window's ClassAt), the read's now, and whether a window marks libraries.
+// window's ClassAt) and the read's now.
 type SharedParams struct {
 	Team      string
 	From      time.Time
 	ClassEnds []time.Time
 	Now       time.Time
-	Libraries bool
-	// Trace reads the team's tracing input (trace.go): a window whose PRs
-	// are placed on the deploys that shipped them needs it.
-	Trace bool
 	// States reads what only the assessment's states need: the approvals
-	// since ApprovalsFrom (zero: From) less ApprovalLookback
-	// (Dataset.Approvals), the branches since BranchesFrom (zero: From;
-	// Dataset.Branches).
+	// since ApprovalsFrom less ApprovalLookback (Dataset.Approvals), the
+	// branches since BranchesFrom (Dataset.Branches).
 	States        bool
 	ApprovalsFrom time.Time
 	BranchesFrom  time.Time
@@ -999,8 +988,7 @@ type Shared struct {
 	silences  []Silence
 	apps      map[time.Time][]App
 	libraries *libraryEvidence
-	// trace is nil unless SharedParams.Trace.
-	trace *trace
+	trace     *trace
 	// repoStarts is noergler's first event per repository, lowercased.
 	repoStarts map[string]time.Time
 	// approvals and branches are SharedParams.States' (Dataset.Approvals,
@@ -1031,26 +1019,22 @@ func LoadShared(ctx context.Context, db DB, p SharedParams) (*Shared, error) {
 		tx, err := begin(ctx, db)
 		if err == nil {
 			defer func() { _ = tx.Rollback(ctx) }()
-			sh, err = loadShared(ctx, tx, SharedParams{Team: p.Team, From: p.From, ClassEnds: p.ClassEnds, Now: p.Now,
-				Libraries: p.Libraries, States: p.States, ApprovalsFrom: p.ApprovalsFrom, BranchesFrom: p.BranchesFrom,
-				Automated: p.Automated, BotPrefixes: p.BotPrefixes})
+			sh, err = loadShared(ctx, tx, p)
 		}
 		if errs[0] = err; err != nil {
 			cancel()
 		}
 	})
-	if p.Trace {
-		wg.Go(func() {
-			tx, err := begin(ctx, db)
-			if err == nil {
-				defer func() { _ = tx.Rollback(ctx) }()
-				in, err = loadTrace(ctx, tx, p.Team)
-			}
-			if errs[1] = err; err != nil {
-				cancel()
-			}
-		})
-	}
+	wg.Go(func() {
+		tx, err := begin(ctx, db)
+		if err == nil {
+			defer func() { _ = tx.Rollback(ctx) }()
+			in, err = loadTrace(ctx, tx, p.Team)
+		}
+		if errs[1] = err; err != nil {
+			cancel()
+		}
+	})
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -1060,9 +1044,7 @@ func LoadShared(ctx context.Context, db DB, p SharedParams) (*Shared, error) {
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, err
 	}
-	if p.Trace {
-		sh.trace = buildTrace(in, sh.silences)
-	}
+	sh.trace = buildTrace(in, sh.silences)
 	return sh, nil
 }
 
@@ -1089,27 +1071,17 @@ func begin(ctx context.Context, db DB) (pgx.Tx, error) {
 	return tx, nil
 }
 
+// loadShared reads everything of Shared but the trace.
 func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error) {
 	sh := &Shared{apps: map[time.Time][]App{}}
-	// Never nil: pgx sends nil as NULL, `= ANY(NULL)` scans NULL into a
-	// bool and `<> ALL(NULL)` drops every open PR.
-	var gitops []string
-	if err := tx.QueryRow(ctx, gitopsSQL).Scan(&gitops); err != nil {
+	// Never nil (the SQL's coalesce): pgx sends nil as NULL, `= ANY(NULL)`
+	// scans NULL into a bool and `<> ALL(NULL)` drops every open PR.
+	if err := tx.QueryRow(ctx, gitopsSQL).Scan(&sh.gitops); err != nil {
 		return nil, fmt.Errorf("dataset gitops: %w", err)
 	}
-	if gitops == nil {
-		gitops = []string{}
-	}
-	sh.gitops = gitops
-	var people []string
-	prefixes := p.BotPrefixes
-	if prefixes == nil {
-		prefixes = []string{}
-	}
-	if err := tx.QueryRow(ctx, peopleSQL, p.Team, prefixes).Scan(&people); err != nil {
+	if err := tx.QueryRow(ctx, peopleSQL, p.Team, p.BotPrefixes).Scan(&sh.people); err != nil {
 		return nil, fmt.Errorf("dataset people: %w", err)
 	}
-	sh.people = people
 	meta, err := one[metaRow](ctx, tx, "meta", metaSQL, p.Team, nil)
 	if err != nil {
 		return nil, err
@@ -1138,17 +1110,8 @@ func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error)
 	for end, r := range rows {
 		sh.apps[end] = classify(r, sh.starts, sh.silences)
 	}
-	if p.Libraries {
-		if sh.libraries, err = loadLibraries(ctx, tx, p.Team); err != nil {
-			return nil, err
-		}
-	}
-	if p.Trace {
-		in, err := loadTrace(ctx, tx, p.Team)
-		if err != nil {
-			return nil, err
-		}
-		sh.trace = buildTrace(in, sh.silences)
+	if sh.libraries, err = loadLibraries(ctx, tx, p.Team); err != nil {
+		return nil, err
 	}
 	starts, err := all[repoStartRow](ctx, tx, "repo_starts", repoStartsSQL, p.Team)
 	if err != nil {
@@ -1166,26 +1129,15 @@ func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error)
 	}
 	sh.approvals, sh.branches = []Approval{}, []BranchLife{}
 	if p.States {
-		since := p.ApprovalsFrom
-		if since.IsZero() {
-			since = p.From
-		}
-		if sh.approvals, err = all[Approval](ctx, tx, "approvals", approvalsSQL, p.Team, since.Add(-ApprovalLookback),
+		if sh.approvals, err = all[Approval](ctx, tx, "approvals", approvalsSQL, p.Team, p.ApprovalsFrom.Add(-ApprovalLookback),
 			sh.gitops, sh.people); err != nil {
 			return nil, err
 		}
-		automated := func(login, displayName string) bool {
-			return p.Automated != nil && p.Automated(login, displayName)
-		}
-		approved(sh.approvals, automated)
-		bfrom := p.BranchesFrom
-		if bfrom.IsZero() {
-			bfrom = p.From
-		}
-		if sh.branches, err = all[BranchLife](ctx, tx, "branches", branchesSQL, p.Team, bfrom, sh.gitops); err != nil {
+		approved(sh.approvals, p.Automated)
+		if sh.branches, err = all[BranchLife](ctx, tx, "branches", branchesSQL, p.Team, p.BranchesFrom, sh.gitops); err != nil {
 			return nil, err
 		}
-		bots := sh.botBranches(automated)
+		bots := sh.botBranches(p.Automated)
 		for i := range sh.branches {
 			b := &sh.branches[i]
 			b.Bot = bots[branchKey(b.Repo, b.Branch)]
@@ -1226,15 +1178,6 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		classAt = p.To
 	}
 	sh := p.Shared
-	if sh == nil {
-		if sh, err = loadShared(ctx, tx, SharedParams{Team: p.Team, From: p.From, ClassEnds: []time.Time{classAt}, Now: p.Now,
-			Libraries: !p.CountsOnly, Trace: !p.CountsOnly, Automated: p.Automated, BotPrefixes: p.BotPrefixes}); err != nil {
-			return nil, err
-		}
-	}
-	if !p.CountsOnly && sh.trace == nil {
-		return nil, errors.New("dataset: the shared read has no tracing")
-	}
 	apps, ok := sh.apps[classAt]
 	if !ok {
 		return nil, fmt.Errorf("dataset: no Apps as of %s in the shared read", classAt)
@@ -1283,11 +1226,7 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		}
 	}
 	d.Reviews = []Review{}
-	d.Approvals, d.Branches = sh.approvals, sh.branches
-	d.Releases = []AppRelease{}
-	if sh.trace != nil {
-		d.Releases = sh.trace.releases
-	}
+	d.Approvals, d.Branches, d.Releases = sh.approvals, sh.branches, sh.trace.releases
 	if !p.FactsOnly && !p.Lean {
 		if d.Reviews, err = all[Review](ctx, tx, "reviews", reviewsSQL, p.Team, p.From, p.To, d.GitOpsRepos); err != nil {
 			return nil, err
@@ -1300,31 +1239,28 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 	}
 	exclude(d, p.Excluded)
 
-	automated := func(login, displayName string) bool {
-		return p.Automated != nil && p.Automated(login, displayName)
-	}
 	for i := range d.PRs {
-		reviewed(&d.PRs[i], automated)
-		ownFirstCommit(&d.PRs[i], automated)
-		d.PRs[i].ChangeType = changeType(d.PRs[i].ChangeType, d.PRs[i].SourceRef)
+		pr := &d.PRs[i]
+		reviewed(pr, p.Automated)
+		ownFirstCommit(pr, p.Automated)
+		markUmbrella(pr, p.Automated)
+		pr.ChangeType = changeType(pr.ChangeType, pr.SourceRef)
 	}
 	for i := range d.OpenPRs {
-		reviewedOpen(&d.OpenPRs[i], automated)
-		d.OpenPRs[i].ChangeType = changeType(d.OpenPRs[i].ChangeType, d.OpenPRs[i].SourceRef)
-	}
-	for i := range d.PRs {
-		markUmbrella(&d.PRs[i], automated)
+		pr := &d.OpenPRs[i]
+		reviewedOpen(pr, p.Automated)
+		pr.ChangeType = changeType(pr.ChangeType, pr.SourceRef)
 	}
 	markImplicitMerges(d.PRs)
-	markHousekeeping(d.PRs, automated)
+	markHousekeeping(d.PRs, p.Automated)
 	markTwice(d.PRs)
 	markUnknown(d.OpenPRs, sh.silences, p.To)
 	for i := range d.Runs {
 		d.Runs[i].Branch = Branch(d.Runs[i].PipelineName)
 		d.Runs[i].BranchKind = BranchKind(d.Runs[i].Branch)
 	}
-	bots, people := sh.botBranches(automated), sh.persons(automated)
-	markBotRuns(d, p.BotPrefixes, bots, sh.botPRs(automated, bots, people), people)
+	bots, people := sh.botBranches(p.Automated), sh.persons(p.Automated)
+	markBotRuns(d, p.BotPrefixes, bots, sh.botPRs(p.Automated, bots, people), people)
 	if !p.FactsOnly {
 		d.Meta.RepoStarts = repoStarts(d, sh.repoStarts)
 	}
@@ -1335,10 +1271,8 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		}
 	} else {
 		place(d, sh.trace)
-	}
-	// The facts too: their column to production must not say "no" for a
-	// library's PR.
-	if !p.CountsOnly && sh.libraries != nil {
+		// The facts too: their column to production must not say "no" for a
+		// library's PR.
 		markLibraries(d, sh.libraries)
 	}
 	d.Products = products(d)
@@ -1712,13 +1646,7 @@ func loadLibraries(ctx context.Context, tx pgx.Tx, team string) (*libraryEvidenc
 // last one without its digest and tag: "reg:5000/team/kasse-api:1.2" is
 // reg:5000, team, kasse-api. A registry's port is no tag.
 func imageSegments(ref string) []string {
-	ref = strings.ToLower(ref)
-	segs := strings.Split(ref, "/")
-	last := segs[len(segs)-1]
-	last, _, _ = strings.Cut(last, "@")
-	last, _, _ = strings.Cut(last, ":")
-	segs[len(segs)-1] = last
-	return segs
+	return strings.Split(strings.ToLower(imageRepository(ref)), "/")
 }
 
 // library reports whether repo is a library, on positive evidence only: the
@@ -1771,16 +1699,15 @@ func markUmbrella(pr *PR, automated func(login, displayName string) bool) {
 // umbrella went in, is one piece of work. After markImplicitMerges.
 func markTwice(prs []PR) {
 	counted := map[string]bool{}
-	key := func(pr PR) string { return pr.Repo + "\x00" + strings.ToLower(pr.SourceRef) }
 	for _, pr := range prs {
 		if pr.State == "merged" && !pr.ImplicitMerge && !pr.Umbrella && !pr.Housekeeping && !pr.Bot && !pr.GitOps &&
 			pr.SourceRef != "" {
-			counted[key(pr)] = true
+			counted[branchKey(pr.Repo, pr.SourceRef)] = true
 		}
 	}
 	for i := range prs {
 		pr := &prs[i]
-		pr.Twice = pr.ImplicitMerge && !pr.Umbrella && pr.SourceRef != "" && counted[key(*pr)]
+		pr.Twice = pr.ImplicitMerge && !pr.Umbrella && pr.SourceRef != "" && counted[branchKey(pr.Repo, pr.SourceRef)]
 	}
 }
 
@@ -1903,7 +1830,7 @@ func repoStarts(d *Dataset, first map[string]time.Time) []RepoStart {
 // from them: a PR's environments, the product list. Meta keeps the team's
 // whole data range, which is when sources reported, not a metric. An App's
 // releases go with the App; those of one Apps does not know (no deploy
-// within AppHistory of ClassAt) stay, as a row without a project does.
+// in the 26 weeks before ClassAt) stay, as a row without a project does.
 func exclude(d *Dataset, excluded func(string) bool) {
 	if excluded == nil {
 		return
@@ -2109,20 +2036,15 @@ func products(d *Dataset) []Product {
 		keys[k] = true
 	}
 	out := []Product{}
-	for k := range keys {
+	for _, k := range sorted(keys) {
 		out = append(out, Product{Key: k, Repos: sorted(repos[k]), Apps: sorted(apps[k])})
 	}
-	slices.SortFunc(out, func(a, b Product) int { return cmp.Compare(a.Key, b.Key) })
 	return out
 }
 
+// sorted is set's keys, never nil: an empty list encodes as [].
 func sorted(set map[string]bool) []string {
-	out := []string{}
-	for k := range set {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
+	return append([]string{}, slices.Sorted(maps.Keys(set))...)
 }
 
 // Branch is the branch a CI run built, read off its pipeline name: the last
@@ -2143,7 +2065,6 @@ var (
 	prBranch     = regexp.MustCompile(`(?i)^pr-\d+$`)
 )
 
-// Branch kinds.
 const (
 	BranchMain    = "main"
 	BranchFeature = "feature"

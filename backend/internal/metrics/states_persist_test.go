@@ -363,7 +363,6 @@ func TestBranchOpenAfterSilence(t *testing.T) {
 	ds := stateData(func(d *dataset.Dataset) {
 		d.Branches = []dataset.BranchLife{branchLife("feature/kas-77", 60, 1, func(b *dataset.BranchLife) {
 			b.PushTimes = []time.Time{endAgo(60), endAgo(1)}
-			b.Pushes = 2
 		})}
 	})
 	if x := stateSignal(assessStates(t, ds, nil, History{}), StateBranchOpen); x != nil {

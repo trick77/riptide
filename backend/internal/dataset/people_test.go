@@ -145,7 +145,7 @@ func TestDatasetPersonsPRFromBotBranch(t *testing.T) {
 
 	ctx := context.Background()
 	sh, err := st.Shared(ctx, dataset.SharedParams{Team: team, From: t0, ClassEnds: []time.Time{days(10)}, Now: days(28),
-		States: true, ApprovalsFrom: t0, Automated: cfg.AutomatedAtRead, BotPrefixes: cfg.BotPrefixes()})
+		States: true, ApprovalsFrom: t0, BranchesFrom: t0, Automated: cfg.AutomatedAtRead, BotPrefixes: cfg.BotPrefixes()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,11 +265,8 @@ func TestDatasetPersonsPRFromBotBranchCodingTime(t *testing.T) {
 	s.exec(`UPDATE bitbucket_events SET automation_source = 'renovate'
 		WHERE event_type = 'repo:refs_changed' AND branch_name LIKE 'renovate/%'`)
 
-	d, err := st.Dataset(context.Background(), dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
+	d := readAlone(t, st, dataset.Params{Team: team, From: t0, To: days(10), ProductionStage: "prod",
 		Automated: cfg.AutomatedAtRead, BotPrefixes: cfg.BotPrefixes(), Now: days(28), CountsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
 	want := map[int64]time.Time{80: days(0.5), 81: days(2), 82: days(-10)}
 	for _, p := range d.PRs {
 		if w, ok := want[p.PRID]; ok && (p.Bot || !eqTime(p.FirstCommitAt, &w)) {

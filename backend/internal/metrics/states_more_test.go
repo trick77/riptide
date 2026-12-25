@@ -274,8 +274,8 @@ func TestUnapprovedNeedsReady(t *testing.T) {
 }
 
 func branchLife(name string, first, last float64, mod ...func(*dataset.BranchLife)) dataset.BranchLife {
-	b := dataset.BranchLife{Repo: "kasse/kasse-api", Project: "kasse", Branch: name, FirstAt: endAgo(first), LastAt: endAgo(last),
-		Pushes: 3, PushTimes: []time.Time{endAgo(first), endAgo((first + last) / 2), endAgo(last)}}
+	b := dataset.BranchLife{Repo: "kasse/kasse-api", Project: "kasse", Branch: name,
+		PushTimes: []time.Time{endAgo(first), endAgo((first + last) / 2), endAgo(last)}}
 	for _, m := range mod {
 		m(&b)
 	}

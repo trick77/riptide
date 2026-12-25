@@ -1,28 +1,20 @@
 package dataset_test
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/trick77/riptide/internal/dataset"
+	"github.com/trick77/riptide/internal/store"
 )
 
 // loadAt is load with the reader's now: a silence closing after the
 // window's end is found up to it.
-func loadAt(t *testing.T, s interface {
-	Dataset(context.Context, dataset.Params) (*dataset.Dataset, error)
-}, from, to, now time.Time) *dataset.Dataset {
+func loadAt(t *testing.T, st *store.Store, from, to, now time.Time) *dataset.Dataset {
 	t.Helper()
-	d, err := s.Dataset(context.Background(), dataset.Params{
-		Team: team, From: from, To: to, ProductionStage: "prod", Automated: automated(t), Now: now,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
+	return readAlone(t, st, dataset.Params{Team: team, From: from, To: to, ProductionStage: "prod", Automated: automated(t), Now: now})
 }
 
 // silences are a dataset's closed silences as "source from-to unseen", the

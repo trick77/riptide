@@ -19,7 +19,7 @@
 -- $1 team, $2 since, $3 the GitOps repos (sql/gitops.sql).
 WITH branches AS MATERIALIZED (
   SELECT e.repo_full_name, e.branch_name, min(e.occurred_at) AS first_at, max(e.occurred_at) AS last_at,
-         count(*) AS pushes, array_agg(e.occurred_at ORDER BY e.occurred_at) AS push_times,
+         array_agg(e.occurred_at ORDER BY e.occurred_at) AS push_times,
          (array_agg(e.commit_sha ORDER BY e.occurred_at DESC))[1] AS head_sha
   FROM bitbucket_events e
   WHERE e.team = $1 AND e.occurred_at >= $2
@@ -96,9 +96,6 @@ landed AS MATERIALIZED (
 SELECT w.repo_full_name AS repo,
        split_part(w.repo_full_name, '/', 1) AS project,
        w.branch_name AS branch,
-       w.first_at,
-       w.last_at,
-       w.pushes,
        w.push_times,
        w.pr_at,
        (SELECT t.since FROM targets t WHERE t.repo_full_name = w.repo_full_name AND t.target = w.branch_name)
