@@ -3259,13 +3259,12 @@ components:
           description: |
             Why the period is not measurable, the first that applies; null
             unless `quiet_reasons` holds not_measurable. `bitbucket`
-            Bitbucket never reported; `argocd` Argo CD did not report before
-            the period's end; `no_merged` no PR counted as merged work;
-            `no_release` none of the merged PRs reached production and
-            nothing went to production in the period; `to_prod` deploys went
-            to production, but no merged PR (libraries' aside) could be traced
-            to one. Merged PRs of libraries only are measurable
-            (`libraries_only`).
+            or `argocd` it did not report before the period's end;
+            `no_merged` no PR counted as merged work; `no_release` none of the
+            merged PRs reached production and nothing went to production in
+            the period, which Argo CD reported throughout; `to_prod` no merged
+            PR (libraries' aside) could be traced to a production deploy.
+            Merged PRs of libraries only are measurable (`libraries_only`).
         limited:
           type: boolean
           description: |
