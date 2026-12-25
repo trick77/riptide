@@ -215,10 +215,11 @@ void notifyCompleted(final Map args) {
 // ---------------------------------------------------------------------------
 void runWithEvents(final Map args, Closure body) {
 
-    notifyStarted(args)
     def preResult = currentBuild.result
     String resolvedStatus = 'FAILURE'
     try {
+        // Inside: aborted while STARTED is sent, the run still reports its end.
+        notifyStarted(args)
         body()
         resolvedStatus = currentBuild.currentResult ?: 'SUCCESS'
     } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException t) {
@@ -239,8 +240,9 @@ void runWithEvents(final Map args, Closure body) {
 }
 
 // ---------------------------------------------------------------------------
-// Internal: POST one event. Best-effort — catches everything, logs loudly,
-// returns normally. Caller is never aware of network errors.
+// Internal: POST one event. Best-effort — catches everything but an abort of
+// the build, logs loudly, returns normally. Caller is never aware of network
+// errors.
 //
 // Private helper: positional params, not a `Map args` — public methods
 // already validated their inputs and the helper has no other call sites.
@@ -254,6 +256,7 @@ private void postEventBestEffort(
 
     def url = stripTrailingSlash(collectorUrl) + "/webhooks/pipeline"
     def jsonBody = groovy.json.JsonOutput.toJson(body)
+    long sentAt = System.currentTimeMillis()
 
     try {
         // Hard wall-clock ceiling so a hung connection cannot drag the build.
@@ -278,8 +281,14 @@ private void postEventBestEffort(
             }
         }
     } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException e) {
-        // timeout() aborted us — collector did not respond in time.
-        // Do NOT rethrow; that would propagate the abort and fail the build.
+        // Our timeout() fires only after the full wait. Interrupted earlier,
+        // it was the user's abort or a timeout around the build: never
+        // swallow that.
+        if (System.currentTimeMillis() - sentAt < timeoutSeconds * 1000L) {
+            throw e
+        }
+        // The collector did not respond in time. Do NOT rethrow; that would
+        // propagate the abort and fail the build.
         warnRiptide("timeout", "no response in ${timeoutSeconds}s url=${url}")
     } catch (Throwable t) {
         // Connection refused, DNS failure, TLS error, plugin error, etc.

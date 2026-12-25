@@ -138,8 +138,8 @@ Requires the **HTTP Request** plugin and a `Secret text` credential named
 
 ```groovy
 // Notification is best-effort: a slow or unavailable riptide must
-// NEVER fail the build. We bound the call with `timeout`, swallow exceptions,
-// and accept any HTTP status (we just log it).
+// NEVER fail the build. We bound the call with `timeout`, swallow exceptions
+// (not an abort of the build), and accept any HTTP status (we just log it).
 def riptideNotify(String phase) {
     def started = currentBuild.startTimeInMillis
     def finished = System.currentTimeMillis()
@@ -199,8 +199,13 @@ def riptideNotify(String phase) {
             }
         }
     } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException e) {
-        // timeout() aborted us — riptide did not respond in time.
-        // Do NOT rethrow: that would propagate the abort and fail the build.
+        // Our timeout() fires only after its full 15 s. Interrupted earlier, it
+        // was the user's abort or a timeout around the build: pass it on.
+        if (System.currentTimeMillis() - finished < 15 * 1000L) {
+            throw e
+        }
+        // riptide did not respond in time. Do NOT rethrow: that would
+        // propagate the abort and fail the build.
         echo([
             '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!',
             '!! WARNING: RIPTIDE UNREACHABLE                             !!',
