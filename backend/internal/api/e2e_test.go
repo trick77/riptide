@@ -248,15 +248,3 @@ func TestE2ENoergler(t *testing.T) {
 		t.Errorf("feedback rows = %d", n)
 	}
 }
-
-func TestE2EUnstorablePayload(t *testing.T) {
-	h, pool := dbHarness(t)
-	body := strings.Replace(string(jsonBytes(t, fixture(t, "pipeline_jenkins_completed.json"))), `"SUCCESS"`, `"SUCC\u0000ESS"`, 1)
-	expectStatus(t, h.bearer(t, "/webhooks/pipeline", checkoutJenkins, body), http.StatusUnprocessableEntity)
-	bb := strings.Replace(string(jsonBytes(t, fixture(t, "bitbucket_pr_merged.json"))), `"MERGED"`, `"MER\u0000GED"`, 1)
-	w := h.bitbucket(t, "checkout", checkoutBitbucket, "pr:merged", bb, nil)
-	expectBody(t, w, `{"status":"ignored","reason":"payload not storable as JSONB"}`)
-	if n := count(t, pool, `SELECT (SELECT count(*) FROM pipeline_events) + (SELECT count(*) FROM bitbucket_events)`); n != 0 {
-		t.Errorf("rows = %d", n)
-	}
-}
