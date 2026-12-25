@@ -205,12 +205,20 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return &HTTPError{Status: resp.StatusCode, Body: string(data), URL: u}
 	}
-	if out != nil && len(bytes.TrimSpace(data)) > 0 {
-		return json.Unmarshal(data, out)
+	if out == nil {
+		return nil
+	}
+	// Cut off or empty, an answer says nothing: read as an empty list, status
+	// would call a hook missing and onboard would add a second one.
+	if err != nil {
+		return fmt.Errorf("read the answer: %w", err)
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("read the answer: %w", err)
 	}
 	return nil
 }
