@@ -206,8 +206,9 @@ riptide counts three things the query leaves out (owner's decisions,
 One row per stage with its PR count, p50 and p90. In the data it was measured
 on, the delivery side took about a day from first commit to intg and then
 waited close to two weeks for production, which a single lead-time number
-hides. Coding time starts at the oldest commit pushed to the branch, which a
-rebase resets.
+hides. Coding time starts at the oldest commit pushed to the branch during the
+PR's own life (a branch name is reused), which a rebase resets. Out: a draft
+never seen turning ready, and a bot's PR, an account declared since included.
 
 ```sql
 WITH non_human_identities AS (
@@ -251,11 +252,15 @@ prs AS (
          MAX(lower(payload->'pullRequest'->'fromRef'->>'displayId'))
              FILTER (WHERE event_type = 'pr:opened') AS source_branch,
          MAX(author) FILTER (WHERE event_type = 'pr:opened') AS pr_opener,
+         MAX(author_display_name) FILTER (WHERE event_type = 'pr:opened') AS pr_opener_name,
          BOOL_OR(is_automated) FILTER (WHERE event_type = 'pr:opened') AS flagged,
          COALESCE(lower(MAX(author) FILTER (WHERE event_type = 'pr:opened'))
                     IN (SELECT handle FROM people), false) AS by_person,
+         MIN(occurred_at) FILTER (WHERE event_type = 'pr:opened') AS opened_at,
+         -- a draft never seen turning ready has no ready_at: its opening is none
          COALESCE(MIN(occurred_at) FILTER (WHERE event_type = 'pr:ready_for_review'),
-                  MIN(occurred_at) FILTER (WHERE event_type = 'pr:opened')) AS ready_at,
+                  MIN(occurred_at) FILTER (WHERE event_type = 'pr:opened'
+                    AND COALESCE(payload->'pullRequest'->>'draft', 'false') = 'false')) AS ready_at,
          MIN(occurred_at) FILTER (WHERE event_type = 'pr:reviewer:approved') AS approved_at,
          MIN(occurred_at) FILTER (WHERE event_type = 'pr:merged') AS merged_at,
          MAX(payload->'pullRequest'->'properties'->'mergeCommit'->>'id')
@@ -267,13 +272,30 @@ prs AS (
 ),
 chain AS (
   SELECT p.*,
-         -- oldest commit pushed to the PR's branch; a rebase resets it
+         -- oldest commit pushed to the PR's branch during its own life; a
+         -- rebase resets it. A branch name is reused: only pushes after the
+         -- branch's earlier PR closed, up to this one being ready
          (SELECT to_timestamp(MIN((c->>'authorTimestamp')::bigint) / 1000.0)
             FROM bitbucket_events e
             CROSS JOIN LATERAL jsonb_array_elements(e.payload->'commits') c
            WHERE e.event_type = 'repo:refs_changed'
              AND e.repo_full_name = p.repo_full_name
-             AND e.branch_name = p.source_branch) AS first_commit_at,
+             AND e.branch_name = p.source_branch
+             AND e.occurred_at <= p.ready_at
+             AND e.occurred_at > COALESCE(
+                   (SELECT MAX(x.occurred_at)
+                      FROM bitbucket_events x
+                     WHERE x.repo_full_name = p.repo_full_name
+                       AND x.branch_name = p.source_branch
+                       AND x.event_type IN ('pr:merged', 'pr:declined', 'pr:deleted')
+                       AND x.pr_id <> p.pr_id
+                       -- earlier: closed or opened before this one opened
+                       AND (x.occurred_at < COALESCE(p.opened_at, p.ready_at)
+                            OR EXISTS (SELECT 1 FROM bitbucket_events o
+                                        WHERE o.repo_full_name = x.repo_full_name AND o.pr_id = x.pr_id
+                                          AND o.event_type = 'pr:opened'
+                                          AND o.occurred_at < COALESCE(p.opened_at, p.ready_at)))),
+                   '-infinity')) AS first_commit_at,
          -- same reviewer touch as the pickup-time query
          (SELECT MIN(e.occurred_at)
             FROM bitbucket_events e
@@ -295,6 +317,8 @@ chain AS (
            WHERE l.commit_sha = p.merge_commit AND l.environment = 'prod') AS prod_at
   FROM prs p
   WHERE NOT (COALESCE(p.flagged, false) AND NOT p.by_person)
+    AND NOT EXISTS (SELECT 1 FROM non_human_identities n
+                     WHERE n.handle IN (lower(p.pr_opener), lower(p.pr_opener_name)))
     AND p.merged_at IS NOT NULL AND p.ready_at IS NOT NULL
 ),
 stages AS (
@@ -390,6 +414,8 @@ pickup_start AS (
       )
     ) AS clock_start,
     MAX(author) FILTER (WHERE event_type = 'pr:opened') AS pr_opener,
+    MAX(author_display_name) FILTER (WHERE event_type = 'pr:opened') AS pr_opener_name,
+    COALESCE(BOOL_OR(is_automated) FILTER (WHERE event_type = 'pr:opened'), false) AS flagged,
     COALESCE(BOOL_OR(is_automated) FILTER (WHERE event_type = 'pr:opened')
                AND lower(MAX(author) FILTER (WHERE event_type = 'pr:opened'))
                    IN (SELECT handle FROM people), false) AS person_on_bot_branch
@@ -404,6 +430,13 @@ SELECT
 FROM bitbucket_events e
 JOIN pickup_start ps USING (repo_full_name, pr_id)
 WHERE ps.clock_start IS NOT NULL
+  -- a bot's PR is nobody's wait: flagged at ingest, or opened by an account
+  -- declared since
+  AND (NOT ps.flagged OR ps.person_on_bot_branch)
+  AND NOT EXISTS (
+        SELECT 1 FROM non_human_identities n
+         WHERE n.handle IN (lower(ps.pr_opener), lower(ps.pr_opener_name))
+      )
   AND e.event_type IN (
         'pr:comment:added',
         'pr:reviewer:approved',
