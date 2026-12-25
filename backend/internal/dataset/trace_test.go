@@ -413,6 +413,32 @@ func TestTraceResyncKeepsTheStart(t *testing.T) {
 	}
 }
 
+// An App's re-sync of old tags shipped nothing: another App's later deploy
+// of the image repository still is the last one, and a third App's first
+// deploy of it starts there. What landed before may have gone out with that
+// deploy: unresolved, never first on production with the third App.
+func TestTraceResyncKeepsAnotherAppsLastDeploy(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
+	// No run published 1.0 or 1.1: neither has a head.
+	s.deploy(team, "shop-a", "prod", sha("1"), "Succeeded", days(3), "reg/svc:1.0")
+	s.merged(shopAPI, 1, strings.Repeat("a1", 20), days(4))
+	s.deploy(team, "shop-b", "prod", sha("2"), "Succeeded", days(5), "reg/svc:1.1")
+	s.deploy(team, "shop-a", "prod", sha("1"), "Succeeded", days(5.5), "reg/svc:1.0")
+	s.merged(shopAPI, 2, strings.Repeat("a2", 20), days(6))
+	s.run(run{pipeline: "shop-api/master", runID: "2", status: "SUCCESS", commit: strings.Repeat("a2", 20),
+		buildType: "release", started: days(6).Add(10 * time.Minute), images: []string{"reg/svc:1.2"}})
+	s.deploy(team, "shop-c", "prod", sha("3"), "Succeeded", days(7), "reg/svc:1.2")
+	d := load(t, st, t0, days(28))
+	expectProd(t, d, shopAPI, map[int64]string{1: "-", 2: "168h0m0s/image~"})
+	rel := d.Traces[shopAPI].Releases
+	if len(rel) != 1 || rel[0].Resolved(days(4), "master") {
+		t.Errorf("releases = %+v, want shop-c's only, unresolved for #1", rel)
+	}
+}
+
 // PRs into develop, the trunk most PRs go into, reach master with the PR
 // that merges develop into it; a release built from master ships them.
 func TestTraceDevelopTrunk(t *testing.T) {

@@ -743,7 +743,9 @@ func buildTrace(in *traceInput, silences []Silence) *trace {
 					envHead[d.Environment][ir][repo] = h
 				}
 			}
-			envLast[d.Environment][ir] = s.at
+			// Forward only: a re-sync's set is as old as its first run, and
+			// another App may have run a later one since.
+			envLast[d.Environment][ir] = Later(envLast[d.Environment][ir], s.at)
 		}
 		ran[key] = true
 		if isRelease {
