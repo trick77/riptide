@@ -52,6 +52,12 @@ function nameText(
   return f.name;
 }
 
+// The run kind a build block's sentence is about: in every one of its keys
+// the first fact is of that kind. Undefined for a sentence about none.
+export function gistKind(m: Metrics, block: string): string | undefined {
+  return m.gists.find((x) => x.block === block)?.facts[0]?.name;
+}
+
 // The block's sentence, [[id]] in it the fact's previous value in the colour
 // of the backend's verdict; null for a block or a key the catalog does not
 // know, never its key.

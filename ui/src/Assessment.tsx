@@ -1682,6 +1682,11 @@ export function Assessment({
   const shown = useRef(key);
   useEffect(() => {
     shown.current = key;
+    // A failed load is over once its view is left: coming back asks anew,
+    // and until that answers nothing is known to have failed. Not cleared
+    // per request: a poll's failure plans the next poll, and a change to it
+    // while that one is out would plan another, which aborts it.
+    return () => setFailure(null);
   }, [key]);
 
   useEffect(() => {
