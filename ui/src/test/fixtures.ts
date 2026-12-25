@@ -13,6 +13,8 @@ import type {
   DeployDay,
   DeployFact,
   Facts,
+  Gist,
+  GistFact,
   KindHotspots,
   Metrics,
   PRFact,
@@ -947,6 +949,7 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       runs: 1,
     },
     trends: trends(n),
+    gists: gists(),
     repos: repoView(),
     ...o,
   };
@@ -1392,6 +1395,139 @@ export function analysisText(): AnalysisText {
   };
 }
 
+export const gistFact = (
+  id: string,
+  unit: GistFact["unit"],
+  value: number,
+  o: Partial<GistFact> = {},
+): GistFact => ({
+  id,
+  unit,
+  value,
+  prev: null,
+  verdict: "none",
+  name: "",
+  ...o,
+});
+
+// Every block's gist in the backend's order, each with its default sentence;
+// a block in `o` with another.
+export function gists(o: Record<string, Omit<Gist, "block">> = {}): Gist[] {
+  const f = gistFact;
+  const feature = { name: "feature" };
+  const all: Gist[] = [
+    {
+      block: "throughput",
+      key: "default",
+      facts: [
+        f("merged", "count", 41, { prev: 36, verdict: "same" }),
+        f("batch_size", "lines", 84, { prev: 190, verdict: "better" }),
+      ],
+    },
+    {
+      block: "repos",
+      key: "default",
+      facts: [
+        f("repos", "count", 9),
+        f("flagged", "count", 2),
+        f("repo_1", "", 0, { value: null, name: "kasse/kasse-api" }),
+        f("repo_2", "", 0, { value: null, name: "kasse/kasse-web" }),
+      ],
+    },
+    {
+      block: "flow",
+      key: "default",
+      facts: [
+        f("stage", "seconds", 187_200, {
+          prev: 104_400,
+          verdict: "worse",
+          name: "review",
+        }),
+      ],
+    },
+    {
+      block: "review",
+      key: "default",
+      facts: [
+        f("review_time", "seconds", 93_600, {
+          prev: 50_400,
+          verdict: "worse",
+        }),
+      ],
+    },
+    {
+      block: "open_prs",
+      key: "default",
+      facts: [
+        f("open", "count", 7),
+        f("long", "count", 2),
+        f("long_days", "days", 7),
+      ],
+    },
+    {
+      block: "build_duration",
+      key: "default",
+      facts: [
+        f("duration", "seconds", 540, feature),
+        f("slowest", "seconds", 1_260, { name: "kasse/kasse-batch" }),
+        f("slower", "count", 1),
+        f("compared", "count", 6),
+      ],
+    },
+    {
+      block: "build_agents",
+      key: "default",
+      facts: [
+        f("wait", "seconds", 45, feature),
+        f("duration", "seconds", 540, feature),
+        f("runs", "count", 320),
+      ],
+    },
+    {
+      block: "build_hotspots",
+      key: "default",
+      facts: [
+        f("hotspots", "count", 2, feature),
+        f("failed_time", "share", 0.64, feature),
+      ],
+    },
+    {
+      block: "deploys",
+      key: "default",
+      facts: [
+        f("deploys", "count", 23, { name: "prod" }),
+        f("releases", "count", 19),
+      ],
+    },
+    {
+      block: "mix",
+      key: "default",
+      facts: [
+        f("share_1", "share", 0.61, { name: "feature" }),
+        f("share_2", "share", 0.27, { name: "bugfix" }),
+        f("share_3", "share", 0.12, { name: "other" }),
+      ],
+    },
+    {
+      block: "costs",
+      key: "default",
+      facts: [f("total", "usd", 212.4), f("per_pr", "usd", 4.85)],
+    },
+    {
+      block: "facts",
+      key: "default",
+      facts: [
+        f("prs", "count", 52),
+        f("runs", "count", 1_310),
+        f("deploys", "count", 23),
+      ],
+    },
+  ];
+  return all.map((g) =>
+    Object.hasOwn(o, g.block) ? { block: g.block, ...o[g.block] } : g,
+  );
+}
+
 // The status /api/analysis answers: no model, the assessment alone, unless
 // overridden.
 export function analysisStatus(
@@ -1404,8 +1540,10 @@ export function analysisStatus(
     outdated: false,
     assessment: assessment(),
     // As the backend lays out assessment() without an analysis: both focus
-    // repos (their signals covered), the team-wide signals left as cards.
+    // repos (their signals covered), the team-wide signals left as cards. No
+    // blocks: a test that wants a fold open names it.
     layout: {
+      blocks: [],
       focus: [
         { repo: "kasse/kasse-api", lever: "walk_prs", tab: "prs" },
         { repo: "kasse/kasse-web", lever: "inspect_build_log", tab: "runs" },
@@ -1451,6 +1589,7 @@ export function analysedStatus(
     // As the backend lays out analysisText(): what it words, the agent wait
     // spotted without words.
     layout: {
+      blocks: [],
       focus: [
         { repo: "kasse/kasse-api", lever: "walk_prs", tab: "prs" },
         { repo: "kasse/kasse-web", lever: "inspect_build_log", tab: "runs" },

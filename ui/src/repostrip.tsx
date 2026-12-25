@@ -258,7 +258,7 @@ export function RepoStrip({
               x2={typical}
               y1={top + 2}
               y2={axisY - 2}
-              stroke="var(--color-accent-strong)"
+              stroke="var(--color-ink-dim)"
               strokeWidth="1.5"
             />
             <text
@@ -266,7 +266,7 @@ export function RepoStrip({
               y={top - 5}
               textAnchor={typicalAnchor}
               fontSize="9.5"
-              fill="var(--color-accent-strong)"
+              fill="var(--color-ink-dim)"
             >
               {t("repos.typicalMark")}
             </text>

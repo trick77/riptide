@@ -1,6 +1,5 @@
 // How much the team finishes and in what portions: the people's merged PRs
-// per week (flow velocity) and their size (batch size). The two tiles stand
-// in the overview, the weeks in the flow section right below it.
+// per week (flow velocity) and their size (batch size).
 
 import { useTranslation } from "react-i18next";
 import type { Metrics } from "./api";

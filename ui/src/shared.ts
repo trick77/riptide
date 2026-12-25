@@ -1,12 +1,40 @@
-// Bits more than one view draws the same: the heading separator, what an
-// open PR waits on, the table classes.
+// Bits more than one view draws the same: the heading separator, the names
+// of the way's sections, what an open PR waits on, the table classes.
 
-import type { PRWaiting } from "./api";
+import type { TFunction } from "i18next";
+import type { LeadChain, PRWaiting, StageKey } from "./api";
+import { stage } from "./format";
 
 // A middot between parts of a heading or title, an en space either side:
 // plain spaces read cramped (user). A literal U+2002 trips eslint.
 const EN = String.fromCharCode(0x2002);
 export const SEP = `${EN}·${EN}`;
+
+export function stageNames(
+  t: TFunction,
+  c: LeadChain,
+  prod: string,
+): Record<StageKey, [string, string]> {
+  const pre = c.pre_environment && stage(c.pre_environment);
+  return {
+    coding: [t("flow.stage.coding"), t("flow.stage.codingDesc")],
+    review: [t("flow.stage.review"), t("flow.stage.reviewDesc")],
+    merge: [t("flow.stage.merge"), t("flow.stage.mergeDesc")],
+    to_pre: [
+      t("flow.stage.toPre", { pre }),
+      t("flow.stage.toPreDesc", { pre }),
+    ],
+    to_prod: [
+      // Named by where the change lies: on the stage before, or merged.
+      pre
+        ? t("flow.stage.toProdPre", { pre, prod })
+        : t("flow.stage.toProd", { prod }),
+      pre
+        ? t("flow.stage.toProdDescPre", { pre, prod })
+        : t("flow.stage.toProdDesc", { prod }),
+    ],
+  };
+}
 
 // What an open PR waits on, in the order of the wait chain: the author's,
 // then the reviewers', then the merge; the draft last.
@@ -30,6 +58,6 @@ export const WAIT_FILL: Record<PRWaiting, { bar: string; swatch: string }> = {
 };
 
 export const TABLE_HEAD =
-  "border-b border-border pb-2 text-[11px] font-medium tracking-[.12em] text-muted uppercase";
+  "border-b border-border pb-2 text-[12.5px] font-medium text-muted";
 export const TABLE_CELL =
   "border-b border-border-soft py-2 text-[13.5px] tabular-nums";

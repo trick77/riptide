@@ -7,14 +7,16 @@ import type {
   DeployFact,
   Facts as FactsData,
   JiraRef,
+  Metrics,
   PRFact,
   RunFact,
 } from "./api";
 import { ciWord, dateTime, dur, shortImage, shortSha, stage } from "./format";
+import { gistText } from "./gist";
 import terms from "./i18n/terms.json";
 import { TABLE_HEAD } from "./shared";
 import type { Tab } from "./state";
-import { Mono, Pill, SectionHead, type Tone } from "./ui";
+import { Fold, Mono, Pill, type Tone } from "./ui";
 
 // The words of states, classes, types and run outcomes are in
 // i18n/terms.json: the backend searches them too, in both languages (the
@@ -215,6 +217,7 @@ function Table({
 // The data section: the search, which filters only these tables, then the
 // tables once the facts are in.
 export function Facts({
+  m,
   facts,
   failed,
   q,
@@ -223,6 +226,7 @@ export function Facts({
   tab,
   onTab,
 }: {
+  m: Metrics;
   facts: FactsData | null;
   // The facts did not load; the page's alert says why.
   failed: boolean;
@@ -235,28 +239,35 @@ export function Facts({
 }) {
   const { t } = useTranslation();
   return (
-    <section id="daten" aria-labelledby="h-daten" className="mt-10">
-      <SectionHead id="h-daten" title={t("facts.title")} />
-      <div className="no-print mb-3 max-w-[480px]">
-        <label htmlFor="search" className="sr-only">
-          {t("facts.searchLabel")}
-        </label>
-        <input
-          id="search"
-          type="search"
-          value={input}
-          onChange={(e) => onInput(e.target.value)}
-          placeholder={t("facts.placeholder")}
-          className="box-border h-9 w-full rounded-ui-sm border border-border bg-bg px-3 text-[13.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent-strong"
-        />
-      </div>
-      {facts ? (
-        <FactsTables facts={facts} q={q} tab={tab} onTab={onTab} />
-      ) : failed ? (
-        <p className="m-0 text-[13.5px] text-muted">{t("facts.failed")}</p>
-      ) : (
-        <div aria-busy="true" className="skeleton h-40 rounded-ui-lg" />
-      )}
+    <section id="daten" aria-labelledby="h-daten">
+      <Fold
+        block="facts"
+        section
+        id="h-daten"
+        name={t("facts.title")}
+        gist={gistText(m, t, "facts")}
+      >
+        <div className="no-print mb-3 max-w-[480px]">
+          <label htmlFor="search" className="sr-only">
+            {t("facts.searchLabel")}
+          </label>
+          <input
+            id="search"
+            type="search"
+            value={input}
+            onChange={(e) => onInput(e.target.value)}
+            placeholder={t("facts.placeholder")}
+            className="box-border h-9 w-full rounded-ui-sm border border-border bg-bg px-3 text-[13.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent-strong"
+          />
+        </div>
+        {facts ? (
+          <FactsTables facts={facts} q={q} tab={tab} onTab={onTab} />
+        ) : failed ? (
+          <p className="m-0 text-[13.5px] text-muted">{t("facts.failed")}</p>
+        ) : (
+          <div aria-busy="true" className="skeleton h-40 rounded-ui-lg" />
+        )}
+      </Fold>
     </section>
   );
 }
@@ -471,7 +482,7 @@ function FactsTables({
   }
 
   return (
-    <div className="rounded-ui-lg border border-border bg-panel px-[18px] pt-3.5 pb-2">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
           role="tablist"

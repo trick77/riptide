@@ -680,17 +680,21 @@ function StateUnits({
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const shown = all ? c.units : c.worst;
-  if (shown.length === 0) return null;
+  if (c.worst.length === 0) return null;
   const tab = c.facts === "" ? null : c.facts;
+  const id = (u: StateUnitData) => `${u.name}|${u.week?.kw ?? ""}`;
+  const worst = new Set(c.worst.map(id));
   return (
     <ul className="m-0 grid list-none gap-1 p-0">
-      {shown.map((u) => {
+      {c.units.map((u) => {
         const q = tab && u.query ? u.query : null;
         return (
           <li
-            key={`${u.name}|${u.week?.kw ?? ""}`}
-            className="leading-snug break-words"
+            key={id(u)}
+            className={`leading-snug break-words ${
+              // Paper has no button to show the rest.
+              all || worst.has(id(u)) ? "" : "hidden print:list-item"
+            }`}
           >
             {u.name &&
               (tab && q ? (
@@ -1072,7 +1076,8 @@ function Group({
         </h4>
         {sub && <span className="text-[13px] text-muted">{sub}</span>}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-3">
+      {/* Equal heights while every card is closed; an open one grows alone. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-3 has-[details[open]]:items-start">
         {children}
       </div>
     </section>
@@ -1217,7 +1222,7 @@ function Panel({
     ...w.cards.map((c) => [c.retro, c.title] as const),
   ].filter((x): x is readonly [string, string] => x[0] != null);
 
-  const copy = () => {
+  const copy = async () => {
     // Team and product in the head: copies of several tabs end up on one
     // board.
     const scope = m.product ?? t("page.allProducts");
@@ -1228,10 +1233,12 @@ function Panel({
       ...(w.question ? [`- ${w.question}`] : []),
     ];
     try {
-      void navigator.clipboard?.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(lines.join("\n"));
       setCopied(true);
     } catch {
-      // no clipboard (an insecure origin): nothing to copy to
+      // No clipboard (an insecure origin) or a refusal: nothing was copied,
+      // whatever an earlier click said.
+      setCopied(false);
     }
   };
 
@@ -1531,7 +1538,7 @@ function Panel({
             </ol>
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Button look="primary" onClick={copy}>
+            <Button look="primary" onClick={() => void copy()}>
               <svg
                 aria-hidden="true"
                 width="15"
@@ -1633,10 +1640,14 @@ export function Assessment({
   query,
   m,
   onFacts,
+  onBlocks,
 }: {
   query: Query;
   m: Metrics;
   onFacts: OnFacts;
+  // The blocks the view's findings point into, once its status is in; none
+  // when it did not load.
+  onBlocks: (blocks: readonly string[]) => void;
 }) {
   const { team, weeks, product } = query;
   const key = `${team}|${weeks}|${product ?? ""}`;
@@ -1709,6 +1720,14 @@ export function Assessment({
   }, [team, weeks, product, tick]);
 
   const current = st?.key === key ? st.data : null;
+  // Only the shown view's: until it answers, the page keeps the last view's
+  // blocks, so a period switch does not shut and reopen them.
+  const blocks = current?.layout.blocks;
+  const failed = failure?.key === key;
+  useEffect(() => {
+    if (blocks) onBlocks(blocks);
+    else if (failed) onBlocks([]);
+  }, [blocks, failed, onBlocks]);
   const running = current?.running ?? false;
   // Every answer, or a failed poll (a 502 mid-run), schedules the next
   // look while a run is under way: one lost poll must not stop the page.

@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type {
@@ -21,6 +22,7 @@ import { DayCalendar } from "./calendar";
 import { Costs } from "./Costs";
 import { ciHours, dur, fullDate, num } from "./format";
 import { Flow } from "./Flow";
+import { FoldsContext } from "./folds";
 import { stepLook } from "./heatmap";
 import { initialLanguage } from "./i18n";
 import { keepLabels } from "./marimekko";
@@ -124,6 +126,19 @@ const metricsCalls = (calls: string[]) =>
   calls.filter((c) => c.startsWith("/api/metrics"));
 const factsCalls = (calls: string[]) =>
   calls.filter((c) => c.startsWith("/api/facts"));
+
+// A block's fold, open or closed.
+const fold = (block: string) =>
+  document.querySelector<HTMLDetailsElement>(`details[data-fold="${block}"]`)!;
+
+// A page with every fold open, around a section rendered alone.
+function Unfolded({ children }: { children: ReactNode }) {
+  return (
+    <FoldsContext value={{ isOpen: () => true, set: () => {} }}>
+      {children}
+    </FoldsContext>
+  );
+}
 
 // The one disclosure of that name in el, opened as a reader does.
 function disclosure(el: HTMLElement, name: string) {
@@ -1504,14 +1519,16 @@ describe("App", () => {
       ),
     ).toBeInTheDocument();
     // The rest behind "1 mehr anzeigen", the backend's list as sent.
-    expect(red.queryByText("tools")).toBeNull();
+    // On paper, without a button to press, it is there from the start.
+    const rest = red.getByText("tools").closest("li")!;
+    expect(rest).toHaveClass("hidden", "print:list-item");
     fireEvent.click(red.getByRole("button", { name: "1 mehr anzeigen" }));
-    expect(red.getByText("tools")).toBeInTheDocument();
+    expect(rest).not.toHaveClass("hidden");
     expect(
       red.getByText(/^letztes Release vor 29\.5 Tagen/),
     ).toBeInTheDocument();
     fireEvent.click(red.getByRole("button", { name: "weniger zeigen" }));
-    expect(red.queryByText("tools")).toBeNull();
+    expect(rest).toHaveClass("hidden");
     // The team's worsening the state speaks for, as a line of its own.
     expect(
       red.getByText(
@@ -1671,6 +1688,7 @@ describe("App", () => {
         /^## Retro-Input riptide\u2002·\u2002team-a\u2002·\u2002Alle Projekte\u2002·\u2002KW /,
       ),
     );
+    expect(await p.findByText("kopiert")).toBeInTheDocument();
   });
 
   it("colours a jam's waits as the open PRs chart does", async () => {
@@ -1743,6 +1761,7 @@ describe("App", () => {
             focus: [],
             cards: [],
             also: [],
+            blocks: [],
             tally: { good: 0, done: 0, bad: 0, hint: 0, limit: 0, talk: 0 },
           },
         });
@@ -1877,6 +1896,7 @@ describe("App", () => {
             focus: [],
             cards: base.layout.cards.filter((c) => c.column !== "bad"),
             also: [],
+            blocks: [],
             tally: { good: 1, done: 1, bad: 0, hint: 0, limit: 0, talk: 0 },
           },
         });
@@ -1930,8 +1950,8 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Einschätzung" });
     fireEvent.click(screen.getByRole("button", { name: "12 Wochen" }));
-    // In the page's scope and the header's view alike.
-    expect(await screen.findAllByText(/KW 35–46/)).toHaveLength(2);
+    // In the page's scope, the header's view and over the builds' weeks.
+    expect(await screen.findAllByText(/KW 35–46/)).toHaveLength(3);
     expect(metricsCalls(calls).at(-1)).toMatch(/weeks=12/);
     fireEvent.change(screen.getByLabelText("Team"), {
       target: { value: "team-b" },
@@ -2291,7 +2311,9 @@ describe("App", () => {
         .map((c) => c.dataset.repo),
     ).toEqual(["kasse/slow-api", "kasse/flaky-api", "kasse/new-api"]);
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Builds ansehen →" })[1],
+      within(fold("build_hotspots")).getAllByRole("button", {
+        name: "Builds ansehen →",
+      })[1],
     );
     expect(window.location.search).toBe("?q=kasse%2Fslow-api&tab=runs");
     // Stuck together across repos: the agents, said once.
@@ -2317,15 +2339,15 @@ describe("App", () => {
       screen.getByText(/1 Ausreisser \(32\.0 h\) nicht in Dauer und CI-Zeit/),
     ).toBeInTheDocument();
     expect(screen.getByText("#7")).toBeInTheDocument();
-    // The agent wait, beside the duration, only where runs report it.
-    expect(screen.getByTitle(/^Typischer Wert über 4 von /)).toHaveTextContent(
-      "davon typisch 7 min Warten auf einen Build-Agent, 3 min Bauen",
-    );
-    // In the build section; the assessment's agent-wait card is its own.
-    const build = document.getElementById("build")!;
+    // The agent wait, only of the kinds whose runs report it.
+    const agents = within(fold("build_agents"));
     expect(
-      within(build).getAllByText(/Warten auf einen Build-Agent/),
+      agents.getAllByText(
+        "Typisch 7 min Warten auf einen Build-Agent, 3 min Bauen",
+      ),
     ).toHaveLength(1);
+    expect(agents.getAllByRole("listitem")).toHaveLength(1);
+    expect(agents.getByText(/^Typischer Wert über 4 von /)).toBeInTheDocument();
     expect(
       screen.getByText("#7").parentElement?.parentElement,
     ).toHaveTextContent("20.0 h");
@@ -2396,7 +2418,9 @@ describe("App", () => {
       ),
     ).toHaveTextContent("–");
     // In the backend's order, its link last.
-    const links = screen.getAllByRole("button", { name: "Builds ansehen →" });
+    const links = within(fold("build_duration")).getAllByRole("button", {
+      name: "Builds ansehen →",
+    });
     fireEvent.click(links[links.length - 1]);
     expect(window.location.search).toBe("?q=kasse%2Fmono&tab=runs");
   });
@@ -2784,8 +2808,16 @@ describe("App", () => {
     );
     expect(spark.closest(".md\\:col-span-2")).not.toBeNull();
     expect(screen.queryByText(/kein Build erkannt/)).toBeNull();
-    // the cards in the backend's order, before the hotspots' kind buttons
-    const names = screen
+    // leading the section too, in the card that stays open
+    expect(
+      screen
+        .getByRole("img", {
+          name: /^Feature- und Bugfix-Builds: Anteil erfolgreicher Builds pro Woche/,
+        })
+        .closest("details[data-fold]"),
+    ).toBeNull();
+    // the cards in the backend's order, before the list's kind buttons
+    const names = within(fold("build_duration"))
       .getAllByText(
         /^(Feature- und Bugfix-Builds|Default-Branch-Builds|Releases)$/,
       )
@@ -3132,10 +3164,9 @@ describe("open PRs", () => {
         .getAllByTestId("mekko-col")
         .map((c) => c.getAttribute("aria-label")?.split(":")[0]),
     ).toEqual(["kasse/kasse-api", "portal/portal-web"]);
-    // (The flow's per-repo list of PRs to production, folded, apart.)
-    const rows = screen
-      .getAllByText(/^(kasse\/kasse-api|portal\/portal-web)$/)
-      .filter((r) => !r.closest("details"));
+    const rows = within(fold("open_prs")).getAllByText(
+      /^(kasse\/kasse-api|portal\/portal-web)$/,
+    );
     expect(rows.map((r) => r.textContent)).toEqual([
       "kasse/kasse-api",
       "portal/portal-web",
@@ -3600,7 +3631,7 @@ describe("flow", () => {
     expect(
       screen.queryByRole("img", { name: /Anteil an der Zeit/ }),
     ).toBeNull();
-    expect(screen.queryByText(/der Zeit$/)).toBeNull();
+    expect(screen.queryByText(/% der Zeit$/)).toBeNull();
     expect(screen.queryByText(/Der Hebel liegt/)).toBeNull();
   });
 
@@ -3910,6 +3941,7 @@ describe("strip", () => {
           },
         }}
       />,
+      { wrapper: Unfolded },
     );
     const rows = screen.getAllByTestId("strip-row");
     // freq, lead, lead to intg, deploy success, review, within a day, PR
@@ -4009,6 +4041,7 @@ describe("strip", () => {
           },
         }}
       />,
+      { wrapper: Unfolded },
     );
     const rows = screen.getAllByTestId("strip-row");
     expect(rows).toHaveLength(10);
@@ -4029,6 +4062,7 @@ describe("strip", () => {
           },
         }}
       />,
+      { wrapper: Unfolded },
     );
     const freq = screen.getAllByTestId("strip-row")[0];
     expect(within(freq).getByText("Argo CD liefert keine Daten")).toBeVisible();
@@ -4051,6 +4085,7 @@ describe("strip", () => {
           },
         }}
       />,
+      { wrapper: Unfolded },
     );
     expect(screen.getByText("noergler liefert keine Daten")).toBeVisible();
     expect(screen.queryByText(/Argo CD liefert/)).toBeNull();
@@ -4374,6 +4409,7 @@ describe("limits", () => {
         focus: [],
         cards: [],
         also: [],
+        blocks: [],
         tally: { good: 0, done: 0, bad: 0, hint: 0, limit: 0, talk: 0 },
       },
     });

@@ -2,27 +2,12 @@
 // only, through the generated utilities.
 
 import type { TFunction } from "i18next";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import type { Change } from "./api";
+import { FoldsContext } from "./folds";
 import { dateTime, fullDate } from "./format";
 import { type UiLanguage, setLanguage } from "./i18n";
-
-export function Eyebrow({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`text-[11px] font-medium tracking-[.12em] text-muted uppercase ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
 
 // The three looks of an action. The accent means "you can act here" and
 // nothing else: primary is the one thing to do in its place, go jumps to the
@@ -77,8 +62,98 @@ export function Disclosure({
   );
 }
 
+// A block of the page folded to one row: its name, its gist in a sentence,
+// and the word to open it; the block below. Open or not is the page's
+// (FoldsContext), kept by block. The toggle event reports what the browser
+// did on its own too (a search in the page opens what it finds).
+export function Fold({
+  block,
+  name,
+  id,
+  gist,
+  section = false,
+  className = "",
+  children,
+}: {
+  block: string;
+  name: string;
+  // The heading's id, for a section labelled by it.
+  id?: string;
+  gist?: ReactNode;
+  // A whole section in one fold: named in the sections' serif.
+  section?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const folds = useContext(FoldsContext);
+  const open = folds.isOpen(block);
+  return (
+    <details
+      data-fold={block}
+      open={open}
+      onToggle={(e) => {
+        if (e.currentTarget.open !== open)
+          folds.set(block, e.currentTarget.open);
+      }}
+      className={`min-w-0 rounded-ui-lg border border-border bg-panel ${className}`}
+    >
+      <summary className="grid cursor-pointer list-none grid-cols-[210px_minmax(0,1fr)_auto] items-baseline gap-x-4 rounded-ui-lg px-5 py-3.5 hover:bg-active [&::-webkit-details-marker]:hidden">
+        <h4
+          id={id}
+          className={`m-0 text-ink ${section ? "font-serif text-[19px] leading-tight font-medium" : "text-[15px] font-medium"} ${gist ? "" : "col-span-2"}`}
+        >
+          {name}
+        </h4>
+        {gist && (
+          <span className="text-[14px] text-ink-dim" data-testid="gist">
+            {gist}
+          </span>
+        )}
+        {/* The summary itself says open or closed to a screen reader. As
+            wide for either word: the sentence beside it keeps its lines. */}
+        <span
+          aria-hidden="true"
+          className="no-print min-w-16 text-right text-[13px] text-muted"
+        >
+          {open ? t("fold.close") : t("fold.open")}
+        </span>
+      </summary>
+      <div className="min-w-0 px-5 pt-2 pb-5">{children}</div>
+    </details>
+  );
+}
+
+// One of several parts inside a fold: apart by space, not by a box in the
+// box.
+export function Part({ children }: { children: ReactNode }) {
+  return <div className="mt-8 min-w-0 first:mt-0">{children}</div>;
+}
+
 // A framework a section maps to, and the metric of it.
 export type Framework = [name: string, metric: string];
+
+function Frameworks({ list }: { list: Framework[] }) {
+  const { t } = useTranslation();
+  return (
+    <ul
+      aria-label={t("frameworksLabel")}
+      className="m-0 mt-3 flex list-none flex-wrap gap-1.5 p-0"
+    >
+      {list.map(([name, metric]) => (
+        <li key={name + metric}>
+          <a
+            href="#frameworks"
+            className="inline-block rounded-md border border-elevated-border px-2 py-px text-[11.5px] text-ink-dim no-underline hover:bg-active"
+          >
+            <span className="mr-1 font-medium text-muted">{name}</span>
+            {metric}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function SectionHead({
   id,
@@ -92,7 +167,6 @@ export function SectionHead({
   lead?: ReactNode;
   frameworks?: Framework[];
 }) {
-  const { t } = useTranslation();
   return (
     <div className="mb-[18px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5">
@@ -106,37 +180,31 @@ export function SectionHead({
           <p className="m-0 max-w-[62ch] text-[14px] text-muted">{lead}</p>
         )}
       </div>
-      {frameworks && (
-        <ul
-          aria-label={t("frameworksLabel")}
-          className="m-0 mt-3 flex list-none flex-wrap gap-1.5 p-0"
-        >
-          {frameworks.map(([name, metric]) => (
-            <li key={name + metric}>
-              <a
-                href="#frameworks"
-                className="inline-block rounded-md border border-elevated-border px-2 py-px text-[11.5px] text-ink-dim no-underline hover:bg-active"
-              >
-                <span className="mr-1 font-medium text-muted">{name}</span>
-                {metric}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      {frameworks && <Frameworks list={frameworks} />}
     </div>
   );
 }
 
-// A block's head inside a section: its title, and a line of legend where
-// the block needs one.
-export function SubHead({ title, text }: { title: string; text?: string }) {
+// The head inside a fold: the question the block answers, how to read it,
+// and the frameworks it maps to.
+export function FoldHead({
+  title,
+  text,
+  frameworks,
+}: {
+  title: string;
+  text?: string;
+  frameworks?: Framework[];
+}) {
   return (
-    <div className="mt-7 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-      <h4 className="m-0 font-serif text-[19px] font-medium text-ink">
+    <div className="mb-5">
+      <h5 className="m-0 font-serif text-[17px] font-medium text-ink">
         {title}
-      </h4>
-      {text && <span className="text-[13px] text-muted">{text}</span>}
+      </h5>
+      {text && (
+        <p className="m-0 mt-0.5 max-w-[90ch] text-[13px] text-muted">{text}</p>
+      )}
+      {frameworks && <Frameworks list={frameworks} />}
     </div>
   );
 }
@@ -150,7 +218,7 @@ export const VERDICT_TONE: Record<Exclude<Change["verdict"], "none">, Tone> = {
   same: "none",
 };
 
-const VERDICT_INK: Record<Change["verdict"], string> = {
+export const VERDICT_INK: Record<Change["verdict"], string> = {
   better: "text-online",
   worse: "text-danger-ink",
   same: "text-muted",
@@ -380,7 +448,7 @@ export type TileProps = {
 
 // A tile's verdict: the pill and the previous value, or why there is no
 // comparison. A number without a better way shows its previous value alone.
-function Verdict({ change, format }: CompareProps) {
+export function Verdict({ change, format }: CompareProps) {
   const { t } = useTranslation();
   if (change.prev == null)
     return change.reason === "undirected" ? null : (

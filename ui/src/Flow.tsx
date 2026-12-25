@@ -4,51 +4,26 @@
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { LeadChain, Metrics, StageKey, TraceReason } from "./api";
+import type { Metrics, TraceReason } from "./api";
 import { GroupedBars } from "./charts";
 import { dateTime, dur, durParts, fullDate, num, pct, stage } from "./format";
+import { gistText } from "./gist";
 import { OpenPRs } from "./OpenPRs";
 import { StageRidge } from "./ridgeline";
-import { TABLE_HEAD } from "./shared";
+import { stageNames, TABLE_HEAD } from "./shared";
 import { spreadOf, StripBlock } from "./repostrip";
 import type { Tab } from "./state";
-import { TrendCard } from "./trends";
 import {
   Card,
   CardHead,
   Compare,
   Delta,
   Direction,
+  Fold,
   SectionHead,
   Tile,
   type Why,
 } from "./ui";
-
-export function stageNames(
-  t: TFunction,
-  c: LeadChain,
-  prod: string,
-): Record<StageKey, [string, string]> {
-  const pre = c.pre_environment && stage(c.pre_environment);
-  return {
-    coding: [t("flow.stage.coding"), t("flow.stage.codingDesc")],
-    review: [t("flow.stage.review"), t("flow.stage.reviewDesc")],
-    merge: [t("flow.stage.merge"), t("flow.stage.mergeDesc")],
-    to_pre: [
-      t("flow.stage.toPre", { pre }),
-      t("flow.stage.toPreDesc", { pre }),
-    ],
-    to_prod: [
-      // Named by where the change lies: on the stage before, or merged.
-      pre
-        ? t("flow.stage.toProdPre", { pre, prod })
-        : t("flow.stage.toProd", { prod }),
-      pre
-        ? t("flow.stage.toProdDescPre", { pre, prod })
-        : t("flow.stage.toProdDesc", { prod }),
-    ],
-  };
-}
 
 // Wording of the backend's cycle-time buckets by upper bound in seconds;
 // a bound without one says so plainly rather than mislabel a count.
@@ -135,8 +110,12 @@ function Chain({ m }: { m: Metrics }) {
                 <div
                   key={s.key}
                   title={`${names[s.key][0]}: ${dur(s.p50)}, ${pct(s.share)}`}
-                  className={`flex h-8 min-w-[4px] items-center overflow-hidden px-2 text-xs whitespace-nowrap text-ink first:rounded-l-md last:rounded-r-md ${
-                    s.hot ? "bg-accent-fill" : i % 2 ? "bg-ink-3" : "bg-other"
+                  className={`flex h-8 min-w-[4px] items-center overflow-hidden px-2 text-xs whitespace-nowrap first:rounded-l-md last:rounded-r-md ${
+                    s.hot
+                      ? "bg-muted font-medium text-bg"
+                      : i % 2
+                        ? "bg-ink-3"
+                        : "bg-other"
                   }`}
                   style={{ flex: `${Math.max(s.share ?? 0, 0.004)} 1 0` }}
                 >
@@ -154,9 +133,7 @@ function Chain({ m }: { m: Metrics }) {
               <li
                 key={s.key}
                 className={`min-w-0 rounded-ui border px-3 py-2.5 ${
-                  s.hot
-                    ? "border-accent-fill bg-accent/10"
-                    : "border-border-soft"
+                  s.hot ? "border-muted bg-active" : "border-border-soft"
                 }`}
               >
                 <div className="text-[13.5px] text-ink">{names[s.key][0]}</div>
@@ -184,8 +161,8 @@ function Chain({ m }: { m: Metrics }) {
             ))}
           </ol>
           {hot && (
-            <div className="mt-3 rounded-ui border border-accent-dim bg-accent/10 px-3.5 py-2.5 text-[13.5px] text-ink-dim">
-              <span className="font-medium text-accent-strong">
+            <div className="mt-3 rounded-ui border border-border bg-active px-3.5 py-2.5 text-[13.5px] text-ink-dim">
+              <span className="font-medium text-ink">
                 {t("flow.hot", { name: names[hot.key][0] })}
               </span>
               {t("flow.hotRest", { share: pct(hot.share), prod })}
@@ -417,11 +394,11 @@ export function Flow({ m, onFacts }: Props) {
   };
 
   return (
-    <section id="fluss" aria-labelledby="h-fluss" className="mt-10">
+    <section id="fluss" aria-labelledby="h-fluss" className="mt-[72px]">
       <SectionHead
         id="h-fluss"
         title={t("flow.title")}
-        lead={t("flow.lead")}
+        lead={gistText(m, t, "flow") ?? t("flow.lead")}
         frameworks={[
           ["DORA", t("flow.fwLeadTime")],
           ["Flow", "Flow efficiency"],
@@ -429,7 +406,6 @@ export function Flow({ m, onFacts }: Props) {
           ["SPACE", "Efficiency & flow"],
         ]}
       />
-      <TrendCard m={m} />
       <Chain m={m} />
       <StageRidge
         chain={m.lead_chain}
@@ -437,7 +413,12 @@ export function Flow({ m, onFacts }: Props) {
       />
 
       <div id="review">
-        <Card className="mt-3">
+        <Fold
+          block="review"
+          className="mt-3"
+          name={t("fold.name.review")}
+          gist={gistText(m, t, "review")}
+        >
           <CardHead title={t("flow.reviewTitle")} />
           <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3">
             <Tile
@@ -533,7 +514,7 @@ export function Flow({ m, onFacts }: Props) {
               onRepo={(repo) => onFacts("prs", repo)}
             />
           </div>
-        </Card>
+        </Fold>
       </div>
 
       <OpenPRs m={m} why={whys.open} onFacts={onFacts} />

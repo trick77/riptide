@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Metrics, WaitingCounts } from "./api";
 import { dateTime, dur, num } from "./format";
+import { gistText } from "./gist";
 import {
   Breakable,
   guessLabels,
@@ -16,7 +17,7 @@ import {
 } from "./marimekko";
 import { TABLE_CELL as CELL, TABLE_HEAD as HEAD, WAITS } from "./shared";
 import type { Tab } from "./state";
-import { Card, CardHead, Direction, Mono, Pill, Tile, type Why } from "./ui";
+import { CardHead, Direction, Fold, Mono, Pill, Tile, type Why } from "./ui";
 
 // stuck: the PRs counted are long open or jammed, so waiting for a first
 // review is what is stuck (red); a fresh PR waiting for one is not.
@@ -54,7 +55,12 @@ export function OpenPRs({
   const [measured, setLabels] = useState<MekkoLabels | null>(null);
   const labels = measured ?? guessLabels(o.repos);
   return (
-    <Card className="mt-3">
+    <Fold
+      block="open_prs"
+      className="mt-3"
+      name={t("fold.name.open_prs")}
+      gist={gistText(m, t, "open_prs")}
+    >
       <CardHead
         title={t("open.title")}
         sub={t("open.sub", {
@@ -210,6 +216,6 @@ export function OpenPRs({
       ) : (
         <p className="mt-3.5 mb-0 text-[13.5px] text-muted">{t("open.none")}</p>
       )}
-    </Card>
+    </Fold>
   );
 }

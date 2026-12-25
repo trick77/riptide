@@ -52,7 +52,7 @@ function GroupHead({
         aria-hidden="true"
         className={`inline-block size-2 rounded-full ${GROUP_TONE[g]}`}
       />
-      <span className="text-[11px] font-medium tracking-[.12em] text-ink-dim uppercase">
+      <span className="text-[13px] font-medium text-ink-dim">
         {t(`repos.group.${g}`, cuts(m))}
       </span>
       <span className="font-mono text-[12.5px] text-muted">{count}</span>
@@ -310,9 +310,7 @@ export function Ranking({
           <span className="block font-mono text-[13px] whitespace-nowrap text-ink">
             {r.repo.slice(r.repo.indexOf("/") + 1)}
           </span>
-          <span className="block text-[11px] tracking-[.08em] text-faint uppercase">
-            {r.project}
-          </span>
+          <span className="block text-[12px] text-faint">{r.project}</span>
         </td>
         <td className="border-b border-border-soft px-3 py-2 align-middle">
           <StandPills r={r} prod={prod} />
@@ -396,12 +394,8 @@ export function Ranking({
       });
   const hiddenAny = v.open < v.rows.length;
   return (
-    <div
-      id="repos"
-      className="mt-3 rounded-ui-lg border border-border bg-panel"
-      data-testid="ranking"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 px-5 pt-4 pb-2.5">
+    <div id="repos" data-testid="ranking">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 pb-2.5">
         <span className="text-[15px] font-medium text-ink">
           {t("repos.title")}
         </span>
@@ -434,7 +428,7 @@ export function Ranking({
           <tbody>{body}</tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-3 pb-3.5 text-[12.5px] text-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 text-[12.5px] text-muted">
         {hiddenAny && (
           <button
             type="button"

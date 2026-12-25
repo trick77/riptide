@@ -585,6 +585,24 @@ export type Metrics = {
   trends: Trends;
   // The period's numbers per repo: the ranking and a strip per number.
   repos: RepoView;
+  // One entry per block of the page, in its order.
+  gists: Gist[];
+};
+
+// What a block says in one sentence while it is closed: key names the
+// sentence, facts the numbers in it (docs/metrics.md, "Gists"). Block and
+// key are open: a newer backend may send one the page has no words for.
+export type Gist = { block: string; key: string; facts: GistFact[] };
+
+export type GistFact = {
+  id: string;
+  unit: "seconds" | "share" | "count" | "usd" | "days" | "lines" | "";
+  value: number | null;
+  prev: number | null;
+  verdict: Change["verdict"];
+  // What the value is of, or the name itself: a repo, a stage of the
+  // breakdown, a run kind, a change type, the production stage.
+  name: string;
 };
 
 // Why a trend's week has no value: the source had not reported by its
@@ -1210,6 +1228,8 @@ export type AnalysisStatus = {
     focus: { repo: string; lever: string; tab: "prs" | "runs" }[];
     cards: LayoutCard[];
     also: LayoutCard[];
+    // The page's blocks (Gist.block) a finding points into.
+    blocks: string[];
     // The signals by column, gates aside, and the question (talk, 0 or 1).
     tally: {
       good: number;

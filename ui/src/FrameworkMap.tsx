@@ -7,7 +7,8 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Catalog } from "./i18n/en";
-import { SectionHead } from "./ui";
+import { TABLE_HEAD } from "./shared";
+import { Fold, FoldHead } from "./ui";
 
 type CellKey = keyof Catalog["frameworks"]["cell"];
 type RowKey = keyof Catalog["frameworks"]["row"];
@@ -81,45 +82,48 @@ function Td({ cell, t }: { cell: Cell; t: TFunction }) {
 export function FrameworkMap({ prod }: { prod: string }) {
   const { t } = useTranslation();
   return (
-    <section id="frameworks" aria-labelledby="h-frameworks" className="mt-10">
-      <SectionHead
+    <section id="frameworks" aria-labelledby="h-frameworks">
+      <Fold
+        block="frameworks"
+        section
         id="h-frameworks"
-        title={t("frameworks.title")}
-        lead={t("frameworks.lead")}
-      />
-      <div className="overflow-x-auto rounded-ui-lg border border-border bg-panel px-5 pt-4 pb-3">
-        <table className="w-full min-w-[880px] border-separate border-spacing-0 text-[12.5px]">
-          <thead>
-            <tr>
-              {["Riptide", ...COLS].map((c) => (
-                <th
-                  key={c}
-                  className="border-b border-border pr-3 pb-2 text-left align-bottom text-[11px] font-medium tracking-[.1em] text-muted uppercase"
-                >
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map(([row, cells]) => (
-              <tr key={row}>
-                <th
-                  scope="row"
-                  className={`border-b border-border-soft py-2 pr-3 text-left align-top text-[13px] font-normal ${
-                    MISSING.includes(row) ? "text-muted" : "text-ink"
-                  }`}
-                >
-                  {t(`frameworks.row.${row}`, { prod })}
-                </th>
-                {cells.map((c, i) => (
-                  <Td key={i} cell={c} t={t} />
+        name={t("nav.frameworks")}
+      >
+        <FoldHead title={t("frameworks.title")} text={t("frameworks.lead")} />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[880px] border-separate border-spacing-0 text-[12.5px]">
+            <thead>
+              <tr>
+                {["Riptide", ...COLS].map((c) => (
+                  <th
+                    key={c}
+                    className={`${TABLE_HEAD} pr-3 text-left align-bottom`}
+                  >
+                    {c}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {ROWS.map(([row, cells]) => (
+                <tr key={row}>
+                  <th
+                    scope="row"
+                    className={`border-b border-border-soft py-2 pr-3 text-left align-top text-[13px] font-normal ${
+                      MISSING.includes(row) ? "text-muted" : "text-ink"
+                    }`}
+                  >
+                    {t(`frameworks.row.${row}`, { prod })}
+                  </th>
+                  {cells.map((c, i) => (
+                    <Td key={i} cell={c} t={t} />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Fold>
     </section>
   );
 }

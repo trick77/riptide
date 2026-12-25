@@ -7,21 +7,24 @@ import type { Metrics, Query } from "./api";
 import { Assessment } from "./Assessment";
 import { traceLines } from "./Flow";
 import { dur, durParts, fullDate, num, pct, stage } from "./format";
+import { gistText } from "./gist";
 import { Ranking } from "./Ranking";
 import { spreadOf, StripBlock } from "./repostrip";
 import type { Tab } from "./state";
 import { Strip } from "./strip";
 import { BatchTile, MergedTile } from "./Throughput";
-import { TileSpark } from "./trends";
-import { Direction, SectionHead, SubHead, Tile, type Why } from "./ui";
+import { TileSpark, TrendCard } from "./trends";
+import { Direction, Fold, FoldHead, SectionHead, Tile, type Why } from "./ui";
 
 type Props = {
   m: Metrics;
   query: Query;
   onFacts: (tab: Tab, q: string) => void;
+  // The blocks the assessment's findings point into.
+  onBlocks: (blocks: readonly string[]) => void;
 };
 
-export function Overview({ m, query, onFacts }: Props) {
+export function Overview({ m, query, onFacts, onBlocks }: Props) {
   const { t } = useTranslation();
   const prod = stage(m.delivery.production_stage);
   const freq = m.delivery.frequency;
@@ -144,7 +147,7 @@ export function Overview({ m, query, onFacts }: Props) {
         {t("overview.title")}
       </h3>
       <div id="einschaetzung">
-        <Assessment query={query} m={m} onFacts={onFacts} />
+        <Assessment query={query} m={m} onFacts={onFacts} onBlocks={onBlocks} />
       </div>
       <Strip m={m} />
 
@@ -285,14 +288,30 @@ export function Overview({ m, query, onFacts }: Props) {
           {t("overview.instability")}
         </p>
 
-        <SubHead title={t("throughput.head")} text={t("throughput.scope")} />
-        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
-          <MergedTile m={m} onRepo={onRepo} />
-          <BatchTile m={m} onRepo={onRepo} />
-        </div>
-
-        <SubHead title={t("repos.head")} text={t("repos.headText")} />
-        <Ranking m={m} onRepo={onRepo} />
+        <Fold
+          block="throughput"
+          className="mt-6"
+          name={t("fold.name.throughput")}
+          gist={gistText(m, t, "throughput")}
+        >
+          <FoldHead title={t("throughput.head")} text={t("throughput.scope")} />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+            <MergedTile m={m} onRepo={onRepo} />
+            <BatchTile m={m} onRepo={onRepo} />
+          </div>
+          <TrendCard m={m} />
+        </Fold>
+        <Fold
+          block="repos"
+          className="mt-3"
+          name={t("repos.head")}
+          gist={gistText(m, t, "repos")}
+        >
+          <p className="m-0 mb-4 max-w-[90ch] text-[13px] text-muted">
+            {t("repos.headText")}
+          </p>
+          <Ranking m={m} onRepo={onRepo} />
+        </Fold>
       </div>
     </section>
   );
