@@ -877,9 +877,9 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 			prod = append(prod, dot(r.ToProd, r.ToProdN, judge(dataset.SourceArgoCD, verdict)))
 		case r.Shipped > 0:
 			prod = append(prod, dot(nil, r.ToProdN, DotThin))
-		case r.Group == RepoGroupNone && r.Merged > 0:
+		case r.Group == RepoGroupNone && r.Merged > 0 && r.NotYet == r.Merged:
 			// Merged, nothing on production: its work lies there, no wait
-			// ended.
+			// ended. A PR tracing cannot place may have got there.
 			d := dot(nil, 0, DotBreach)
 			d.apart = true
 			prod = append(prod, d)

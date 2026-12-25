@@ -278,7 +278,8 @@ export function Ranking({
       prodCell = { v: t("repos.thinCell", { count: r.to_prod_n }) };
     // On production, since when is unknown: neither a wait nor lying work.
     else if (r.shipped > 0) prodCell = { v: "–" };
-    else if (r.group === "none" && r.merged > 0)
+    // Nor work tracing cannot place: it may have got there.
+    else if (r.group === "none" && r.merged > 0 && r.not_yet === r.merged)
       prodCell = { v: t("repos.lying", { prod }), tone: "text-danger-ink" };
     // A project never rolled out: true, but no breach (its waiting work is
     // the not_on_prod flag's red).

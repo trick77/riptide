@@ -1386,7 +1386,7 @@ components:
                 description: |
                   Set apart at the strip's end: on the releases strip every repo
                   without a release in the period; on to_prod a repo of the
-                  none group whose merged PRs none reached production.
+                  none group whose merged PRs are all not on production yet.
         mark:
           type: [object, "null"]
           description: The team's threshold, its config key and value in the strip's unit.
