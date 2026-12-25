@@ -411,6 +411,32 @@ func TestDatasetWindow(t *testing.T) {
 	}
 }
 
+// A branch named after its ticket is a feature's in every window: a PR
+// opened before the window and still open, in no window's PRs, too.
+func TestDatasetTicketBranchIsAFeature(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 1, author: "dev-anna", branch: "KAS-12-login", state: "OPEN", at: days(-14)})
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 2, author: "dev-anna", branch: "spike", state: "OPEN", at: days(-14)})
+	want := map[int64]string{1: "feature", 2: "other"}
+	for _, from := range []time.Time{t0, days(-28)} {
+		d := load(t, st, from, days(28))
+		got := map[int64]string{}
+		for _, o := range d.OpenPRs {
+			got[o.PRID] = str(o.ChangeType)
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("window from %v: open PRs' types = %v, want %v", from, got, want)
+		}
+		for _, p := range d.PRs {
+			if str(p.ChangeType) != want[p.PRID] {
+				t.Errorf("window from %v: #%d is %s, want %s", from, p.PRID, str(p.ChangeType), want[p.PRID])
+			}
+		}
+	}
+}
+
 // The other team sees only its own rows, though it shares the database.
 func TestDatasetTeamIsolation(t *testing.T) {
 	t.Parallel()

@@ -805,6 +805,8 @@ type OpenPR struct {
 	Reviewers         []reviewerStatus `json:"-" db:"reviewers"`
 	Opener            string           `json:"-" db:"opener"`
 	OpenerDisplayName string           `json:"-" db:"opener_display_name"`
+	// SourceRef as on PR.
+	SourceRef string `json:"-" db:"source_ref"`
 }
 
 // reviewerStatus is a reviewer as a PR event carries it.
@@ -1304,14 +1306,11 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 	for i := range d.PRs {
 		reviewed(&d.PRs[i], automated)
 		ownFirstCommit(&d.PRs[i], automated)
-		// A branch named after its ticket (KAS-12-login) is a feature's, on
-		// read: change_type is stored at ingest as "other".
-		if pr := &d.PRs[i]; pr.ChangeType != nil && *pr.ChangeType == "other" && parse.TicketBranch(pr.SourceRef) {
-			pr.ChangeType = new("feature")
-		}
+		d.PRs[i].ChangeType = changeType(d.PRs[i].ChangeType, d.PRs[i].SourceRef)
 	}
 	for i := range d.OpenPRs {
 		reviewedOpen(&d.OpenPRs[i], automated)
+		d.OpenPRs[i].ChangeType = changeType(d.OpenPRs[i].ChangeType, d.OpenPRs[i].SourceRef)
 	}
 	for i := range d.PRs {
 		markUmbrella(&d.PRs[i], automated)
@@ -1345,6 +1344,15 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 	d.Products = products(d)
 	d.utc()
 	return d, nil
+}
+
+// changeType is a PR's type as read: a branch named after its ticket
+// (KAS-12-login) is a feature's, stored at ingest as "other".
+func changeType(stored *string, sourceRef string) *string {
+	if stored != nil && *stored == "other" && parse.TicketBranch(sourceRef) {
+		return new("feature")
+	}
+	return stored
 }
 
 // runRepos gives a run without a repository the one other runs of the same
