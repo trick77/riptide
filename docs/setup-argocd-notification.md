@@ -23,10 +23,6 @@ Edit `argocd-notifications-cm` (in the `argocd` namespace). One
 data:
   service.webhook.riptide-checkout: |
     url: https://riptide.example.com/webhooks/argocd
-    timeout: 5s
-    retryWaitMin: 1s
-    retryWaitMax: 5s
-    retryMax: 3
     headers:
       - name: Authorization
         value: "Bearer $riptide-token-checkout"
@@ -35,10 +31,6 @@ data:
 
   service.webhook.riptide-platform: |
     url: https://riptide.example.com/webhooks/argocd
-    timeout: 5s
-    retryWaitMin: 1s
-    retryWaitMax: 5s
-    retryMax: 3
     headers:
       - name: Authorization
         value: "Bearer $riptide-token-platform"
@@ -46,12 +38,13 @@ data:
         value: application/json
 ```
 
-> **Why the explicit timeout / retry caps.** The notifications controller
-> runs in its own pod (separate from `argocd-application-controller`), so a
-> down or slow riptide cannot block syncs or reconciliation —
-> only notification dispatch is affected. The caps above bound the worst
-> case per event to roughly 5s + (1s + 5s) + (5s + 5s) + 5s ≈ 25s instead
-> of inheriting the library's generous defaults. Tune to taste.
+> **No retry settings on purpose.** The defaults fit: 3 retries, 1 to 5
+> seconds apart. Never write `retryWaitMin: 1s`: the engine reads integer
+> nanoseconds, and one service that does not parse stops **every**
+> notification of the ConfigMap, not only riptide's. The notifications
+> controller runs in its own pod (separate from
+> `argocd-application-controller`), so a down or slow riptide cannot block
+> syncs or reconciliation, only notification dispatch.
 
 Then add the tokens to `argocd-notifications-secret`. Use the team's
 **`argocd`** entry from `team-keys.json` — that is the only key that
@@ -85,6 +78,9 @@ onboarding — see [`onboarding-a-team.md`](onboarding-a-team.md).
 
 The bundled template is at
 [`docs/argocd-notification-template.yaml`](argocd-notification-template.yaml).
+**Edit it first:** its `webhook:` map needs one key per service of step 1,
+exactly the name after `service.webhook.`. A service without its key sends an
+empty `GET`, and no event arrives.
 
 ```bash
 oc -n argocd apply -f docs/argocd-notification-template.yaml

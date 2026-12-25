@@ -6,7 +6,10 @@ metadata:
 data:
   template.app-deployed-riptide: |
     webhook:
-      riptide:
+      # One key per team, named exactly as its service.webhook.<name>: a
+      # service without a key here sends an empty GET. The first holds the
+      # body, every further team is one alias line below it.
+      riptide-checkout: &riptide
         method: POST
         # `toJson` / `default` / `list` are sprig functions (notifications-engine
         # registers sprig.TxtFuncMap in pkg/templates/service.go), so they're
@@ -27,6 +30,7 @@ data:
             "destination_namespace": "{{.app.spec.destination.namespace}}",
             "images": {{toJson (default (list) .app.status.summary.images)}}
           }
+      riptide-platform: *riptide
 
   trigger.on-deployed: |
     - description: Application deployed

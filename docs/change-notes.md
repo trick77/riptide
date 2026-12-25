@@ -7,6 +7,22 @@ repository.
 Real account handles, hostnames and tokens belong in the mounted
 `riptide.json` / team-keys Secret, never in this file: the repository is public.
 
+## 2026-12-26 — sender setups corrected
+
+Senders set up from the guides as they were may send nothing. Check each:
+
+- **Argo CD**: in the template's `webhook:` map, one key per
+  `service.webhook.<name>`, named exactly like it; and no `retryWaitMin` /
+  `retryWaitMax` with a unit, which stops every notification of the ConfigMap
+  ([setup-argocd-notification.md](setup-argocd-notification.md)).
+- **Tekton**: the notify task reads the run's start from the Kubernetes API.
+  Its params `started-at` and `finished-at` are gone from task and pipeline,
+  and the service account needs `get` on `pipelineruns`
+  ([setup-tekton-pipeline.md](setup-tekton-pipeline.md)).
+- **Jenkins**: the shared-library helper is `vars/dbRiptide.groovy` and no
+  longer needs an `Argument` class
+  ([setup-jenkins-notification.md](setup-jenkins-notification.md)).
+
 ## 2026-12-24 — logs in ECS format
 
 **Every log line is ECS JSON** (Elastic Common Schema), still one object per
