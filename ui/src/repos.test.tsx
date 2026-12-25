@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { fmtFact } from "./Assessment";
 import type { RepoSpread } from "./api";
+import { Spark } from "./charts";
 import { SectionNav, sectionOf, useActiveSection } from "./nav";
 import { Ranking } from "./Ranking";
 import {
@@ -534,6 +535,29 @@ describe("trend lines", () => {
     const spark = screen.getByTestId("trend-spark");
     expect(spark.querySelectorAll("path")).toHaveLength(1);
     expect(spark.querySelectorAll("circle")).toHaveLength(1);
+    // The first week's hatch, cut at the drawing's left edge, still ends
+    // halfway to the next week, which has a value.
+    const gap = screen.getAllByTestId("trend-gap")[0];
+    const week2 = Number(spark.querySelector("circle")!.getAttribute("cx"));
+    expect(Number(gap.getAttribute("x"))).toBe(0);
+    expect(Number(gap.getAttribute("width"))).toBeCloseTo((3 + week2) / 2);
+  });
+
+  it("draws a week alone between gaps on a kind's line too", () => {
+    render(
+      <Spark
+        values={[0.5, null, 0.6, null, 0.8, 1]}
+        low={0}
+        high={1}
+        stroke="red"
+        label="Builds"
+        className=""
+      />,
+    );
+    const spark = screen.getByRole("img", { name: "Builds" });
+    expect(spark.querySelectorAll("path")).toHaveLength(1);
+    // The two weeks alone, and the last value's dot.
+    expect(spark.querySelectorAll("circle")).toHaveLength(3);
   });
 });
 

@@ -82,15 +82,15 @@ export function Spark({
   const x = (i: number) => (n < 2 ? SW / 2 : 4 + (i / (n - 1)) * (SW - 8));
   const span = high - low || 1;
   const y = (v: number) => SH - 4 - ((v - low) / span) * (SH - 8);
-  const segs: string[] = [];
-  let cur = "";
+  // The points of each unbroken line; a week alone is a dot, a line of one
+  // point draws nothing.
+  const segs: { x: number; y: number }[][] = [];
   values.forEach((v, i) => {
-    if (v == null) {
-      if (cur) segs.push(cur);
-      cur = "";
-    } else cur += `${cur ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)} `;
+    if (v == null) return;
+    const p = { x: x(i), y: y(v) };
+    if (i > 0 && values[i - 1] != null) segs.at(-1)!.push(p);
+    else segs.push([p]);
   });
-  if (cur) segs.push(cur);
   let last = -1;
   values.forEach((v, i) => {
     if (v != null) last = i;
@@ -124,16 +124,24 @@ export function Spark({
         y2={SH - 4}
         stroke="var(--color-grid-minor)"
       />
-      {segs.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          fill="none"
-          stroke={stroke}
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-      ))}
+      {segs.map((sg, i) =>
+        sg.length > 1 ? (
+          <path
+            key={i}
+            d={sg
+              .map(
+                (p, j) => `${j ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`,
+              )
+              .join(" ")}
+            fill="none"
+            stroke={stroke}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <circle key={i} cx={sg[0].x} cy={sg[0].y} r="2" fill={stroke} />
+        ),
+      )}
       {last >= 0 && (
         <circle
           cx={x(last)}
