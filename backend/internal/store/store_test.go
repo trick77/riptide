@@ -458,6 +458,29 @@ func TestMigrationImageRefsBackfill(t *testing.T) {
 	}
 }
 
+// The insert trigger reads an empty image_refs' payload again: by the
+// parser's rules, any whitespace trimmed, an entry the parser dropped is no
+// image.
+func TestImageRefsTriggerTrimsAnyWhitespace(t *testing.T) {
+	t.Parallel()
+	_, pool := testStore(t)
+	for payload, want := range map[string]string{
+		`{"image_refs": ["\n"]}`:                                "",
+		`{"image_refs": ["\t", "\r\n", " "]}`:                   "",
+		`{"image_refs": ["reg/a:1\n", "\treg/b:1", "reg/a:1"]}`: "reg/a:1,reg/b:1",
+	} {
+		var refs []string
+		if err := pool.QueryRow(context.Background(), `INSERT INTO pipeline_events
+			(delivery_id, source, pipeline_name, run_id, phase, occurred_at, payload)
+			VALUES ($1::text, 'jenkins', 'p', '1', 'COMPLETED', now(), $1::text::jsonb) RETURNING image_refs`, payload).Scan(&refs); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(refs, ","); got != want {
+			t.Errorf("%s: image_refs = %q, want %q", payload, got, want)
+		}
+	}
+}
+
 // 0004 copies a build_type a pre-0004 collector kept only in the payload into
 // the new column by the parser's rules, without touching modified_at, and its
 // insert trigger fills it for old pods mid-rollout.
