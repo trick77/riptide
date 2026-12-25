@@ -212,9 +212,7 @@ func TestMigrateLockTimeoutNamesTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	prev := migrateLockTimeout
-	migrateLockTimeout = 100 * time.Millisecond
-	defer func() { migrateLockTimeout = prev }()
+	s.migrateLockTimeout = 100 * time.Millisecond
 	err = s.Migrate(ctx)
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) ||
 		!strings.HasPrefix(err.Error(), "migration lock key 0x72697074 (objid 1919512692 in pg_locks): timed out after 100ms") ||

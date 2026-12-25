@@ -32,8 +32,8 @@ var migrationFS embed.FS
 // migrating at once must still serialise on the same key.
 const migrateLockID int64 = 0x72697074
 
-// migrateLockTimeout bounds how long one migrate waits for another's.
-var migrateLockTimeout = 5 * time.Minute
+// defaultMigrateLockTimeout bounds how long one migrate waits for another's.
+const defaultMigrateLockTimeout = 5 * time.Minute
 
 // Store owns the pool.
 type Store struct {
@@ -42,6 +42,9 @@ type Store struct {
 	// schemadoc; it holds no connections of its own.
 	sqlDB *sql.DB
 	log   *slog.Logger
+	// migrateLockTimeout is per Store: a test shortens its own without
+	// touching the stores of tests running in parallel.
+	migrateLockTimeout time.Duration
 }
 
 // Open connects and checks the connection, logging the server version.
@@ -65,7 +68,7 @@ func openConfig(ctx context.Context, cfg *pgxpool.Config, log *slog.Logger) (*St
 		return nil, fmt.Errorf("connect: %w", err)
 	}
 	log.Info("postgres_connected", "server_version", version)
-	return &Store{pool: pool, sqlDB: stdlib.OpenDBFromPool(pool), log: log}, nil
+	return &Store{pool: pool, sqlDB: stdlib.OpenDBFromPool(pool), log: log, migrateLockTimeout: defaultMigrateLockTimeout}, nil
 }
 
 // Close releases the pool.
@@ -98,7 +101,7 @@ func migrations() fs.FS {
 
 // migrateOptions has kit log each file as it commits.
 func (s *Store) migrateOptions() migrate.Options {
-	return migrate.Options{Dialect: migrate.Postgres(migrateLockID), Log: s.log, LockTimeout: migrateLockTimeout}
+	return migrate.Options{Dialect: migrate.Postgres(migrateLockID), Log: s.log, LockTimeout: s.migrateLockTimeout}
 }
 
 // Migrate applies every pending migration in filename order, exactly once,
