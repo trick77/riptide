@@ -2542,7 +2542,6 @@ describe("App", () => {
           ...m.build,
           data_from: ago(3),
           starts_inside: true,
-          gap_weeks: 3,
           kinds: [{ ...m.build.kinds[1], kind: "unknown" }],
           hotspots: {
             ...m.build.hotspots,
@@ -2709,7 +2708,7 @@ describe("App", () => {
     const calls = mockFetch((url) => {
       if (url.pathname === "/api/facts") {
         const f = facts();
-        // The commit the backend picked to show, not commit_sha.
+        // The commit the backend picked to show.
         f.runs.rows[1] = {
           ...f.runs.rows[1],
           flaky: true,
@@ -3270,7 +3269,6 @@ describe("flow", () => {
             ),
             pre_environment: null,
             min_prs: 10,
-            before_prod: 0,
             reaches_prod: true,
             bucket_bounds_s: STAGE_BOUNDS,
           },
@@ -3486,7 +3484,6 @@ describe("throughput", () => {
         },
         batch_size: { n: 40, p50: 86.5, p90: 412 },
         batch_files: { n: 40, p50: 5, p90: 14 },
-        weeks: base.throughput.weeks,
       },
     };
     render(

@@ -167,7 +167,6 @@ function kindHotspots(
     ],
     // One run: too few for the slowest list.
     slowest: [],
-    outlier_threshold_s: null,
     unplotted: 0,
     // Set per test: its weeks follow the period.
     heatmap: [],
@@ -259,12 +258,10 @@ const row = (o: Partial<RepoRow>): RepoRow => ({
   project: "kasse",
   group: "regular",
   reason: null,
-  last_release: ago(3),
   days_since: 3,
   since_lower_bound: false,
   releases: 4,
   releases_per_week: 1,
-  releases_prev: 0.75,
   releases_base: 4,
   releases_form: "per_week",
   release_weeks: [null, 0, 1, 0, 1, 1, 1, 1],
@@ -281,7 +278,6 @@ const row = (o: Partial<RepoRow>): RepoRow => ({
   sized: 10,
   batch_prev: 95,
   pickup: 0.5,
-  pickup_n: 10,
   flags: [],
   ...o,
 });
@@ -294,7 +290,6 @@ export function repoView(): RepoView {
       repo: "lager/lager-api",
       project: "lager",
       group: "none",
-      last_release: ago(40),
       days_since: 37,
       releases: 0,
       releases_per_week: 0,
@@ -322,7 +317,6 @@ export function repoView(): RepoView {
       group: "unjudged",
       reason: "untraced",
       days_since: null,
-      last_release: null,
       releases_form: null,
       to_prod: null,
       to_prod_n: 0,
@@ -340,7 +334,6 @@ export function repoView(): RepoView {
       repo: "kasse/kasse-lib",
       group: "library",
       days_since: null,
-      last_release: null,
       releases_form: null,
     }),
   ];
@@ -356,7 +349,6 @@ export function repoView(): RepoView {
     n: 4,
     verdict: "within",
     x,
-    clamped: false,
     apart: false,
     ...o,
   });
@@ -367,13 +359,9 @@ export function repoView(): RepoView {
     key,
     kind: null,
     unit: "per_week",
-    higher_better: true,
     shown: true,
     same: null,
     scale: {
-      lo: 0.2,
-      hi: 2,
-      log: true,
       ticks: [
         { value: 0.5, x: 0.6 },
         { value: 1, x: 0.3 },
@@ -398,7 +386,6 @@ export function repoView(): RepoView {
     },
     typical: 1,
     typical_x: 0.3,
-    team: 2.25,
     judged: 3,
     thin: 0,
     apart: 1,
@@ -433,11 +420,7 @@ export function repoView(): RepoView {
       spread("releases"),
       spread("to_prod", {
         unit: "days",
-        higher_better: false,
         scale: {
-          lo: 1,
-          hi: 20,
-          log: false,
           ticks: [
             { value: 5, x: 0.2 },
             { value: 15, x: 0.75 },
@@ -455,7 +438,6 @@ export function repoView(): RepoView {
         note: null,
         typical: 9.5,
         typical_x: 0.45,
-        team: null,
         judged: 2,
         thin: 3,
       }),
@@ -473,7 +455,6 @@ export function repoView(): RepoView {
       }),
       spread("batch", {
         unit: "lines",
-        higher_better: false,
         note: {
           kind: "pooled",
           repo: null,
@@ -489,7 +470,6 @@ export function repoView(): RepoView {
       // Every repo picked up within the hour: one value, a line.
       spread("pickup", {
         unit: "working_days",
-        higher_better: false,
         shown: false,
         same: 0,
         note: null,
@@ -500,7 +480,6 @@ export function repoView(): RepoView {
       spread("build_duration", {
         kind: "feature",
         unit: "seconds",
-        higher_better: false,
         note: null,
         typical: 300,
       }),
@@ -518,13 +497,7 @@ export function repoView(): RepoView {
 // failed sync; one human PR through intg to prod, a bot's PR; three runs.
 export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
   const w = weeks(n);
-  const zeroWeeks = <T>(v: T) => w.map(() => ({ ...v }));
-  const deployWeeks = zeroWeeks({
-    release: 0,
-    first_release: 0,
-    sync: 0,
-    first_seen: 0,
-  });
+  const deployWeeks = w.map(() => ({ release: 0, sync: 0, first_seen: 0 }));
   if (n >= 3) {
     deployWeeks[n - 3].first_seen = 1;
     deployWeeks[n - 2].sync = 1;
@@ -549,14 +522,11 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       per_day: count ? releases / count : null,
     };
   });
-  const mix = zeroWeeks({ feature: 0, bugfix: 0, hotfix: 0, other: 0 });
-  mix[n - 1].feature = 1;
   return {
     meta: {
       team: "team-a",
       from: w[0].start,
       to: NOW.toISOString(),
-      generated_at: NOW.toISOString(),
       production_stage: "prod",
       data_start: {
         bitbucket: ago(60),
@@ -570,8 +540,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
         argocd: ago(0.3),
         noergler: ago(0.4),
       },
-      build_data_from: ago(60),
-      build_type_from: ago(10),
       silences: [],
       lost: [],
       repo_starts: [],
@@ -593,7 +561,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
     product: null,
     delivery: {
       production_stage: "prod",
-      pre_environment: "intg",
       frequency: {
         releases: 1,
         first_releases: 0,
@@ -623,7 +590,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       lead_time: {
         environment: "prod",
         human: spread(1, 2 * 86400),
-        lower_bound: 0,
         unmeasured: 0,
         low_sample: true,
         low_sample_n: 10,
@@ -631,7 +597,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       lead_time_pre: {
         environment: "intg",
         human: spread(1, 3 * 3600),
-        lower_bound: 0,
         unmeasured: 0,
         low_sample: true,
         low_sample_n: 10,
@@ -683,7 +648,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       ],
       pre_environment: "intg",
       min_prs: 10,
-      before_prod: 1.3 * 86400,
       reaches_prod: true,
       bucket_bounds_s: STAGE_BOUNDS,
     },
@@ -701,7 +665,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
         human: [0, 0, 0, 1, 0, 0],
       },
       within_day: { count: 1, n: 1, rate: 1 },
-      change_mix: mix,
       mix_total: { feature: 1, bugfix: 0, hotfix: 0, other: 0 },
       mix_share: { feature: 1, bugfix: 0, hotfix: 0, other: 0 },
     },
@@ -722,16 +685,10 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       },
       batch_size: spread(1, 140),
       batch_files: spread(1, 6),
-      weeks: w.map((_, i) => ({
-        merged: i === w.length - 1 ? 1 : 0,
-        sized: i === w.length - 1 ? 1 : 0,
-        batch_p50: i === w.length - 1 ? 140 : null,
-      })),
     },
     build: {
       data_from: ago(60),
       starts_inside: false,
-      gap_weeks: 0,
       unattributed: 0,
       bot_runs: { runs: 0, ci_seconds: 0, failed: 0, failed_seconds: 0 },
       agent_wait_share: 0.5,
@@ -797,7 +754,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
         outlier_repo_min_runs: 3,
         slowest_min_runs: 3,
         heat_min_runs: 3,
-        heat_steps: [0.1, 0.2, 0.4],
         heat_classes: [
           { step: 0, from: null, to: null },
           { step: 1, from: null, to: 0.1 },
@@ -829,7 +785,6 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       age: { n: 3, p50: 9 * 86400, p90: 28 * 86400 },
       waiting: waits({ first_review: 3, merge: 1 }),
       long_waiting: waits({ first_review: 2, merge: 1 }),
-      jammed_waiting: waits({ first_review: 2, merge: 1 }),
       repos: [
         {
           repo: "kasse/kasse-api",
@@ -984,7 +939,6 @@ export function runFact(o: Partial<RunFact> = {}): RunFact {
     pipeline_name: "kasse-api/master",
     run_id: "1",
     kind: "main",
-    commit_sha: "c".repeat(40),
     shown_sha: "c".repeat(40),
     duration_s: 600,
     image_refs: [],

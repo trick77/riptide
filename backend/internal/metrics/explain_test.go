@@ -347,7 +347,7 @@ func TestSharesOverThePeriod(t *testing.T) {
 		t.Errorf("within a day = %+v", r.WithinDay)
 	}
 	expectNear(t, "within a day", r.WithinDay.Rate, 0.6)
-	if r.MixTotal != (MixWeek{Feature: 3, Bugfix: 1, Other: 1}) {
+	if r.MixTotal != (MixCounts{Feature: 3, Bugfix: 1, Other: 1}) {
 		t.Errorf("mix = %+v", r.MixTotal)
 	}
 	expectNear(t, "feature share", r.MixShare.Feature, 0.6)

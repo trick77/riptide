@@ -1076,7 +1076,7 @@ components:
           description: Index of the period's first week in `weeks`.
         merged:
           allOf: [{ $ref: "#/components/schemas/TrendSeries" }]
-          description: Merged PRs per week, as `throughput.weeks[].merged` counts them; n the same.
+          description: Merged PRs per week, as `throughput.merged` counts them; n the same.
         batch:
           allOf: [{ $ref: "#/components/schemas/TrendSeries" }]
           description: Median changed lines per merged PR with a size; n the PRs with a size.
@@ -1195,10 +1195,10 @@ components:
         whole or Bitbucket lost events in either period, as the comparison
         holds.
       additionalProperties: false
-      required: [repo, project, group, reason, last_release, days_since, since_lower_bound, releases,
-                 releases_per_week, releases_prev, releases_base, releases_form, release_weeks, to_prod, to_prod_n, shipped,
+      required: [repo, project, group, reason, days_since, since_lower_bound, releases,
+                 releases_per_week, releases_base, releases_form, release_weeks, to_prod, to_prod_n, shipped,
                  to_prod_prev, not_yet, merged, merged_per_week, merged_prev, merged_weeks, batch, sized, batch_prev,
-                 pickup, pickup_n, flags]
+                 pickup, flags]
       properties:
         repo: { type: string }
         project: { type: string }
@@ -1212,19 +1212,14 @@ components:
             at the period's end (the assessment's gate); Argo CD reporting no
             deploy to the production stage; only infrastructure Apps deploy
             it; no deploy ever showed an App deploying it.
-        last_release:
-          $ref: "#/components/schemas/NullableInstant"
-          description: |
-            Its project's last release to production before the period's
-            end, what the release rule judges. Null for a library and an
-            unjudged repo.
         days_since:
           allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
           description: |
-            Whole days from `last_release` to the period's end
+            Whole days from its project's last release to production before
+            the period's end, what the release rule judges, to that end
             (`since_lower_bound`: an App's first deploy within the grace after
-            Argo CD's first event, at least that long). Null with
-            `last_release`.
+            Argo CD's first event, at least that long). Null for a library,
+            an unjudged repo and a project never released.
         since_lower_bound: { type: boolean }
         releases:
           type: integer
@@ -1239,7 +1234,6 @@ components:
         releases_per_week:
           allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
           description: Per week over the period's weeks Argo CD reported; null under a week.
-        releases_prev: { $ref: "#/components/schemas/NullableNumber" }
         releases_base:
           type: integer
           minimum: 1
@@ -1291,8 +1285,7 @@ components:
           description: |
             Typical working days from ready to the first review, as the
             first_review_wait state judges it; null under
-            first_review_min_prs PRs (`pickup_n`).
-        pickup_n: { type: integer, minimum: 0 }
+            first_review_min_prs PRs.
         flags:
           type: array
           description: |
@@ -1319,8 +1312,7 @@ components:
         end at 0. A repo with too few cases is counted (`thin`), never
         placed.
       additionalProperties: false
-      required: [key, kind, unit, higher_better, shown, same, scale, dots, mark, note, typical, typical_x, team, judged,
-                 thin, apart]
+      required: [key, kind, unit, shown, same, scale, dots, mark, note, typical, typical_x, judged, thin, apart]
       properties:
         key: { type: string, enum: [releases, to_prod, merged, batch, pickup, build_duration, build_success] }
         kind:
@@ -1328,7 +1320,6 @@ components:
           enum: [release, main, feature, other, unknown, null]
           description: The build kind of a build strip (see RunKind); null otherwise.
         unit: { type: string, enum: [per_week, days, lines, working_days, seconds, share] }
-        higher_better: { type: boolean }
         shown:
           type: boolean
           description: Placed repos at two values or more; no strip otherwise.
@@ -1340,11 +1331,8 @@ components:
         scale:
           type: object
           additionalProperties: false
-          required: [lo, hi, log, ticks]
+          required: [ticks]
           properties:
-            lo: { type: number }
-            hi: { type: number }
-            log: { type: boolean }
             ticks:
               type: array
               items:
@@ -1360,13 +1348,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [repo, project, value, n, verdict, x, clamped, apart]
+            required: [repo, project, value, n, verdict, x, apart]
             properties:
               repo: { type: string }
               project: { type: string }
               value:
                 allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
-                description: Null for a repo set apart (nothing released).
+                description: Null for a repo set apart (`apart`).
               n: { type: integer, minimum: 0, description: "The cases the value rests on." }
               verdict:
                 type: string
@@ -1380,7 +1368,6 @@ components:
                 type: [number, "null"]
                 minimum: 0
                 maximum: 1
-              clamped: { type: boolean, description: "Outside the scale, at its end." }
               apart:
                 type: boolean
                 description: |
@@ -1422,9 +1409,6 @@ components:
           type: [number, "null"]
           minimum: 0
           maximum: 1
-        team:
-          allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
-          description: The team's own number the page's tile shows, pooled over every case; null where there is none.
         judged: { type: integer, minimum: 0, description: "Placed repos with a value." }
         thin: { type: integer, minimum: 0, description: "Repos with too few cases, not placed." }
         apart: { type: integer, minimum: 0 }
@@ -1609,7 +1593,7 @@ components:
         never saw, nothing since, counts in `unknown` only.
       additionalProperties: false
       required: [at, long_days, jam_min, inactive_days, open, long, jammed, jammed_long, inactive, unknown, age,
-                 waiting, long_waiting, jammed_waiting, repos]
+                 waiting, long_waiting, repos]
       properties:
         at: { $ref: "#/components/schemas/Instant" }
         long_days: { type: integer, description: "Open this many days or more is long open (7)." }
@@ -1626,9 +1610,6 @@ components:
         age: { $ref: "#/components/schemas/Spread" }
         waiting: { $ref: "#/components/schemas/WaitingCounts" }
         long_waiting: { $ref: "#/components/schemas/WaitingCounts" }
-        jammed_waiting:
-          $ref: "#/components/schemas/WaitingCounts"
-          description: What the jammed repos' long-open PRs wait on.
         repos:
           type: array
           description: |
@@ -1705,15 +1686,13 @@ components:
     Delivery:
       type: object
       additionalProperties: false
-      required: [production_stage, pre_environment, frequency, lead_time, lead_time_pre]
+      required: [production_stage, frequency, lead_time, lead_time_pre]
       properties:
         production_stage: { type: string }
-        pre_environment:
-          type: [string, "null"]
-          description: The stage before production the lead-time breakdown names, else the product's most deployed one.
         frequency: { $ref: "#/components/schemas/DeployFrequency" }
         lead_time: { $ref: "#/components/schemas/LeadTimes" }
         lead_time_pre:
+          description: To the stage before production the lead-time breakdown names, else the product's most deployed one.
           oneOf:
             - { $ref: "#/components/schemas/LeadTimes" }
             - { type: "null" }
@@ -1795,10 +1774,9 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [release, first_release, sync, first_seen]
+            required: [release, sync, first_seen]
             properties:
               release: { type: integer }
-              first_release: { type: integer, description: "Of `release`, an App's first deploy." }
               sync: { type: integer }
               first_seen: { type: integer }
         succeeded: { type: integer, description: "Successful syncs, not revisions." }
@@ -1860,17 +1838,12 @@ components:
         opening) to its first deploy there. Bots' PRs and library repos'
         PRs are in none.
       additionalProperties: false
-      required: [environment, human, lower_bound, unmeasured, low_sample, low_sample_n]
+      required: [environment, human, unmeasured, low_sample, low_sample_n]
       properties:
         environment: { type: string }
         human:
           $ref: "#/components/schemas/Spread"
           description: Over those PRs; `n` is how many.
-        lower_bound:
-          type: integer
-          description: |
-            Of `human`'s PRs, those placed by a stretch whose start was a lower
-            bound: they may have gone out earlier, their time reads long.
         unmeasured:
           type: integer
           description: |
@@ -1968,7 +1941,7 @@ components:
       type: object
       description: The lead-time breakdown per human PR merged in the period.
       additionalProperties: false
-      required: [stages, pre_environment, min_prs, before_prod, reaches_prod, bucket_bounds_s]
+      required: [stages, pre_environment, min_prs, reaches_prod, bucket_bounds_s]
       properties:
         stages:
           type: array
@@ -2009,9 +1982,6 @@ components:
         min_prs:
           type: integer
           description: The PRs a stage needs for a curve, as for `low_sample`.
-        before_prod:
-          type: number
-          description: Sum of the medians before the last stage.
         reaches_prod:
           type: boolean
           description: |
@@ -2022,7 +1992,7 @@ components:
       type: object
       additionalProperties: false
       required: [cycle, review, approved, approved_on_first_touch, first_touch_rate, merged, untracked,
-                 untracked_rate, cycle_histogram, within_day, change_mix, mix_total, mix_share]
+                 untracked_rate, cycle_histogram, within_day, mix_total, mix_share]
       properties:
         cycle:
           $ref: "#/components/schemas/Spread"
@@ -2050,13 +2020,9 @@ components:
         within_day:
           $ref: "#/components/schemas/Share"
           description: Of the PRs in `cycle`, those merged under 24 h after opening (exclusive, as the histogram's bounds).
-        change_mix:
-          type: array
-          description: Merged PRs per week by branch prefix.
-          items: { $ref: "#/components/schemas/MixCounts" }
         mix_total:
           $ref: "#/components/schemas/MixCounts"
-          description: "`change_mix` over the period."
+          description: "`merged` by branch prefix; every other prefix and none fold into `other`."
         mix_share:
           type: object
           description: Each prefix's part of `mix_total`, 0..1; null without merged PRs.
@@ -2085,7 +2051,7 @@ components:
         size. Stage promotions (GitOps repos) and bots' PRs are in neither.
       additionalProperties: false
       required: [merged, merged_per_week, since, umbrella, housekeeping, twice, housekeeping_repos,
-                 housekeeping_window_s, library, coverage, batch_size, batch_files, weeks]
+                 housekeeping_window_s, library, coverage, batch_size, batch_files]
       properties:
         merged:
           type: integer
@@ -2139,24 +2105,11 @@ components:
         batch_files:
           allOf: [{ $ref: "#/components/schemas/Spread" }]
           description: Changed files per merged PR, over the same PRs.
-        weeks:
-          type: array
-          description: Both per week of the period.
-          items:
-            type: object
-            additionalProperties: false
-            required: [merged, sized, batch_p50]
-            properties:
-              merged: { type: integer }
-              sized: { type: integer, description: "Of those, with a size." }
-              batch_p50:
-                allOf: [{ $ref: "#/components/schemas/NullableNumber" }]
-                description: Median changed lines of the week's PRs with a size.
 
     Build:
       type: object
       additionalProperties: false
-      required: [data_from, starts_inside, gap_weeks, unattributed, bot_runs, agent_wait_share, agent_wait_min_s,
+      required: [data_from, starts_inside, unattributed, bot_runs, agent_wait_share, agent_wait_min_s,
                  kinds, ci_flow, hotspots, feature_hint]
       properties:
         agent_wait_share:
@@ -2189,7 +2142,6 @@ components:
           $ref: "#/components/schemas/NullableInstant"
           description: When riptide first received a run of the team.
         starts_inside: { type: boolean, description: "`data_from` falls after the period's start." }
-        gap_weeks: { type: integer, description: Leading weeks that ended before `data_from`. }
         kinds:
           type: array
           description: |
@@ -2399,7 +2351,7 @@ components:
       required: [min_runs, slow_factor, failing_more_factor, failing_more_min_points, failing_more_min_failures,
                  outlier_factor,
                  outlier_min_s, outlier_repo_min_runs, slowest_min_runs, kinds, outliers, outlier_count,
-                 outlier_groups, heat_min_runs, heat_steps, heat_classes]
+                 outlier_groups, heat_min_runs, heat_classes]
       properties:
         min_runs: { type: integer, description: "Runs a repo needs in a kind, in both periods, to be flagged." }
         slow_factor: { type: number, description: A repo median this many times its previous one is slow. }
@@ -2433,12 +2385,6 @@ components:
         heat_min_runs:
           type: integer
           description: Runs with a verdict a heatmap cell needs for a `step`.
-        heat_steps:
-          type: array
-          description: |
-            Failure rates, 0..1, where heatmap `step` 2, 3 and 4 start; step 1
-            is any failure below the first.
-          items: { type: number }
         heat_classes:
           type: array
           description: |
@@ -2458,7 +2404,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [kind, duration, failure_rate, repos, slowest, outlier_threshold_s, unplotted, heatmap]
+            required: [kind, duration, failure_rate, repos, slowest, unplotted, heatmap]
             properties:
               kind: { $ref: "#/components/schemas/RunKind" }
               duration:
@@ -2481,12 +2427,6 @@ components:
                   aside, or more. Flagged or not, no threshold: a repo steady
                   at 25 minutes is never slow against itself.
                 items: { $ref: "#/components/schemas/RepoHotspot" }
-              outlier_threshold_s:
-                $ref: "#/components/schemas/NullableSeconds"
-                description: |
-                  `outlier_factor` times the team's median, at least
-                  `outlier_min_s`; null without a green run with a duration.
-                  Higher for a slower repo.
               unplotted:
                 type: integer
                 description: |
@@ -2523,8 +2463,8 @@ components:
                           no_data:
                             type: boolean
                             description: |
-                              No run, in a week before the run data starts
-                              (Build's `gap_weeks`): unknown, not none.
+                              No run, in a week that ended before the run data
+                              starts (Build's `data_from`): unknown, not none.
                           runs: { type: integer, description: Runs with a verdict. }
                           failed: { type: integer }
                           rate:
@@ -2536,7 +2476,7 @@ components:
                             maximum: 4
                             description: |
                               Null under `heat_min_runs` runs (no verdict), 0
-                              without a failure, else 1..4 by `heat_steps`.
+                              without a failure, else 1..4 by `heat_classes`.
         outliers:
           type: array
           description: Runs past their kind's threshold across kinds, longest first, the top 10.
@@ -2608,7 +2548,7 @@ components:
           $ref: "#/components/schemas/Change"
           description: |
             The median against the repo's previous one, both over
-            `min_runs` green runs with a duration or more. `no_value`: no
+            `min_runs` green runs with a duration or more, outliers included. `no_value`: no
             runs of the kind under this repo's name then, or no median
             (no green run, or every one an outlier).
         factor:
@@ -2853,17 +2793,19 @@ components:
       type: object
       description: A finished CI run in the period or the running week, newest first.
       additionalProperties: false
-      required: [pipeline_name, run_id, kind, commit_sha, shown_sha, duration_s, image_refs, status, verdict, outcome,
+      required: [pipeline_name, run_id, kind, shown_sha, duration_s, image_refs, status, verdict, outcome,
                  gitops, flaky, running]
       properties:
         running: { type: boolean, description: Run in the week running now. }
         pipeline_name: { type: string }
         run_id: { type: string }
         kind: { $ref: "#/components/schemas/RunKind" }
-        commit_sha: { type: [string, "null"], description: Null for a run that failed before its checkout. }
         shown_sha:
           type: [string, "null"]
-          description: The commit to show, the code built - a PR build's own head where `commit_sha` is a merge the CI made of it, else `commit_sha`.
+          description: |
+            The commit to show, the code built: a PR build's own head where
+            the run's commit is a merge the CI made of it, else that commit.
+            Null for a run that failed before its checkout.
         duration_s: { type: [integer, "null"] }
         image_refs: { type: array, items: { type: string } }
         status: { type: [string, "null"], description: As the CI sent it. }
@@ -2896,13 +2838,11 @@ components:
     Meta:
       type: object
       additionalProperties: false
-      required: [team, from, to, generated_at, production_stage, data_start, data_end, build_data_from,
-                 build_type_from, silences, lost, repo_starts]
+      required: [team, from, to, production_stage, data_start, data_end, silences, lost, repo_starts]
       properties:
         team: { type: string }
         from: { $ref: "#/components/schemas/Instant" }
         to: { $ref: "#/components/schemas/Instant" }
-        generated_at: { $ref: "#/components/schemas/Instant" }
         production_stage:
           type: string
           description: The config's production environment; the other `environment` values are earlier stages.
@@ -2916,16 +2856,6 @@ components:
             history for a window ending now, before `to` for a past one.
             /api/metrics answers now's, whatever its closed period: the page
             shows how fresh the data is today.
-        build_data_from:
-          $ref: "#/components/schemas/NullableInstant"
-          description: When riptide first received a pipeline event for the team.
-        build_type_from:
-          $ref: "#/components/schemas/NullableInstant"
-          description: |
-            When riptide first received a pipeline event of the team carrying
-            a build_type; null if none ever did. Before it, a run's null
-            build_type means not collected yet; after it, the sender said
-            nothing.
         silences:
           type: array
           description: |

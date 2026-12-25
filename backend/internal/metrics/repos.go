@@ -213,7 +213,7 @@ type RepoFlag struct {
 }
 
 // RepoRow is one repo's numbers over the period. A previous period's value
-// (ReleasesPrev, ToProdPrev, MergedPrev, BatchPrev) is null where its
+// (ToProdPrev, MergedPrev, BatchPrev) is null where its
 // sources did not see the previous period whole, or Bitbucket lost events in
 // either period, as the comparison holds.
 type RepoRow struct {
@@ -223,14 +223,13 @@ type RepoRow struct {
 	// Reason is why its releases cannot be judged (RepoReason*); null
 	// outside RepoGroupUnjudged.
 	Reason *string `json:"reason"`
-	// LastRelease is its project's last release to production before the
-	// period's end (lastReleases), what the release rule judges; DaysSince
-	// the whole days from it to the period's end, SinceLowerBound: an App's
-	// first deploy inside FirstDeployGrace, at least that long. Null for a
-	// library and an unjudged repo.
-	LastRelease     *time.Time `json:"last_release"`
-	DaysSince       *float64   `json:"days_since"`
-	SinceLowerBound bool       `json:"since_lower_bound"`
+	// DaysSince are the whole days from its project's last release to
+	// production before the period's end (lastReleases), what the release
+	// rule judges, to that end; SinceLowerBound: an App's first deploy
+	// inside FirstDeployGrace, at least that long. Null for a library, an
+	// unjudged repo and a project never released.
+	DaysSince       *float64 `json:"days_since"`
+	SinceLowerBound bool     `json:"since_lower_bound"`
 	// Releases are the period's releases of the Apps that deploy it, no
 	// infrastructure App's (the team's frequency counts none), that
 	// tracing does not show leaving it unchanged
@@ -239,13 +238,11 @@ type RepoRow struct {
 	// first deploy within FirstDeployGrace of Argo CD's first event none
 	// (DeployFrequency counts it a first deploy); ReleasesPerWeek over the
 	// period's weeks Argo CD reported (ReleasesBase, rounded, at least 1),
-	// null under a week; ReleasesPrev the previous period's per week.
-	// ReleasesForm is how the row writes them (ReleasesForm*), null where it
+	// null under a week. ReleasesForm is how the row writes them (ReleasesForm*), null where it
 	// writes none: a library, a repo only infrastructure Apps deploy, or a
 	// repo whose releases cannot be read.
 	Releases        int      `json:"releases"`
 	ReleasesPerWeek *float64 `json:"releases_per_week"`
-	ReleasesPrev    *float64 `json:"releases_prev"`
 	ReleasesBase    int      `json:"releases_base"`
 	ReleasesForm    *string  `json:"releases_form"`
 	// ReleaseWeeks are its releases per week of the previous period and the
@@ -281,7 +278,7 @@ type RepoRow struct {
 	// days (typicalPickup), over PickupN merged PRs; null under
 	// FirstReviewMinPRs.
 	Pickup  *float64 `json:"pickup"`
-	PickupN int      `json:"pickup_n"`
+	PickupN int      `json:"-"`
 	// Flags are the thresholds its numbers are past.
 	Flags []RepoFlag `json:"flags"`
 }
@@ -296,9 +293,6 @@ type RepoSpread struct {
 	// Unit is the values' unit: UnitPerWeek, UnitDays, UnitLines,
 	// UnitWorkingDays, UnitSeconds, UnitShare.
 	Unit string `json:"unit"`
-	// HigherBetter: more is better; positions put the better end left
-	// either way.
-	HigherBetter bool `json:"higher_better"`
 	// Shown: placed repos at two values or more, something to set side by
 	// side; the page draws no strip otherwise. Same is the one value every
 	// placed repo has where two or more share it and none differs: no
@@ -313,9 +307,6 @@ type RepoSpread struct {
 	// its position TypicalX; null without a judged repo.
 	Typical  *float64 `json:"typical"`
 	TypicalX *float64 `json:"typical_x"`
-	// Team is the team's own number the page's tile shows, pooled over every
-	// case, where it has one; null otherwise.
-	Team *float64 `json:"team"`
 	// Judged, Thin and Apart count the dots: judged, too few cases, set
 	// apart at the strip's end without a value.
 	Judged int `json:"judged"`
@@ -324,11 +315,12 @@ type RepoSpread struct {
 }
 
 // StripScale is a strip's axis: Lo to Hi, on a log scale where the values
-// span a factor of logScaleFactor or more; X 0 is the better end.
+// span a factor of logScaleFactor or more; X 0 is the better end. The page
+// gets positions only, of the dots, the mark and the Ticks.
 type StripScale struct {
-	Lo    float64     `json:"lo"`
-	Hi    float64     `json:"hi"`
-	Log   bool        `json:"log"`
+	Lo    float64     `json:"-"`
+	Hi    float64     `json:"-"`
+	Log   bool        `json:"-"`
 	Ticks []StripTick `json:"ticks"`
 }
 
@@ -349,17 +341,16 @@ type StripMark struct {
 type RepoDot struct {
 	Repo    string `json:"repo"`
 	Project string `json:"project"`
-	// Value is null for a repo set apart (Apart): nothing released.
+	// Value is null for a repo set apart (Apart): nothing released in the
+	// period, or none of its merged work on production.
 	Value *float64 `json:"value"`
 	// N is the cases Value rests on.
 	N       int    `json:"n"`
 	Verdict string `json:"verdict"`
 	// X is the position 0..1 on the scale, the better end 0; null when
-	// Apart. Clamped: the value lies outside the scale (a 0 on a log scale)
-	// and sits at its end.
-	X       *float64 `json:"x"`
-	Clamped bool     `json:"clamped"`
-	Apart   bool     `json:"apart"`
+	// Apart.
+	X     *float64 `json:"x"`
+	Apart bool     `json:"apart"`
 }
 
 // SpreadNote is the line under a strip when the team's number hides the
@@ -591,14 +582,14 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 	// A previous value only over a previous period its sources saw whole,
 	// as the comparison holds (ReasonStarted): a part of it reads low. Nor
 	// over Bitbucket's lost events in either period (ReasonLost), which its
-	// counts read low by; in a product view the releases too, which reach a
-	// product through Bitbucket's commits.
+	// counts read low by; in a product view the wait to production too: its
+	// releases reach a product through Bitbucket's commits.
 	whole := func(starts ...*time.Time) bool {
 		return !slices.ContainsFunc(starts, func(s *time.Time) bool { return s == nil || s.After(p.Previous.From) })
 	}
 	lostAny := lostEvents(ds, prev)
 	lostProduct := lostAny && f.product != ""
-	prevRel, prevMerged := whole(argo) && !lostProduct, whole(bitbucket) && !lostAny
+	prevMerged := whole(bitbucket) && !lostAny
 	prevBatch := whole(bitbucket, ds.Meta.DataStart.Noergler) && !lostAny
 	prevProd := whole(argo, bitbucket) && !lostProduct
 	lost := lostOf(ds, prev)
@@ -633,13 +624,10 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 				firsts[rev] = rel.At
 			}
 		}
-		prevRels, weekRels := 0, make([]int, len(weeks))
+		weekRels := make([]int, len(weeks))
 		for _, at := range firsts {
-			switch {
-			case p.Period.In(&at):
+			if p.Period.In(&at) {
 				row.Releases++
-			case p.Previous.In(&at):
-				prevRels++
 			}
 			if w := trendWeekIndex(weeks, at); w >= 0 {
 				weekRels[w]++
@@ -647,9 +635,6 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		}
 		row.ReleasesPerWeek = perWeek(row.Releases, p.Period, argo)
 		row.ReleasesBase = max(1, int(math.Round(argoWeeks)))
-		if prevRel {
-			row.ReleasesPrev = perWeek(prevRels, p.Previous, argo)
-		}
 		row.ReleaseWeeks = make([]*int, len(weeks))
 		row.MergedWeeks = make([]*int, len(weeks))
 		for i, w := range weeks {
@@ -744,7 +729,6 @@ func repoView(ds, prev, earlier *dataset.Dataset, m, pm Metrics, p Params, f fil
 		// group it decides, or nobody working on it.
 		if released && (row.Group == RepoGroupIdle || slices.Contains([]string{RepoGroupNone, RepoGroupRare,
 			RepoGroupRegular}, row.Group)) {
-			row.LastRelease = new(pl.release.At)
 			row.DaysSince, row.SinceLowerBound = new(calendarDays(pl.release.At, end)), pl.lower
 		}
 		// Its releases read as counted: Argo CD reporting the production stage,
@@ -832,7 +816,8 @@ func compareRepoRows(a, b RepoRow) int {
 	return cmp.Or(c, cmp.Compare(a.Repo, b.Repo))
 }
 
-// spreadDot is a repo's value on a strip before its position.
+// spreadDot is a repo's value on a strip before its position; nil only
+// where thin or apart.
 type spreadDot struct {
 	repo, project string
 	value         *float64
@@ -983,7 +968,7 @@ func repoSpreads(rows []RepoRow, m Metrics, th config.Thresholds, gated map[stri
 // it, 0 for a number no count adds up to.
 func newSpread(key string, kind *string, unit string, higher bool, dots []spreadDot, mark *StripMark,
 	team *float64, total int) RepoSpread {
-	out := RepoSpread{Key: key, Kind: kind, Unit: unit, HigherBetter: higher, Dots: []RepoDot{}, Team: team}
+	out := RepoSpread{Key: key, Kind: kind, Unit: unit, Dots: []RepoDot{}}
 	// A repo with too few cases is counted, never placed: a dot would read
 	// as a value like any other.
 	var placed []spreadDot
@@ -999,21 +984,18 @@ func newSpread(key string, kind *string, unit string, higher bool, dots []spread
 		}
 	}
 	dots = placed
-	judged := values
 	var markV *float64
 	if mark != nil {
 		markV = &mark.Value
 	}
 	out.Scale = stripScale(values, markV, unit, higher)
-	pos := func(v float64) (float64, bool) { return out.Scale.position(v, higher) }
 	if mark != nil {
-		mark.X, _ = pos(mark.Value)
+		mark.X = out.Scale.position(mark.Value, higher)
 		out.Mark = mark
 	}
-	out.Typical = Median(judged)
+	out.Typical = Median(values)
 	if out.Typical != nil {
-		x, _ := pos(*out.Typical)
-		out.TypicalX = &x
+		out.TypicalX = new(out.Scale.position(*out.Typical, higher))
 	}
 	slices.SortStableFunc(dots, func(a, b spreadDot) int {
 		val := func(d spreadDot) float64 {
@@ -1030,16 +1012,12 @@ func newSpread(key string, kind *string, unit string, higher bool, dots []spread
 	})
 	for _, d := range dots {
 		rd := RepoDot{Repo: d.repo, Project: d.project, Value: d.value, N: d.n, Verdict: d.verdict, Apart: d.apart}
-		switch {
-		case d.apart:
+		if d.apart {
 			rd.Value = nil
 			out.Apart++
-		case d.value != nil:
-			x, clamped := pos(*d.value)
-			rd.X, rd.Clamped = &x, clamped
+		} else {
+			rd.X = new(out.Scale.position(*d.value, higher))
 			out.Judged++
-		default:
-			continue
 		}
 		out.Dots = append(out.Dots, rd)
 	}

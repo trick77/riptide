@@ -11,8 +11,7 @@ import "time"
 const HeatMinRuns = 3
 
 // HeatSteps are the failure rates where classes 2, 3 and 4 start; class 1
-// is any failure below the first. Starting values, not measured. Sent as a
-// copy: a response must not alias it.
+// is any failure below the first. Starting values, not measured.
 var HeatSteps = []float64{0.1, 0.2, 0.4}
 
 // HeatCell is one repo's runs of a kind in one week, counted as the

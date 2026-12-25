@@ -397,13 +397,10 @@ func TestPRs(t *testing.T) {
 		t.Errorf("histogram = %v", got)
 	}
 
-	// Change types per merge week.
-	mix := changeMix(mergedPRs(ds, p, filter{}), p)
-	if mix[3] != (MixWeek{Feature: 1}) || mix[2] != (MixWeek{Bugfix: 1, Other: 1}) {
-		t.Errorf("mix = %+v", mix)
-	}
-
 	r := reviewOf(ds, p, filter{})
+	if r.MixTotal != (MixCounts{Feature: 1, Bugfix: 1, Other: 1}) {
+		t.Errorf("mix = %+v", r.MixTotal)
+	}
 	if r.Merged != 3 || r.Untracked != 0 || r.Cycle.N != 2 {
 		t.Errorf("review = %+v", r)
 	}
@@ -531,8 +528,8 @@ func TestChain(t *testing.T) {
 	if !stage(c, StageCoding).Hot || stage(c, StageToProd).Hot {
 		t.Errorf("hot = %+v", c.Stages)
 	}
-	if !near(c.BeforeProd, total-20*h) || !stage(c, StageToPre).LowSample {
-		t.Errorf("before prod = %v", c.BeforeProd)
+	if !stage(c, StageToPre).LowSample {
+		t.Error("to pre no low sample")
 	}
 }
 
@@ -688,9 +685,6 @@ func TestChainThatDoesNotReachProduction(t *testing.T) {
 	}
 	// The medians stay: only the shares need the whole way.
 	expectNear(t, "coding p50", stage(c, StageCoding).P50, 5*86400)
-	if c.BeforeProd <= 0 {
-		t.Errorf("before prod = %v", c.BeforeProd)
-	}
 
 	// One PR in production: shares again, the hot stage among them.
 	prs[0].Environments = append(prs[0].Environments, dataset.EnvironmentDeploy{Environment: "prod", FirstDeployedAt: ago(1)})
@@ -730,11 +724,11 @@ func TestDeliveryPicksTheStageBeforeProduction(t *testing.T) {
 	// No PR reached a stage before production: the most deployed one.
 	ds := deployData()
 	d := delivery(ds, mergedPRs(ds, p4(), filter{}), p4(), filter{}, chainOf(ds, p4(), filter{}))
-	if d.PreEnvironment == nil || *d.PreEnvironment != "intg" || d.LeadTimePre == nil || d.LeadTimePre.Environment != "intg" {
+	if d.LeadTimePre == nil || d.LeadTimePre.Environment != "intg" {
 		t.Errorf("delivery = %+v", d)
 	}
 	d = delivery(data(), nil, p4(), filter{}, chainOf(data(), p4(), filter{}))
-	if d.PreEnvironment != nil || d.LeadTimePre != nil {
+	if d.LeadTimePre != nil {
 		t.Errorf("empty delivery = %+v", d)
 	}
 }

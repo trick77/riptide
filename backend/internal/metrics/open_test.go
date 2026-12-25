@@ -93,11 +93,6 @@ func TestOpenPRs(t *testing.T) {
 	if w := o.LongWaiting; w.FirstReview != 5 || w.Merge != 1 || w.Draft != 0 {
 		t.Errorf("long waiting = %+v", w)
 	}
-	// The jammed repo's long-open ones only: kasse-web's and portal's
-	// waiting for a first review left out.
-	if w := o.JammedWaiting; w.FirstReview != 3 || w.Merge != 1 || w.Draft != 0 {
-		t.Errorf("jammed waiting = %+v", w)
-	}
 	// The draft is open but has no age.
 	if o.Age.N != 9 {
 		t.Errorf("age n = %d", o.Age.N)

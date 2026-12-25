@@ -100,7 +100,7 @@ func TestDataset(t *testing.T) {
 
 	t.Run("meta", func(t *testing.T) {
 		m := d.Meta
-		if m.Team != team || !m.From.Equal(t0) || !m.To.Equal(days(28)) || m.ProductionStage != "prod" || !m.GeneratedAt.Equal(days(28)) {
+		if m.Team != team || !m.From.Equal(t0) || !m.To.Equal(days(28)) || m.ProductionStage != "prod" {
 			t.Errorf("meta = %+v", m)
 		}
 		ds := m.DataStart
