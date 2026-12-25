@@ -200,7 +200,8 @@ SELECT p.repo_full_name AS repo,
            AND upper(coalesce(r->'user'->>'type', '')) <> 'SERVICE')
        END AS reviewers,
        coalesce(p.opened_author, p.pull->'author'->'user'->>'name', '') AS opener,
-       coalesce(p.opened_display_name, p.pull->'author'->'user'->>'displayName', '') AS opener_display_name
+       coalesce(p.opened_display_name, p.pull->'author'->'user'->>'displayName', '') AS opener_display_name,
+       coalesce(p.pull->'fromRef'->>'displayId', '') AS source_ref
 FROM prs p
 WHERE coalesce(p.created_at, p.opened_event_at) IS NOT NULL
 ORDER BY p.repo_full_name, p.pr_id
