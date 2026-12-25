@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/trick77/ship/kit/httpx"
@@ -54,10 +55,16 @@ func Open(ctx context.Context, dsn string, log *slog.Logger) (*Store, error) {
 		return nil, fmt.Errorf("parse BACKEND_DB_URL: %w", err)
 	}
 	cfg.MaxConns = 10
-	return openConfig(ctx, cfg, log)
-}
-
-func openConfig(ctx context.Context, cfg *pgxpool.Config, log *slog.Logger) (*Store, error) {
+	// pgx scans timestamptz in the process's zone by default, and the API
+	// speaks UTC whatever the host is set to. The array type holds an
+	// element codec of its own.
+	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		utc := &pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}}
+		conn.TypeMap().RegisterType(utc)
+		conn.TypeMap().RegisterType(&pgtype.Type{Name: "_timestamptz", OID: pgtype.TimestamptzArrayOID,
+			Codec: &pgtype.ArrayCodec{ElementType: utc}})
+		return nil
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create pool: %w", err)
