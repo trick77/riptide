@@ -2,13 +2,12 @@ package metrics
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/trick77/riptide/internal/dataset"
 )
-
-// ---- Bot builds ------------------------------------------------------------
 
 // botLoopState judges each bot branch's builds in the instant's period
 // (owner, 2026-11: a bot's failed build is never a quality finding, only
@@ -32,7 +31,7 @@ func (a *assessor) botLoopState(at stateAt) []stateEval {
 	e := stateEval{key: StateBotLoop, unit: UnitBranch, source: dataset.SourcePipeline, tone: ToneHint,
 		facts: "runs", tier: tierLasting, valueUnit: UnitCount, episodic: true,
 		threshold: StateThreshold{Key: "bot_loop_failures", Value: float64(th.BotLoopFailures), Unit: ThresholdCount}}
-	for _, key := range slices.Sorted(mapsKeys(by)) {
+	for _, key := range slices.Sorted(maps.Keys(by)) {
 		rs := by[key]
 		slices.SortStableFunc(rs, func(x, y dataset.Run) int { return cmp.Or(runAt(x).Compare(*runAt(y)), cmp.Compare(x.RunID, y.RunID)) })
 		best, n := 0, 0

@@ -5,8 +5,6 @@ import (
 	"slices"
 )
 
-// ---- A strip's scale --------------------------------------------------------
-
 // logScaleFactor: positive values spanning this factor or more sit on a log
 // scale, so one repo shipping daily does not squeeze every other one into a
 // single spot at the slow end.
@@ -145,10 +143,7 @@ func logTicks(lo, hi float64, unit string) []StripTick {
 	if len(in) > maxTicks {
 		var pick []float64
 		for i := range maxTicks {
-			v := in[int(math.Round(float64(i)*float64(len(in)-1)/float64(maxTicks-1)))]
-			if !slices.Contains(pick, v) {
-				pick = append(pick, v)
-			}
+			pick = append(pick, in[int(math.Round(float64(i)*float64(len(in)-1)/float64(maxTicks-1)))])
 		}
 		in = pick
 	}

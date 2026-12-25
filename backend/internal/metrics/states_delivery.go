@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 // release or within the last ReleaseBreachDays is judged; one nobody works
 // on is idle, no finding. Library-only projects have no App and are never
 // judged; infrastructure Apps neither. A project past the breach is the
-// breach's, escalated out of the hint: never "gelöst" there.
+// breach's, clear of the hint: a hint resolves silently, never "gelöst".
 func (a *assessor) releaseStates(at stateAt) []stateEval {
 	th, end := a.states.th, at.end
 	last := lastReleases(a.ds, a.f, end)
@@ -37,7 +38,7 @@ func (a *assessor) releaseStates(at stateAt) []stateEval {
 	due := stateEval{key: StateReleaseDue, unit: UnitProject, source: dataset.SourceArgoCD, tone: ToneHint,
 		facts: "deploys", tier: tierLasting,
 		threshold: StateThreshold{Key: "release_hint_days", Value: float64(th.ReleaseHintDays), Unit: ThresholdDays}}
-	for _, p := range slices.Sorted(mapsKeys(last)) {
+	for _, p := range slices.Sorted(maps.Keys(last)) {
 		l := last[p]
 		r := l.release
 		since := r.At
@@ -69,7 +70,7 @@ func (a *assessor) releaseStates(at stateAt) []stateEval {
 		if u.status == unitClear {
 			switch releaseStanding(days, th) {
 			case releaseBreach:
-				b.status, d.status = unitFires, unitEscalated
+				b.status = unitFires
 			case releaseDue:
 				d.status = unitFires
 			}
@@ -230,7 +231,7 @@ func (a *assessor) notOnProdStates(at stateAt) []stateEval {
 		facts: "prs", tier: tierRule, lower: th.HysteresisShare * limit, judges: true,
 		threshold: StateThreshold{Key: "not_on_prod_days", Value: limit, Unit: ThresholdDays,
 			MinKey: new("not_on_prod_min_prs"), Min: new(th.NotOnProdMinPRs)}}
-	for _, repo := range slices.Sorted(mapsKeys(by)) {
+	for _, repo := range slices.Sorted(maps.Keys(by)) {
 		r := by[repo]
 		u := stateUnit{StateUnit: StateUnit{Name: repo, Project: new(r.project), Names: []string{}},
 			status: r.status(end, limit)}
@@ -343,7 +344,7 @@ func releasedStages(ds *dataset.Dataset, end time.Time) []string {
 			stages[r.Environment] = true
 		}
 	}
-	return slices.Sorted(mapsKeys(stages))
+	return slices.Sorted(maps.Keys(stages))
 }
 
 // mainReason is the reason most of a repo's PRs tracing cannot place have,
