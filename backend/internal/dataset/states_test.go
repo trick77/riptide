@@ -216,6 +216,69 @@ func TestDatasetToolBranchRunsAreBots(t *testing.T) {
 	}
 }
 
+// A bot's PR opened before the window and declined or deleted inside it is
+// in neither the window's PRs nor its open ones: its PR-<n> builds are the
+// bot's all the same, a person's PR's the team's.
+func TestDatasetBotPRClosedInTheWindowRunsAreBots(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	for _, pr := range []struct {
+		id                                int64
+		author, branch, automation, close string
+	}{
+		{7, "renovate-bot", "renovate/lib-7", "renovate", "pr:declined"},
+		{8, "renovate-bot", "renovate/lib-8", "renovate", "pr:deleted"},
+		// Taken for a person at ingest, the config names it since.
+		{9, "ci-helper", "chore/docs", "", "pr:declined"},
+		{10, "dev-anna", "feature/kas-10", "", "pr:declined"},
+	} {
+		s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: pr.id, author: pr.author, branch: pr.branch,
+			automation: pr.automation, at: days(-3)})
+		s.pr(prEvent{event: pr.close, repo: kasseAPI, id: pr.id, author: pr.author, branch: pr.branch,
+			automation: pr.automation, at: days(3)})
+		s.run(run{pipeline: fmt.Sprintf("kasse-api/PR-%d", pr.id), runID: "1", commit: sha("1"), status: "FAILURE",
+			started: days(2)})
+	}
+	d := load(t, st, t0, days(10))
+	if len(d.PRs) != 0 || len(d.OpenPRs) != 0 {
+		t.Fatalf("%d PRs, %d open in the window, want none: the test proves nothing", len(d.PRs), len(d.OpenPRs))
+	}
+	bots := map[string]bool{}
+	for _, r := range d.Runs {
+		bots[r.Branch] = r.Bot
+	}
+	if len(bots) != 4 || !bots["PR-7"] || !bots["PR-8"] || !bots["PR-9"] || bots["PR-10"] {
+		t.Errorf("bot runs %v, want the bots' PRs' builds a bot's, the person's not", bots)
+	}
+}
+
+// A PR from a tool's branch, opened before the window and still open at its
+// end, is built as the tool's.
+func TestDatasetOpenPRFromToolBranchRunsAreBots(t *testing.T) {
+	t.Parallel()
+	st, pool := migrated(t)
+	s := &seeder{t: t, pool: pool}
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 7, author: "dev-anna", branch: "feature/describe-repo", at: days(-3)})
+	s.push(kasseAPI, "feature/describe-repo", days(2), commit{sha: sha("e"), authored: days(2), author: "Describer",
+		email: "describer@tool.invalid"})
+	s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: 8, author: "dev-anna", branch: "feature/kas-8", at: days(-3)})
+	s.push(kasseAPI, "feature/kas-8", days(2), commit{sha: sha("a"), authored: days(2)})
+	s.run(run{pipeline: "kasse-api/PR-7", runID: "1", commit: sha("e"), status: "FAILURE", started: days(3)})
+	s.run(run{pipeline: "kasse-api/PR-8", runID: "2", commit: sha("a"), status: "FAILURE", started: days(3)})
+	d := load(t, st, t0, days(10))
+	if len(d.PRs) != 0 || len(d.OpenPRs) != 2 {
+		t.Fatalf("%d PRs, %d open, want the two open ones only", len(d.PRs), len(d.OpenPRs))
+	}
+	bots := map[string]bool{}
+	for _, r := range d.Runs {
+		bots[r.Branch] = r.Bot
+	}
+	if len(bots) != 2 || !bots["PR-7"] || bots["PR-8"] {
+		t.Errorf("bot runs %v, want the tool's branch's PR's builds a bot's, the person's not", bots)
+	}
+}
+
 // A branch is a bot's only when every push is: a person's branch stays the
 // person's though automation pushes to it last, a tool's branch becomes a
 // person's once the person pushes to it, and a branch pushed only by an

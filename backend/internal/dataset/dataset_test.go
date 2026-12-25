@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -787,18 +788,46 @@ func TestDatasetExcludedProject(t *testing.T) {
 		message: "portal PROD 2.1\n\n[portal-web 2.0 -> 2.1](https://git.example.com/projects/portal/repos/portal-web/compare/diff?targetBranch=" +
 			base + "&sourceBranch=" + head + ")"})
 	s.deploy(team, "portal-prod", "prod", ops, "Succeeded", days(6).Add(2*time.Hour), "reg/portal-web:2.1")
-	full := load(t, st, days(-60), days(60))
+	// An approved PR and a branch pushed to, for the states.
+	s.push(portalWeb, "feature/portal-2", days(6), commit{sha: strings.Repeat("e4", 20), authored: days(6)})
+	s.pr(prEvent{event: "pr:reviewer:approved", repo: portalWeb, id: 2, author: "rita", at: days(6).Add(30 * time.Minute)})
 	// Typed as Bitbucket shows the key; stored lowercased.
 	cfg, err := config.Parse([]byte(`{"excluded_projects": ["PORTAL"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := st.Dataset(context.Background(), dataset.Params{
-		Team: team, From: days(-60), To: days(60), ProductionStage: "prod", Automated: automated(t), Now: days(28),
-		Excluded: cfg.ExcludedProject,
-	})
+	// One shared read for all, as a page's windows have: rows the exclusion
+	// deleted in place would be missing from the read after it.
+	ctx := context.Background()
+	sh, err := st.Shared(ctx, dataset.SharedParams{Team: team, From: days(-60), ClassEnds: []time.Time{days(60)},
+		Now: days(28), Libraries: true, Trace: true, States: true, Automated: automated(t)})
 	if err != nil {
 		t.Fatal(err)
+	}
+	read := func(excluded func(string) bool) *dataset.Dataset {
+		t.Helper()
+		d, err := st.Dataset(ctx, dataset.Params{
+			Team: team, From: days(-60), To: days(60), ProductionStage: "prod", Automated: automated(t), Now: days(28),
+			Excluded: excluded, Shared: sh,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	whole := read(nil)
+	apps, releases := slices.Clone(whole.Apps), slices.Clone(whole.Releases)
+	approvals, branches := slices.Clone(whole.Approvals), slices.Clone(whole.Branches)
+	d := read(cfg.ExcludedProject)
+	full := read(nil)
+	if !reflect.DeepEqual(full.Apps, apps) || !reflect.DeepEqual(full.Releases, releases) ||
+		!reflect.DeepEqual(full.Approvals, approvals) || !reflect.DeepEqual(full.Branches, branches) {
+		t.Errorf("the exclusion changed the shared rows: Apps %+v, releases %+v, approvals %+v, branches %+v",
+			full.Apps, full.Releases, full.Approvals, full.Branches)
+	}
+	appProject := map[string]*string{}
+	for _, a := range full.Apps {
+		appProject[a.Name] = a.Project
 	}
 	projects := func(ps ...*string) (portal, other int) {
 		for _, p := range ps {
@@ -822,6 +851,14 @@ func TestDatasetExcludedProject(t *testing.T) {
 			projectsOf(d.Runs, func(x dataset.Run) *string { return x.Project })},
 		{"reviews", projectsOf(full.Reviews, func(x dataset.Review) *string { return x.Project }),
 			projectsOf(d.Reviews, func(x dataset.Review) *string { return x.Project })},
+		{"apps", projectsOf(full.Apps, func(x dataset.App) *string { return x.Project }),
+			projectsOf(d.Apps, func(x dataset.App) *string { return x.Project })},
+		{"releases", projectsOf(full.Releases, func(x dataset.AppRelease) *string { return appProject[x.App] }),
+			projectsOf(d.Releases, func(x dataset.AppRelease) *string { return appProject[x.App] })},
+		{"approvals", projectsOf(full.Approvals, func(x dataset.Approval) *string { return &x.Project }),
+			projectsOf(d.Approvals, func(x dataset.Approval) *string { return &x.Project })},
+		{"branches", projectsOf(full.Branches, func(x dataset.BranchLife) *string { return &x.Project }),
+			projectsOf(d.Branches, func(x dataset.BranchLife) *string { return &x.Project })},
 	} {
 		fullPortal, fullOther := projects(c.full...)
 		gotPortal, gotOther := projects(c.got...)

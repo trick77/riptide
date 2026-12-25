@@ -51,7 +51,7 @@ var (
 	approvalsSQL  = query("approvals.sql")
 	branchesSQL   = query("branches.sql")
 	// branchOwnersSQL and peoplePRsSQL are read on every page (Shared.owners,
-	// Shared.peoples).
+	// Shared.lives).
 	branchOwnersSQL = query("branch_owners.sql")
 	peoplePRsSQL    = query("people_prs.sql")
 
@@ -172,7 +172,7 @@ type Params struct {
 	Excluded func(project string) bool
 	// BotPrefixes are config's automation branch_prefixes, lowercased: a CI
 	// run of such a branch (lowercased) is a bot's (Run.Bot), but for a
-	// person's PR's (peoplesPR); and who is a person is read against them
+	// person's PR's (prLife.Person); and who is a person is read against them
 	// (sql/people.sql). nil knows none.
 	BotPrefixes []string
 	// Now stamps meta.generated_at.
@@ -297,37 +297,44 @@ func (o BranchOwner) bot(automated func(login, displayName string) bool) bool {
 	})
 }
 
-// peoplesPR is a PR a person opened from a bot's branch (sql/people_prs.sql,
-// which states the rule): the person's work, not the bot's. Its PR-<n>
-// builds and its branch's builds after From (the branch's earlier PR
-// closed; nil: any before) up to Until (its close; nil: open) are the
-// team's, unless riptide's automation detection takes its opener for a bot,
-// as it does every PR's opener (Params.Automated).
-type peoplesPR struct {
-	Repo        string     `db:"repo"`
-	Branch      string     `db:"branch"`
-	PRID        int64      `db:"pr_id"`
-	Author      string     `db:"author"`
-	DisplayName string     `db:"display_name"`
-	From        *time.Time `db:"from_at"`
-	Until       *time.Time `db:"until_at"`
+// prLife is a PR of the team over all history (sql/people_prs.sql, which
+// states the rule). Riptide's automation detection on the opener
+// (Params.Automated) comes on top, as on every PR's.
+type prLife struct {
+	Repo string `db:"repo"`
+	// Branch is its source branch, lowercased; empty when no event named it.
+	Branch      string `db:"branch"`
+	PRID        int64  `db:"pr_id"`
+	Author      string `db:"author"`
+	DisplayName string `db:"display_name"`
+	// Person: a person opened it from a bot's branch: the person's work, not
+	// the bot's. Its PR-<n> builds and its branch's builds after From (the
+	// branch's earlier PR closed; nil: any before) up to Until (its close;
+	// nil: open) are the team's. Both nil for any other PR.
+	Person bool       `db:"person"`
+	From   *time.Time `db:"from_at"`
+	Until  *time.Time `db:"until_at"`
+	// Bot: a bot's PR by the ingest flag or a declaration, as PR.Bot reads
+	// them.
+	Bot bool `db:"bot"`
 }
 
-// peoples are the peoplesPRs whose opener is no bot by riptide's automation
-// detection: by PR (prKey) and by branch (branchKey).
+// peoples are the PRs people opened from bots' branches (prLife.Person)
+// whose opener is no bot by riptide's automation detection: by PR (prKey)
+// and by branch (branchKey).
 type peoples struct {
 	prs      map[string]bool
-	branches map[string][]peoplesPR
+	branches map[string][]prLife
 }
 
 // prKey keys a repo's PR as a Jenkins PR build names its branch.
 func prKey(repo string, id int64) string { return repo + "\x00pr-" + strconv.FormatInt(id, 10) }
 
-// persons are sh.peoples whose opener is a person by automated.
+// persons are sh.lives' peoples.
 func (sh *Shared) persons(automated func(login, displayName string) bool) peoples {
-	out := peoples{prs: map[string]bool{}, branches: map[string][]peoplesPR{}}
-	for _, p := range sh.peoples {
-		if automated(p.Author, p.DisplayName) {
+	out := peoples{prs: map[string]bool{}, branches: map[string][]prLife{}}
+	for _, p := range sh.lives {
+		if !p.Person || automated(p.Author, p.DisplayName) {
 			continue
 		}
 		out.prs[prKey(p.Repo, p.PRID)] = true
@@ -336,9 +343,23 @@ func (sh *Shared) persons(automated func(login, displayName string) bool) people
 	return out
 }
 
+// botPRs are the team's PRs that are a bot's, by prKey: opened by one, or
+// from a bot's or a tool's branch (bots, branchKey) by no person of people.
+func (sh *Shared) botPRs(automated func(login, displayName string) bool, bots map[string]bool, people peoples) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range sh.lives {
+		key := prKey(p.Repo, p.PRID)
+		if p.Bot || automated(p.Author, p.DisplayName) ||
+			(p.Branch != "" && bots[branchKey(p.Repo, p.Branch)] && !people.prs[key]) {
+			out[key] = true
+		}
+	}
+	return out
+}
+
 // built reports whether a build of repo's branch at at is a person's PR's.
 func (ps peoples) built(repo, branch string, at time.Time) bool {
-	return slices.ContainsFunc(ps.branches[branchKey(repo, branch)], func(p peoplesPR) bool {
+	return slices.ContainsFunc(ps.branches[branchKey(repo, branch)], func(p prLife) bool {
 		return (p.From == nil || at.After(*p.From)) && (p.Until == nil || !at.After(*p.Until))
 	})
 }
@@ -919,7 +940,7 @@ type Run struct {
 	GitOps bool `json:"gitops" db:"gitops"`
 	// Bot: a bot's branch built, by the config's automation branch_prefixes
 	// (Params.BotPrefixes), or a bot PR's PR-<n>; never a build a person's PR
-	// from a bot's branch owns (peoplesPR). In no build number: a bot's
+	// from a bot's branch owns (prLife.Person). In no build number: a bot's
 	// failed build is no quality problem of the team's (owner, 2026-11).
 	Bot bool `json:"bot" db:"-"`
 }
@@ -992,10 +1013,10 @@ type Shared struct {
 	// (sql/branch_owners.sql), read on every page: a bot's branch's builds
 	// are a bot's in every number (markBotRuns).
 	owners []BranchOwner
-	// peoples are the PRs people opened from bots' branches, over all
-	// history (sql/people_prs.sql): their builds are the team's
-	// (markBotRuns).
-	peoples []peoplesPR
+	// lives are the team's PRs over all history (sql/people_prs.sql): whose
+	// PR-<n> builds are a bot's, whose are the team's though from a bot's
+	// branch (markBotRuns).
+	lives []prLife
 }
 
 // LoadShared reads a page request's Shared: the tracing input side by side
@@ -1142,7 +1163,7 @@ func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error)
 	if sh.owners, err = all[BranchOwner](ctx, tx, "branch_owners", branchOwnersSQL, p.Team, p.From, sh.gitops); err != nil {
 		return nil, err
 	}
-	if sh.peoples, err = all[peoplesPR](ctx, tx, "people_prs", peoplePRsSQL, p.Team, sh.people); err != nil {
+	if sh.lives, err = all[prLife](ctx, tx, "people_prs", peoplePRsSQL, p.Team, sh.people); err != nil {
 		return nil, err
 	}
 	sh.approvals, sh.branches = []Approval{}, []BranchLife{}
@@ -1307,7 +1328,8 @@ func Load(ctx context.Context, db DB, p Params) (*Dataset, error) {
 		d.Runs[i].Branch = Branch(d.Runs[i].PipelineName)
 		d.Runs[i].BranchKind = BranchKind(d.Runs[i].Branch)
 	}
-	markBotRuns(d, p.BotPrefixes, sh.botBranches(automated), sh.persons(automated))
+	bots, people := sh.botBranches(automated), sh.persons(automated)
+	markBotRuns(d, p.BotPrefixes, bots, sh.botPRs(automated, bots, people), people)
 	if !p.FactsOnly {
 		d.Meta.RepoStarts = repoStarts(d, sh.repoStarts)
 	}
@@ -1619,21 +1641,17 @@ func (d *Dataset) Classified(apps []App) *Dataset {
 
 // markBotRuns flags the runs of a bot's branch (prefixes, the config's;
 // bots, the branches whose pushes show a bot's or a tool's, branchKey) and
-// the PR-<n> builds of the dataset's bot PRs: a Jenkins PR build names its
-// PR, not the bot's branch. Builds follow the PR (owner, 2026-11): a
+// the PR-<n> builds of the bots' PRs (botPRs, prKey; over all history, a PR
+// declined in the window is in none of its rows): a Jenkins PR build names
+// its PR, not the bot's branch. Builds follow the PR (owner, 2026-11): a
 // person's PR from a bot's branch (people) owns its PR-<n> builds and its
 // branch's builds over its life, started before its opening too; the same
 // branch's builds for the bot's PRs before or after it stay the bot's. A
 // run whose repository is unknown (runRepos, pipelineRepos found none)
 // cannot be matched to a PR and stays the bot's by its prefix.
-func markBotRuns(d *Dataset, prefixes []string, bots map[string]bool, people peoples) {
-	botPRs := map[string]bool{}
-	for _, pr := range d.PRs {
-		// A PR from a bot's or a tool's branch is built as PR-<n> too.
-		if pr.Bot || (pr.SourceRef != "" && bots[branchKey(pr.Repo, pr.SourceRef)] && !people.prs[prKey(pr.Repo, pr.PRID)]) {
-			botPRs[prKey(pr.Repo, pr.PRID)] = true
-		}
-	}
+func markBotRuns(d *Dataset, prefixes []string, bots, botPRs map[string]bool, people peoples) {
+	// open_prs.sql falls back to the payload for the opener of a PR only its
+	// reviewers' events are stored of; prLife has none then.
 	for _, pr := range d.OpenPRs {
 		if pr.Bot {
 			botPRs[prKey(pr.Repo, pr.PRID)] = true
@@ -1878,7 +1896,9 @@ func repoStarts(d *Dataset, first map[string]time.Time) []RepoStart {
 
 // exclude drops the rows of excluded projects before anything is derived
 // from them: a PR's environments, the product list. Meta keeps the team's
-// whole data range, which is when sources reported, not a metric.
+// whole data range, which is when sources reported, not a metric. An App's
+// releases go with the App; those of one Apps does not know (no deploy
+// within AppHistory of ClassAt) stay, as a row without a project does.
 func exclude(d *Dataset, excluded func(string) bool) {
 	if excluded == nil {
 		return
@@ -1889,6 +1909,31 @@ func exclude(d *Dataset, excluded func(string) bool) {
 	d.Deploys = slices.DeleteFunc(d.Deploys, func(x Deploy) bool { return out(x.Project) })
 	d.Runs = slices.DeleteFunc(d.Runs, func(x Run) bool { return out(x.Project) })
 	d.Reviews = slices.DeleteFunc(d.Reviews, func(x Review) bool { return out(x.Project) })
+
+	// Shared by every window of the read, loaded side by side: copied, never
+	// deleted from in place.
+	apps := map[string]bool{}
+	for _, a := range d.Apps {
+		if out(a.Project) {
+			apps[a.Name] = true
+		}
+	}
+	d.Apps = without(d.Apps, func(x App) bool { return apps[x.Name] })
+	d.Releases = without(d.Releases, func(x AppRelease) bool { return apps[x.App] })
+	d.Approvals = without(d.Approvals, func(x Approval) bool { return excluded(x.Project) })
+	d.Branches = without(d.Branches, func(x BranchLife) bool { return excluded(x.Project) })
+}
+
+// without is a copy of xs less those drop reports, never nil; xs is
+// unchanged.
+func without[T any](xs []T, drop func(T) bool) []T {
+	out := make([]T, 0, len(xs))
+	for _, x := range xs {
+		if !drop(x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // metaRow is sql/meta.sql's row: both SourceTimes flat, under their own
