@@ -14,14 +14,17 @@ Senders set up from the guides as they were may send nothing. Check each:
 - **Argo CD**: in the template's `webhook:` map, one key per
   `service.webhook.<name>`, named exactly like it; and no `retryWaitMin` /
   `retryWaitMax` with a unit, which stops every notification of the ConfigMap
-  ([setup-argocd-notification.md](setup-argocd-notification.md)).
+  ([setup-argocd-notification.md](setup-argocd-notification.md)). With the
+  global subscription, its selector is the Applications' `team` label
+  (`team=<team>`): the guide's block named another label.
 - **Tekton**: the notify task reads the run's start from the Kubernetes API.
   Its params `started-at` and `finished-at` are gone from task and pipeline,
   and the service account needs `get` on `pipelineruns`
   ([setup-tekton-pipeline.md](setup-tekton-pipeline.md)).
 - **Jenkins**: the shared-library helper is `vars/dbRiptide.groovy` and no
-  longer needs an `Argument` class
-  ([setup-jenkins-notification.md](setup-jenkins-notification.md)).
+  longer needs an `Argument` class. Copy it again, or the inline snippet:
+  aborting a build while it notified riptide was swallowed, and the build ran
+  on ([setup-jenkins-notification.md](setup-jenkins-notification.md)).
 
 ## 2026-12-24 — logs in ECS format
 
