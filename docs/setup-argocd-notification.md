@@ -172,13 +172,13 @@ data:
       triggers:
         - on-deployed
         - on-sync-failed
-      selector: app.kubernetes.io/part-of=checkout
+      selector: team=checkout
     - recipients:
         - riptide-platform
       triggers:
         - on-deployed
         - on-sync-failed
-      selector: app.kubernetes.io/part-of=platform
+      selector: team=platform
 ```
 
 Apply with a strategic-merge patch on the existing `argocd-notifications-cm`
