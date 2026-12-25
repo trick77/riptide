@@ -8,12 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/mail"
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 )
@@ -64,14 +62,7 @@ func (c *Config) ExcludedProject(key string) bool {
 }
 
 // TeamNames returns the configured team names, sorted.
-func (c *Config) TeamNames() []string {
-	out := make([]string, 0, len(c.Teams))
-	for n := range c.Teams {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
-}
+func (c *Config) TeamNames() []string { return sortedKeys(c.Teams) }
 
 // Parse validates the file contents. Unknown top-level keys are ignored; the
 // keys riptide reads are checked for type, so a malformed file fails here
@@ -246,9 +237,6 @@ func parseEnvironments(raw json.RawMessage) (Environments, error) {
 // validEmail accepts an RFC 5322 address ("a@b.c" or "Team <a@b.c>") whose
 // domain has a dot. group_email is contact metadata; nothing sends to it.
 func validEmail(s string) bool {
-	if s == "" {
-		return false
-	}
 	addr, err := mail.ParseAddress(s)
 	if err != nil {
 		return false
@@ -260,11 +248,6 @@ func validEmail(s string) bool {
 // botShapedRE is the name-shape fallback for accounts nobody reports:
 // `*-bot`, `*[bot]`, `bot-*`.
 var botShapedRE = regexp.MustCompile(`(?i)^(.*-bot|.*\[bot\]|bot-.*)$`)
-
-// LooksBotShaped reports whether a handle has the shape of a bot account.
-func LooksBotShaped(handle string) bool {
-	return handle != "" && botShapedRE.MatchString(handle)
-}
 
 // DetectAutomationSource classifies an event's author. Order, first match
 // wins:
@@ -281,12 +264,7 @@ func LooksBotShaped(handle string) bool {
 // what it was when the event came: a rule here that caught a person would
 // do so for good. The read path adds AutomatedAtRead's name rule.
 func (c *Config) DetectAutomationSource(author, displayName, branch string, serviceAccount bool) string {
-	var handles []string
-	for _, h := range []string{author, displayName} {
-		if h != "" {
-			handles = append(handles, h)
-		}
-	}
+	handles := []string{author, displayName}
 	for _, h := range handles {
 		for _, src := range c.Automation {
 			for _, known := range src.Authors {
@@ -296,22 +274,18 @@ func (c *Config) DetectAutomationSource(author, displayName, branch string, serv
 			}
 		}
 	}
-	if branch != "" {
-		for _, src := range c.Automation {
-			for _, p := range src.BranchPrefixes {
-				if strings.HasPrefix(branch, p) {
-					return src.Name
-				}
+	for _, src := range c.Automation {
+		for _, p := range src.BranchPrefixes {
+			if strings.HasPrefix(branch, p) {
+				return src.Name
 			}
 		}
 	}
 	if serviceAccount {
 		return "service-account"
 	}
-	for _, h := range handles {
-		if LooksBotShaped(h) {
-			return "other-bot"
-		}
+	if slices.ContainsFunc(handles, botShapedRE.MatchString) {
+		return "other-bot"
 	}
 	return ""
 }
@@ -335,11 +309,7 @@ func (c *Config) AutomatedAtRead(author, displayName string) bool {
 func (c *Config) BotPrefixes() []string {
 	out := []string{}
 	for _, src := range c.Automation {
-		for _, p := range src.BranchPrefixes {
-			if p != "" {
-				out = append(out, p)
-			}
-		}
+		out = append(out, src.BranchPrefixes...)
 	}
 	return out
 }
@@ -373,9 +343,6 @@ func (c *Config) ShortSourceNames() []string {
 // (ShortSourceNames warns of the likeliest).
 func (c *Config) namedAfter(handles []string) string {
 	for _, h := range handles {
-		if h == "" {
-			continue
-		}
 		words := letterWords(h)
 		for _, src := range c.Automation {
 			if name := letterWords(src.Name); len(name) > 0 && containsRun(words, name) {
@@ -463,9 +430,6 @@ func orderedObject(raw json.RawMessage) ([]entry, error) {
 			return nil, err
 		}
 		out = append(out, entry{key: key, value: v})
-	}
-	if _, err := dec.Token(); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
 	}
 	return out, nil
 }
