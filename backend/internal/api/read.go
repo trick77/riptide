@@ -66,22 +66,6 @@ var badWeeks = func() string {
 	return "weeks must be one of " + strings.Join(w, ", ")
 }()
 
-// zones caches loaded time zones by name: time.LoadLocation reads and
-// parses the zone on every call, and every filter change asks twice.
-var zones sync.Map
-
-func loadZone(name string) (*time.Location, error) {
-	if l, ok := zones.Load(name); ok {
-		return l.(*time.Location), nil
-	}
-	l, err := time.LoadLocation(name)
-	if err != nil {
-		return nil, err
-	}
-	zones.Store(name, l)
-	return l, nil
-}
-
 // view is a read request's parsed query: whose data, which period, which
 // product.
 type view struct {
@@ -121,7 +105,7 @@ func (d Deps) readView(w http.ResponseWriter, r *http.Request) (view, bool) {
 	// the browser's zone.
 	loc := time.UTC
 	if v := strings.TrimSpace(q.Get("tz")); v != "" {
-		l, err := loadZone(v)
+		l, err := time.LoadLocation(v)
 		if err != nil {
 			httpapi.WriteDetail(w, http.StatusUnprocessableEntity, "tz must be an IANA time zone")
 			return view{}, false
