@@ -78,6 +78,8 @@ type memStore struct {
 	rows []store.Analysis
 	// doneCalls counts DoneAnalyses calls.
 	doneCalls int
+	// scheduledCalls counts ScheduledAttempt calls.
+	scheduledCalls int
 }
 
 func (m *memStore) ClaimAnalysis(_ context.Context, c store.AnalysisClaim) (int64, bool, error) {
@@ -87,8 +89,9 @@ func (m *memStore) ClaimAnalysis(_ context.Context, c store.AnalysisClaim) (int6
 		for i, r := range m.rows {
 			if r.Trigger == TriggerScheduled && r.Team == c.View.Team && r.Weeks == c.View.Weeks &&
 				r.Product == c.View.Product && r.PeriodTo.Equal(c.To) {
-				if r.Status == "failed" && r.Attempts < c.MaxAttempts {
-					m.rows[i].Status, m.rows[i].Attempts = "running", r.Attempts+1
+				stale := r.Status == "running" && r.CreatedAt.Before(c.At.Add(-c.StaleAfter))
+				if r.Attempts < c.MaxAttempts && (r.Status == "failed" || stale) {
+					m.rows[i].Status, m.rows[i].Attempts, m.rows[i].CreatedAt = "running", r.Attempts+1, c.At
 					return r.ID, true, nil
 				}
 				return 0, false, nil
@@ -192,6 +195,7 @@ func (m *memStore) LatestAttempt(_ context.Context, v store.AnalysisView) (*stor
 func (m *memStore) ScheduledAttempt(_ context.Context, v store.AnalysisView, to time.Time) (*store.Analysis, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.scheduledCalls++
 	for _, r := range m.rows {
 		if r.Trigger == TriggerScheduled && r.Team == v.Team && r.Weeks == v.Weeks && r.Product == v.Product &&
 			r.PeriodTo.Equal(to) {
@@ -733,6 +737,37 @@ func TestTickWordsEveryProduct(t *testing.T) {
 	s.tick(ctx, []string{"team-a"})
 	if llm.calls != calls {
 		t.Errorf("a second tick asked again: %d calls, then %d", calls, llm.calls)
+	}
+}
+
+// A run whose pod died is taken over once stale: seen running before, it is
+// left alone but not settled for the week. Done, the view asks the store no
+// more.
+func TestTickTakesOverAbandonedRun(t *testing.T) {
+	ctx := context.Background()
+	p := metrics.ClosedPeriod(view.Weeks, now, zurich)
+	st := &memStore{rows: []store.Analysis{{ID: 1, Team: view.Team, Weeks: view.Weeks, PeriodFrom: p.From,
+		PeriodTo: p.To, Trigger: TriggerScheduled, Status: "running", Attempts: 1,
+		CreatedAt: now.Add(-2 * time.Minute)}}}
+	s := service(&fakeLLM{answer: goodAnswer}, st)
+	s.tick(ctx, []string{view.Team})
+	if r := st.rows[0]; r.Status != "running" || r.Attempts != 1 {
+		t.Fatalf("a run under way was taken over: %+v", r)
+	}
+	if _, ok := s.settledAt.Load(viewKey(view)); ok {
+		t.Error("a run under way settled the view")
+	}
+	s.Now = func() time.Time { return now.Add(StaleAfter) }
+	s.tick(ctx, []string{view.Team})
+	if r := st.rows[0]; r.Status != "done" || r.Attempts != 2 {
+		t.Fatalf("the abandoned run was not taken over: %+v", r)
+	}
+	// This tick sees every view done, the next has nothing to ask.
+	s.tick(ctx, []string{view.Team})
+	calls := st.scheduledCalls
+	s.tick(ctx, []string{view.Team})
+	if st.scheduledCalls != calls {
+		t.Errorf("settled views asked the store %d times", st.scheduledCalls-calls)
 	}
 }
 

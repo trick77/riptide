@@ -30,16 +30,17 @@ const (
 	retryAfter = time.Hour
 )
 
-// settled reports whether a scheduled attempt needs no further try: done,
-// tried MaxAttempts times, or running and not yet stale.
-func settled(a store.Analysis, now time.Time) bool {
-	switch {
-	case a.Status == "done", a.Attempts >= MaxAttempts:
-		return true
-	case a.Status == "failed":
-		return false
-	}
-	return now.Sub(a.CreatedAt) < StaleAfter
+// settled reports whether a scheduled attempt is the week's last: done, or
+// tried MaxAttempts times.
+func settled(a store.Analysis) bool {
+	return a.Status == "done" || a.Attempts >= MaxAttempts
+}
+
+// underWay reports whether a scheduled attempt is running and not yet
+// stale. It settles nothing: its pod may have died, and once stale the view
+// is claimed again.
+func underWay(a store.Analysis, now time.Time) bool {
+	return a.Status == "running" && now.Sub(a.CreatedAt) < StaleAfter
 }
 
 // cadence is how often the schedule words a window: which closed weeks, and
@@ -177,8 +178,11 @@ func (s *Service) tickView(ctx context.Context, v View, w, n time.Time) {
 	if err != nil {
 		return
 	}
-	if a != nil && settled(*a, n) {
+	if a != nil && settled(*a) {
 		s.settledAt.Store(key, w)
+		return
+	}
+	if a != nil && underWay(*a, n) {
 		return
 	}
 	if until, ok := s.backoff.Load(key); ok && n.Before(until.(time.Time)) {
