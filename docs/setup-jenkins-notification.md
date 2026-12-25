@@ -105,10 +105,11 @@ identifies the team; do not share across teams.
 
 ## Recommended: use the shared-library helper
 
-If your team already runs a Jenkins shared library, drop
-`docs/jenkins/DbRiptide.groovy` into it (after editing `COLLECTOR_URLS`
-to point at your real test/prod riptide hostnames) and call
-`notifyCompleted` from `post.always`:
+If your team already runs a Jenkins shared library, copy
+`docs/jenkins/DbRiptide.groovy` into it as **`vars/dbRiptide.groovy`** (lower
+case d: Jenkins names the variable after the file), edit `COLLECTOR_URLS` to
+point at your real test/prod riptide hostnames and call `notifyCompleted`
+from `post.always`:
 
 ```groovy
 post {

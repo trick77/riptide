@@ -1,9 +1,9 @@
 // DbRiptide.groovy
 //
 // Jenkins shared-library helper for posting build events to riptide.
-// Loaded via `def riptide = load 'DbRiptide.groovy'` and called from a
-// Jenkinsfile. Mirrors the style of the existing `Argument.getRequiredValue`
-// / `Argument.getOptionalValue` helpers used elsewhere in the library.
+// Goes into the library as `vars/dbRiptide.groovy`: Jenkins names the global
+// variable after the file, case included, and callers write `dbRiptide`.
+// Without a library: `def dbRiptide = load 'DbRiptide.groovy'`.
 //
 // THIS FILE IS A TEMPLATE. Before deploying it into a Jenkins shared
 // library, edit COLLECTOR_URLS below to point at your real test/prod
@@ -79,16 +79,15 @@ void notifyStarted(final Map args) {
         warnRiptide("no collector url", "neither collectorUrl nor stage resolved to a URL; skipping STARTED")
         return
     }
-    // Direct Map access (Argument.getOptionalValue rejects null defaults).
     // No workspace fallback here: before the checkout a reused workspace
     // still holds the previous build's HEAD. STARTED without a commit is fine.
     def commitSha = args.commitSha ?: resolveCommitSha(false)
-    def credentialsId = Argument.getOptionalValue(args, "credentialsId", "RIPTIDE_TOKEN")
-    def pipelineName = Argument.getOptionalValue(args, "pipelineName", env.JOB_NAME)
-    def runId = Argument.getOptionalValue(args, "runId", env.BUILD_NUMBER)
-    def startedAt = Argument.getOptionalValue(args, "startedAt", currentBuildStartedAtIso())
-    int timeoutSeconds = Argument.getOptionalValue(args, "timeoutSeconds", 15) as int
-    int httpTimeoutSeconds = Argument.getOptionalValue(args, "httpTimeoutSeconds", 10) as int
+    def credentialsId = optionalValue(args, "credentialsId", "RIPTIDE_TOKEN")
+    def pipelineName = optionalValue(args, "pipelineName", env.JOB_NAME)
+    def runId = optionalValue(args, "runId", env.BUILD_NUMBER)
+    def startedAt = optionalValue(args, "startedAt", currentBuildStartedAtIso())
+    int timeoutSeconds = optionalValue(args, "timeoutSeconds", 15) as int
+    int httpTimeoutSeconds = optionalValue(args, "httpTimeoutSeconds", 10) as int
 
     // Status is intentionally omitted on STARTED — the schema treats it as
     // optional and emitting "IN_PROGRESS" would invent a value the rest of
@@ -128,16 +127,15 @@ void notifyCompleted(final Map args) {
         warnRiptide("no collector url", "neither collectorUrl nor stage resolved to a URL; skipping COMPLETED")
         return
     }
-    // Direct Map access (Argument.getOptionalValue rejects null defaults).
     def commitSha = args.commitSha ?: resolveCommitSha()
-    def credentialsId = Argument.getOptionalValue(args, "credentialsId", "RIPTIDE_TOKEN")
-    def pipelineName = Argument.getOptionalValue(args, "pipelineName", env.JOB_NAME)
-    def runId = Argument.getOptionalValue(args, "runId", env.BUILD_NUMBER)
-    def status = Argument.getOptionalValue(args, "status", currentBuild.currentResult ?: 'SUCCESS')
-    def startedAt = Argument.getOptionalValue(args, "startedAt", currentBuildStartedAtIso())
-    def finishedAt = Argument.getOptionalValue(args, "finishedAt", nowIso())
-    int timeoutSeconds = Argument.getOptionalValue(args, "timeoutSeconds", 15) as int
-    int httpTimeoutSeconds = Argument.getOptionalValue(args, "httpTimeoutSeconds", 10) as int
+    def credentialsId = optionalValue(args, "credentialsId", "RIPTIDE_TOKEN")
+    def pipelineName = optionalValue(args, "pipelineName", env.JOB_NAME)
+    def runId = optionalValue(args, "runId", env.BUILD_NUMBER)
+    def status = optionalValue(args, "status", currentBuild.currentResult ?: 'SUCCESS')
+    def startedAt = optionalValue(args, "startedAt", currentBuildStartedAtIso())
+    def finishedAt = optionalValue(args, "finishedAt", nowIso())
+    int timeoutSeconds = optionalValue(args, "timeoutSeconds", 15) as int
+    int httpTimeoutSeconds = optionalValue(args, "httpTimeoutSeconds", 10) as int
 
     // A build without a commit (it failed before the checkout) is reported all
     // the same: skipped, the infrastructure failures would never reach riptide.
@@ -185,17 +183,17 @@ void notifyCompleted(final Map args) {
 // finally block. Use this when you don't want to wire up a `post.always`
 // stage manually.
 //
-//   riptide.runWithEvents([:]) {              // defaults: stage='prod'
+//   dbRiptide.runWithEvents([:]) {              // defaults: stage='prod'
 //       sh './build.sh'
 //   }
 //
 //   // ...or pin to test:
-//   riptide.runWithEvents(stage: 'test') { sh './build.sh' }
+//   dbRiptide.runWithEvents(stage: 'test') { sh './build.sh' }
 //
 //   // Images known only once the body has run: set them on the same map,
 //   // it is read again when COMPLETED is sent.
 //   def riptideArgs = [imageRefs: []]
-//   riptide.runWithEvents(riptideArgs) {
+//   dbRiptide.runWithEvents(riptideArgs) {
 //       apps.each { app -> /* push */ riptideArgs.imageRefs << "${app.image}:${app.version}" }
 //   }
 //
@@ -292,6 +290,13 @@ private void postEventBestEffort(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * The argument under `key`, else `fallback` (not passed, or passed as null).
+ */
+private Object optionalValue(final Map args, final String key, final Object fallback) {
+    return args[key] != null ? args[key] : fallback
+}
 
 /**
  * Declare the git account Jenkins commits and pushes as (`actorHandle:`), so
@@ -455,12 +460,11 @@ String currentBuildStartedAtIso() {
  * which is a misconfiguration of this file.
  */
 private String resolveCollectorUrl(final Map args) {
-    // Direct Map access (Argument.getOptionalValue rejects null defaults).
     def explicit = args.collectorUrl
     if (explicit) {
         return explicit
     }
-    def stage = Argument.getOptionalValue(args, "stage", DEFAULT_STAGE)
+    def stage = optionalValue(args, "stage", DEFAULT_STAGE)
     def url = COLLECTOR_URLS[stage]
     if (!url) {
         warnRiptide(
