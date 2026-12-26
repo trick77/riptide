@@ -11,40 +11,36 @@ import (
 )
 
 // judge is metric{d, s}.judge, for tables of directions and scales.
-func judge(cur, prev side, d direction, s scale, incomplete bool) Change {
-	return metric{d, s}.judge(cur, prev, incomplete)
-}
+func judge(cur, prev side, d direction, s scale) Change { return metric{d, s}.judge(cur, prev) }
 
 func TestJudge(t *testing.T) {
 	v := func(x float64) side { return side{new(x), true} }
 	cases := []struct {
-		name       string
-		cur, prev  side
-		d          direction
-		s          scale
-		incomplete bool
-		verdict    string
-		reason     string
+		name      string
+		cur, prev side
+		d         direction
+		s         scale
+		verdict   string
+		reason    string
 	}{
-		{"10 % slower is the same", v(110), v(100), down, relative, false, ChangeSame, ""},
-		{"11 % slower is worse", v(111), v(100), down, relative, false, ChangeWorse, ""},
-		{"faster is better", v(80), v(100), down, relative, false, ChangeBetter, ""},
-		{"more often is better", v(3), v(2), up, relative, false, ChangeBetter, ""},
-		{"3 points is the same", v(0.94), v(0.97), up, points, false, ChangeSame, ""},
-		{"97 % to 88 % is worse", v(0.88), v(0.97), up, points, false, ChangeWorse, ""},
-		{"undirected", v(0.5), v(0.2), undirected, points, false, ChangeNone, ReasonUndirected},
-		{"incomplete first", side{nil, false}, v(1), up, relative, true, ChangeNone, ReasonIncomplete},
-		{"low sample", v(1), side{new(2.0), false}, up, relative, false, ChangeNone, ReasonLowSample},
-		{"no value", v(1), side{nil, true}, up, relative, false, ChangeNone, ReasonNoValue},
-		{"from 0 up", v(1), v(0), up, relative, false, ChangeBetter, ""},
-		{"from 0 down", v(1), v(0), down, relative, false, ChangeWorse, ""},
-		{"0 and 0", v(0), v(0), up, relative, false, ChangeSame, ""},
-		{"a count judges relative", v(2), v(1), down, count, false, ChangeWorse, ""},
-		{"a count from 0", v(1), v(0), down, count, false, ChangeWorse, ""},
-		{"a count within 10 %", v(21), v(20), down, count, false, ChangeSame, ""},
+		{"10 % slower is the same", v(110), v(100), down, relative, ChangeSame, ""},
+		{"11 % slower is worse", v(111), v(100), down, relative, ChangeWorse, ""},
+		{"faster is better", v(80), v(100), down, relative, ChangeBetter, ""},
+		{"more often is better", v(3), v(2), up, relative, ChangeBetter, ""},
+		{"3 points is the same", v(0.94), v(0.97), up, points, ChangeSame, ""},
+		{"97 % to 88 % is worse", v(0.88), v(0.97), up, points, ChangeWorse, ""},
+		{"undirected", v(0.5), v(0.2), undirected, points, ChangeNone, ReasonUndirected},
+		{"low sample", v(1), side{new(2.0), false}, up, relative, ChangeNone, ReasonLowSample},
+		{"no value", v(1), side{nil, true}, up, relative, ChangeNone, ReasonNoValue},
+		{"from 0 up", v(1), v(0), up, relative, ChangeBetter, ""},
+		{"from 0 down", v(1), v(0), down, relative, ChangeWorse, ""},
+		{"0 and 0", v(0), v(0), up, relative, ChangeSame, ""},
+		{"a count judges relative", v(2), v(1), down, count, ChangeWorse, ""},
+		{"a count from 0", v(1), v(0), down, count, ChangeWorse, ""},
+		{"a count within 10 %", v(21), v(20), down, count, ChangeSame, ""},
 	}
 	for _, c := range cases {
-		got := judge(c.cur, c.prev, c.d, c.s, c.incomplete)
+		got := judge(c.cur, c.prev, c.d, c.s)
 		reason := ""
 		if got.Reason != nil {
 			reason = *got.Reason
@@ -53,7 +49,7 @@ func TestJudge(t *testing.T) {
 			t.Errorf("%s: %+v (reason %q)", c.name, got, reason)
 		}
 		// A value it does not compare with is not shown either.
-		if (reason == ReasonIncomplete || reason == ReasonLowSample) && got.Prev != nil {
+		if reason == ReasonLowSample && got.Prev != nil {
 			t.Errorf("%s: prev %v shown", c.name, *got.Prev)
 		}
 	}
@@ -94,7 +90,7 @@ func TestScore(t *testing.T) {
 		{"a count within 10 %", v(21), v(20), down, count, 0},
 	}
 	for _, c := range cases {
-		got := judge(c.cur, c.prev, c.d, c.s, false)
+		got := judge(c.cur, c.prev, c.d, c.s)
 		if got.Score == nil || !near(*got.Score, c.want) {
 			t.Errorf("%s: score %v, want %v", c.name, got.Score, c.want)
 			continue
@@ -111,10 +107,10 @@ func TestScore(t *testing.T) {
 	}
 	// No verdict, no score; undirected included.
 	for _, c := range []Change{
-		judge(v(0.5), v(0.2), undirected, points, false),
-		judge(v(1), v(2), up, relative, true),
-		judge(v(1), side{new(2.0), false}, up, relative, false),
-		judge(v(1), side{nil, true}, up, relative, false),
+		judge(v(0.5), v(0.2), undirected, points),
+		metric{up, relative}.none(ReasonIncomplete),
+		judge(v(1), side{new(2.0), false}, up, relative),
+		judge(v(1), side{nil, true}, up, relative),
 	} {
 		if c.Score != nil {
 			t.Errorf("%+v: score %v", c, *c.Score)
@@ -130,12 +126,12 @@ func TestDirected(t *testing.T) {
 		got  Change
 		want bool
 	}{
-		{"undirected", judge(v(0.5), v(0.2), undirected, points, false), false},
-		{"undirected, low sample", judge(few, v(0.2), undirected, points, false), false},
-		{"undirected, incomplete", judge(v(1), v(2), undirected, relative, true), false},
-		{"up", judge(v(3), v(2), up, relative, false), true},
-		{"down, low sample", judge(few, v(2), down, relative, false), true},
-		{"down, no value", judge(v(1), side{nil, true}, down, relative, false), true},
+		{"undirected", judge(v(0.5), v(0.2), undirected, points), false},
+		{"undirected, low sample", judge(few, v(0.2), undirected, points), false},
+		{"undirected, incomplete", metric{undirected, relative}.none(ReasonIncomplete), false},
+		{"up", judge(v(3), v(2), up, relative), true},
+		{"down, low sample", judge(few, v(2), down, relative), true},
+		{"down, no value", judge(v(1), side{nil, true}, down, relative), true},
 		// The no-value fallbacks read the metric's own direction.
 		{"lead time fallback", leadTimeMetric.none(ReasonNoValue), true},
 		{"repo duration fallback", repoDurationMetric.none(ReasonNoValue), true},

@@ -279,7 +279,7 @@ func (id metricID) def() metric {
 }
 
 func (id metricID) judge(cur, prev side) Change {
-	return id.def().judge(cur, prev, false)
+	return id.def().judge(cur, prev)
 }
 
 func (id metricID) none(reason string) Change { return id.def().none(reason) }
@@ -350,12 +350,9 @@ func (m metric) none(reason string) Change {
 	return Change{Verdict: ChangeNone, Reason: new(reason), Directed: m.d != undirected}
 }
 
-// judge compares cur with prev. incomplete is the previous period's data
-// not covering it.
-func (m metric) judge(cur, prev side, incomplete bool) Change {
+// judge compares cur with prev, both of periods the data covers (judgeWhy).
+func (m metric) judge(cur, prev side) Change {
 	switch {
-	case incomplete:
-		return m.none(ReasonIncomplete)
 	case !cur.ok || !prev.ok:
 		return m.none(ReasonLowSample)
 	case cur.v == nil || prev.v == nil:
@@ -477,10 +474,6 @@ func score(cur, prev float64, d direction, s scale) float64 {
 	// +0 for no change: JSON writes a negated zero as -0.
 	return math.Max(-1, math.Min(1, x)) + 0
 }
-
-// before reports whether a source's data starts after from, or not at all:
-// a period from then on is not covered by it.
-func before(start *time.Time, from time.Time) bool { return start == nil || start.After(from) }
 
 // compare is cur against prev, prev computed over period. lost: Bitbucket's
 // events were lost in either period (lostEvents), so every number it counts
@@ -617,10 +610,10 @@ func compare(cur, prev Metrics, period Period, lost, product bool) Comparison {
 // one never reported keeps both periods unknown alike). Nil where they
 // compare. The kinds' numbers and each repo's alike.
 func buildsWhy(meta dataset.Meta, from time.Time) *Change {
-	switch t := meta.BuildTypeFrom; {
-	case before(meta.BuildDataFrom, from):
-		return started(dataset.SourcePipeline, meta.BuildDataFrom, from)
-	case t != nil && t.After(from):
+	if why := started(dataset.SourcePipeline, meta.BuildDataFrom, from); why != nil {
+		return why
+	}
+	if t := meta.BuildTypeFrom; t != nil && t.After(from) {
 		return &Change{Reason: new(ReasonIncomplete)}
 	}
 	return nil

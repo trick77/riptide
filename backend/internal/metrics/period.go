@@ -41,8 +41,9 @@ type Period struct {
 	loc *time.Location
 }
 
-// weekStart is the Monday 00:00 of t's week in loc.
-func weekStart(t time.Time, loc *time.Location) time.Time {
+// WeekStart is the Monday 00:00 of t's week in loc: where ClosedPeriod
+// ends, and the schedule's week.
+func WeekStart(t time.Time, loc *time.Location) time.Time {
 	l := t.In(loc)
 	d := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, loc)
 	back := (int(d.Weekday()) + 6) % 7
@@ -54,13 +55,13 @@ func weekStart(t time.Time, loc *time.Location) time.Time {
 // is 167 or 169 hours. The page reads ClosedPeriod; tests build their
 // fixtures around now with this one.
 func NewPeriod(weeks int, now time.Time, loc *time.Location) Period {
-	return periodFrom(weekStart(now, loc).AddDate(0, 0, -7*(weeks-1)), weeks, now)
+	return periodFrom(WeekStart(now, loc).AddDate(0, 0, -7*(weeks-1)), weeks, now)
 }
 
 // RunningPeriod is the week now falls in, Monday 00:00 to now: the page's
 // "this week so far", counted in no number of the period.
 func RunningPeriod(now time.Time, loc *time.Location) Period {
-	return periodFrom(weekStart(now, loc), 1, now)
+	return periodFrom(WeekStart(now, loc), 1, now)
 }
 
 // weeksBefore is the given number of whole calendar weeks ending at end, a
