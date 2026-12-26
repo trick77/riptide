@@ -182,6 +182,12 @@ first_commits AS (
 ),
 chain AS (
   SELECT p.*, fc.first_commit_at, pb.person_on_bot_branch,
+         -- When a declined or deleted PR closed; NULL for an open or merged
+         -- one: a declined PR reopened later is open again.
+         CASE WHEN p.merged_at IS NULL THEN
+           coalesce(p.deleted_at,
+                    CASE WHEN p.declined_at >= coalesce(p.last_open_at, '-infinity') THEN p.declined_at END)
+         END AS closed_at,
          -- Merged into another branch than the trunk (a feature or umbrella
          -- branch). Merged work all the same: it was reviewed and merged. A
          -- target the payload does not name counts as the trunk.
@@ -244,7 +250,7 @@ SELECT c.repo_full_name AS repo,
        -- none for a PR deleted since: its page is gone
        CASE WHEN c.deleted_at IS NULL THEN c.url END AS url,
        c.repo_full_name = ANY($4::text[]) AS gitops,
-       (coalesce(c.automated, false) AND NOT c.person_on_bot_branch)
+       (c.automated AND NOT c.person_on_bot_branch)
          OR EXISTS (SELECT 1 FROM non_human_identities n
                      WHERE n.handle IN (lower(c.pr_opener), lower(c.pr_opener_display_name))) AS bot,
        c.change_type,
@@ -256,19 +262,10 @@ SELECT c.repo_full_name AS repo,
        CASE
          WHEN c.merged_at IS NOT NULL THEN 'merged'
          WHEN c.deleted_at IS NOT NULL THEN 'deleted'
-         -- a declined PR reopened later is open again
-         WHEN c.declined_at IS NOT NULL
-              AND c.declined_at >= coalesce(c.last_open_at, '-infinity') THEN 'declined'
+         WHEN c.closed_at IS NOT NULL THEN 'declined'
          ELSE 'open'
        END AS state,
-       -- when a declined or deleted PR closed, as its state says; NULL for
-       -- an open or merged one
-       CASE
-         WHEN c.merged_at IS NOT NULL THEN NULL
-         WHEN c.deleted_at IS NOT NULL THEN c.deleted_at
-         WHEN c.declined_at IS NOT NULL
-              AND c.declined_at >= coalesce(c.last_open_at, '-infinity') THEN c.declined_at
-       END AS closed_at,
+       c.closed_at,
        c.opened_at,
        c.ready_at,
        c.touches,
@@ -302,40 +299,8 @@ SELECT c.repo_full_name AS repo,
        -- a PR an umbrella's merge marked merged by the umbrella's.
        u.trunk_at,
        u.trunk_branch,
-       -- A PR that reached a trunk other than master or main (develop),
-       -- itself or through its umbrella, reaches master or main onward, by
-       -- the first PR merged from that trunk into one of them at or after it
-       -- got there, alike: releases built from master hold it there. Behind
-       -- a CASE: a join would cost every PR's read.
-       CASE WHEN u.trunk_branch NOT IN ('master', 'main') THEN
-         (SELECT coalesce((SELECT min(e.occurred_at) FILTER (WHERE e.branch_name = m.target)
-                             FROM bitbucket_events e
-                            WHERE e.commit_sha = lower(m.merge_commit) AND e.repo_full_name = c.repo_full_name
-                              AND e.event_type = 'repo:refs_changed'), m.merged_at)
-            FROM (SELECT x.occurred_at AS merged_at,
-                         x.payload->'pullRequest'->'properties'->'mergeCommit'->>'id' AS merge_commit,
-                         lower(x.payload->'pullRequest'->'toRef'->>'displayId') AS target
-                    FROM bitbucket_events x
-                   WHERE x.repo_full_name = c.repo_full_name AND x.branch_name = u.trunk_branch
-                     AND x.event_type = 'pr:merged' AND x.pr_id <> c.pr_id
-                     AND x.occurred_at >= CASE WHEN c.off_trunk THEN u.trunk_at ELSE c.merged_at END
-                     AND x.payload->'pullRequest'->'properties'->'mergeCommit'->>'id' IS NOT NULL
-                     AND lower(x.payload->'pullRequest'->'toRef'->>'displayId') IN ('master', 'main')
-                   ORDER BY x.occurred_at, x.id
-                   LIMIT 1) m)
-       END AS onward_at,
-       -- the same PR's target
-       CASE WHEN u.trunk_branch NOT IN ('master', 'main') THEN
-         (SELECT lower(x.payload->'pullRequest'->'toRef'->>'displayId')
-            FROM bitbucket_events x
-           WHERE x.repo_full_name = c.repo_full_name AND x.branch_name = u.trunk_branch
-             AND x.event_type = 'pr:merged' AND x.pr_id <> c.pr_id
-             AND x.occurred_at >= CASE WHEN c.off_trunk THEN u.trunk_at ELSE c.merged_at END
-             AND x.payload->'pullRequest'->'properties'->'mergeCommit'->>'id' IS NOT NULL
-             AND lower(x.payload->'pullRequest'->'toRef'->>'displayId') IN ('master', 'main')
-           ORDER BY x.occurred_at, x.id
-           LIMIT 1)
-       END AS onward_branch,
+       w.onward_at,
+       w.onward_branch,
        -- The openers of the other merged PRs of the repo into this one's
        -- source branch: Go makes it an umbrella when one is a person's. It
        -- carries their work, which they count; it is none of its own.
@@ -404,6 +369,30 @@ LEFT JOIN LATERAL (
          LIMIT 1) m
   WHERE c.merged_at IS NOT NULL AND c.off_trunk
 ) u ON true
+-- A PR that reached a trunk other than master or main (develop), itself or
+-- through its umbrella, reaches master or main onward, by the first PR
+-- merged from that trunk into one of them at or after it got there, alike:
+-- releases built from master hold it there. The trunk's test stands inside
+-- the LIMIT, a gate checked before the read: outside, every PR would pay it.
+LEFT JOIN LATERAL (
+  SELECT coalesce((SELECT min(e.occurred_at) FILTER (WHERE e.branch_name = m.target)
+                     FROM bitbucket_events e
+                    WHERE e.commit_sha = lower(m.merge_commit) AND e.repo_full_name = c.repo_full_name
+                      AND e.event_type = 'repo:refs_changed'), m.merged_at) AS onward_at,
+         m.target AS onward_branch
+  FROM (SELECT x.occurred_at AS merged_at,
+               x.payload->'pullRequest'->'properties'->'mergeCommit'->>'id' AS merge_commit,
+               lower(x.payload->'pullRequest'->'toRef'->>'displayId') AS target
+          FROM bitbucket_events x
+         WHERE u.trunk_branch NOT IN ('master', 'main')
+           AND x.repo_full_name = c.repo_full_name AND x.branch_name = u.trunk_branch
+           AND x.event_type = 'pr:merged' AND x.pr_id <> c.pr_id
+           AND x.occurred_at >= CASE WHEN c.off_trunk THEN u.trunk_at ELSE c.merged_at END
+           AND x.payload->'pullRequest'->'properties'->'mergeCommit'->>'id' IS NOT NULL
+           AND lower(x.payload->'pullRequest'->'toRef'->>'displayId') IN ('master', 'main')
+         ORDER BY x.occurred_at, x.id
+         LIMIT 1) m
+) w ON true
 -- pr_key is '<repo_full_name>#<pr_id>', lowercased at ingest.
 LEFT JOIN noergler_pr_rollups r
   ON r.pr_key = lower(c.repo_full_name) || '#' || c.pr_id AND r.outcome = 'merged'

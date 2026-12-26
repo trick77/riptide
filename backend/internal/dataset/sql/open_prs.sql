@@ -124,7 +124,7 @@ details AS (
                                  OR (o.person_on_bot_branch
                                      AND (SELECT upper(coalesce(b.payload->'actor'->>'type', '')) <> 'SERVICE'
                                             FROM bitbucket_events b WHERE b.id = e.id)))
-                            AND NOT coalesce(e.declared_non_human, false)),
+                            AND NOT e.declared_non_human),
                   '[]'::jsonb) AS touches
   FROM open_keys o
   JOIN pr_events e ON e.repo_full_name = o.repo_full_name AND e.pr_id = o.pr_id
