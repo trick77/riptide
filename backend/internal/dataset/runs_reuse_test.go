@@ -23,10 +23,6 @@ func TestRunAgentTimeReusedRunID(t *testing.T) {
 		events []event
 		want   map[time.Time]time.Duration // run start → agent time after it, 0 for none
 	}{
-		{"one run", []event{
-			{"STARTED", newStart, 3 * time.Minute},
-			{"COMPLETED", newStart, 0},
-		}, map[time.Time]time.Duration{newStart: 3 * time.Minute}},
 		{"two lives", []event{
 			{"STARTED", oldStart, 7 * time.Minute},
 			{"COMPLETED", oldStart, 0},

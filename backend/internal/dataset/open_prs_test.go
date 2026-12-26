@@ -32,15 +32,9 @@ func TestDatasetPRDeletedHasNoLink(t *testing.T) {
 	t.Parallel()
 	st, pool := migrated(t)
 	s := &seeder{t: t, pool: pool}
-	link := func(id int64) func(*prEvent) {
-		return func(e *prEvent) {
-			e.link = "https://bb.example.com/projects/KASSE/repos/kasse-api/pull-requests/" + strconv.FormatInt(id, 10)
-		}
-	}
 	for _, id := range []int64{1, 2} {
-		e := prEvent{event: "pr:opened", repo: kasseAPI, id: id, author: "dev-anna", branch: "feature/kas-1", state: "OPEN", at: days(1)}
-		link(id)(&e)
-		s.pr(e)
+		s.pr(prEvent{event: "pr:opened", repo: kasseAPI, id: id, author: "dev-anna", branch: "feature/kas-1", state: "OPEN",
+			link: "https://bb.example.com/projects/KASSE/repos/kasse-api/pull-requests/" + strconv.FormatInt(id, 10), at: days(1)})
 	}
 	s.pr(prEvent{event: "pr:deleted", repo: kasseAPI, id: 2, author: "dev-anna", state: "OPEN", at: days(12)})
 	d := load(t, st, t0, days(10))
