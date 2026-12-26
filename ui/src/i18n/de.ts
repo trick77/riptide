@@ -1460,7 +1460,7 @@ export const de = {
     releases: "Releases",
     typical: "typische Woche: {{n}}",
     aria: "Releases nach {{prod}} pro Woche: {{parts}}",
-    note: "{{resyncs}} zählen nicht. {{firstSeen}} aus den ersten {{days}} Tagen der Argo-CD-Daten zählen auch nicht: Ob sie eine neue Version brachten, ist offen. Die typische Woche ist der mittlere Wert der ganzen Wochen, in denen Argo CD Daten lieferte.",
+    note: "Nicht gezählt: {{resyncs}}; {{firstSeen}} aus den ersten {{days}} Tagen der Argo-CD-Daten, weil offen ist, ob eine neue Version dabei war. Die typische Woche ist der mittlere Wert der ganzen Wochen, in denen Argo CD Daten lieferte.",
   },
   calendar: {
     cardTitle: "Releases nach {{prod}} pro Tag",

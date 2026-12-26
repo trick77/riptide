@@ -1444,7 +1444,7 @@ export const en = {
     releases: "Releases",
     typical: "typical week: {{n}}",
     aria: "Releases to {{prod}} per week: {{parts}}",
-    note: "{{resyncs}} do not count. {{firstSeen}} in the first {{days}} days of Argo CD data do not count either: whether they brought a new version is unknown. The typical week is the middle value of the whole weeks in which Argo CD sent data.",
+    note: "Not counted: {{resyncs}}; {{firstSeen}} in the first {{days}} days of Argo CD data, where it is unknown whether a new version came with it. The typical week is the middle value of the whole weeks in which Argo CD sent data.",
   },
   calendar: {
     cardTitle: "Releases to {{prod}} per day",
