@@ -39,7 +39,7 @@ func p4() Period { return NewPeriod(4, now, zurich) }
 // PreviousPeriod is the period the one NewPeriod gives is compared with:
 // the same number of weeks right before it, every one of them whole.
 func PreviousPeriod(weeks int, now time.Time, loc *time.Location) Period {
-	return weeksBefore(weeks, weekStart(now, loc).AddDate(0, 0, -7*(weeks-1)))
+	return weeksBefore(weeks, WeekStart(now, loc).AddDate(0, 0, -7*(weeks-1)))
 }
 
 func all() Params { return Params{Period: p4()} }
@@ -160,7 +160,7 @@ func expectNil(t *testing.T, what string, got *float64) {
 	}
 }
 
-func show(v *float64) any {
+func show[T any](v *T) any {
 	if v == nil {
 		return "null"
 	}

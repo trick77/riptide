@@ -62,11 +62,9 @@ type placement struct {
 // one's to place (dataset.PR.Library): callers leave it out.
 func prodPlacement(ds *dataset.Dataset, pr dataset.PR, cutoff time.Time) placement {
 	prod := ds.Meta.ProductionStage
-	for _, e := range pr.Environments {
-		if e.Environment == prod && e.FirstDeployedAt.Before(cutoff) {
-			return placement{state: ProdOnProd, at: new(e.FirstDeployedAt), route: e.Route, lowerBound: e.LowerBound,
-				unseen: e.Unseen}
-		}
+	if e := firstDeployBefore(pr, prod, cutoff); e != nil {
+		return placement{state: ProdOnProd, at: &e.FirstDeployedAt, route: e.Route, lowerBound: e.LowerBound,
+			unseen: e.Unseen}
 	}
 	notPlaceable := func(reason string) placement { return placement{state: ProdNotPlaceable, reason: reason} }
 	switch {

@@ -20,17 +20,14 @@ func TestProdPlacement(t *testing.T) {
 		}
 		return r
 	}
-	stretch := func(from, to time.Time, lower bool) func(*dataset.TraceRelease) {
+	onBranch := func(branch string, from, to time.Time, lower bool) func(*dataset.TraceRelease) {
 		return func(r *dataset.TraceRelease) {
 			r.Stretches = append(r.Stretches, dataset.Stretch{Environment: "prod", At: r.At, Repo: "kasse/kasse-api",
-				Branch: "master", From: from, To: to, LowerBound: lower})
+				Branch: branch, From: from, To: to, LowerBound: lower})
 		}
 	}
-	onBranch := func(branch string, from, to time.Time) func(*dataset.TraceRelease) {
-		return func(r *dataset.TraceRelease) {
-			r.Stretches = append(r.Stretches, dataset.Stretch{Environment: "prod", At: r.At, Repo: "kasse/kasse-api",
-				Branch: branch, From: from, To: to})
-		}
+	stretch := func(from, to time.Time, lower bool) func(*dataset.TraceRelease) {
+		return onBranch("master", from, to, lower)
 	}
 	knownAt := func(at time.Time) func(*dataset.TraceRelease) {
 		return func(r *dataset.TraceRelease) { r.Known = at }
@@ -95,7 +92,7 @@ func TestProdPlacement(t *testing.T) {
 		{"an exact stretch starting at it: shipped unseen", func(*dataset.PR) {},
 			traced(release(ago(2), stretch(merged, ago(3), false))), ProdNotPlaceable, TraceInSilence},
 		{"an exact stretch of another branch proves nothing", func(*dataset.PR) {},
-			traced(release(ago(2), onBranch("release/1", ago(4), ago(3)), stretch(ago(9), ago(6), false))), ProdNotYet, ""},
+			traced(release(ago(2), onBranch("release/1", ago(4), ago(3), false), stretch(ago(9), ago(6), false))), ProdNotYet, ""},
 		// A release whose App was known to deploy the repo only after the
 		// cutoff is no evidence for the period (closed periods stay put).
 		{"a release of an App known only after the cutoff", func(*dataset.PR) {},
@@ -108,15 +105,15 @@ func TestProdPlacement(t *testing.T) {
 		// that did not reach the main branch, never a release riptide cannot
 		// resolve.
 		{"into develop, a master release, not onward yet", develop,
-			traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotPlaceable, TraceOffTrunk},
+			traced(release(ago(2), stretch(ago(9), ago(3), false))), ProdNotPlaceable, TraceOffTrunk},
 		{"into develop, onward on master after the release", func(p *dataset.PR) {
 			develop(p)
 			p.OnwardAt, p.OnwardBranch = agoP(1), new("master")
-		}, traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotYet, ""},
+		}, traced(release(ago(2), stretch(ago(9), ago(3), false))), ProdNotYet, ""},
 		{"into develop, onward only after the cutoff", func(p *dataset.PR) {
 			develop(p)
 			p.OnwardAt, p.OnwardBranch = new(cutoff.Add(time.Hour)), new("master")
-		}, traced(release(ago(2), onBranch("master", ago(9), ago(3)))), ProdNotPlaceable, TraceOffTrunk},
+		}, traced(release(ago(2), stretch(ago(9), ago(3), false))), ProdNotPlaceable, TraceOffTrunk},
 		// A master release tracing could not resolve stays one: it may hold
 		// develop's work brought over by a push.
 		{"into develop, a master release unresolved", develop,
@@ -163,7 +160,7 @@ func TestCoverage(t *testing.T) {
 	m := Compute(ds, noPrevious(ds), nil, all())
 	c := m.Coverage
 	if c.Merged != 5 || c.OnProd != 1 || c.LowerBound != 1 || c.NotYet != 2 || c.NotPlaceable != 2 || c.Library != 1 ||
-		c.Reasons.NoMergeCommit != 1 || c.Reasons.RepoUntraced != 1 || !eqTimePtr(c.OldestNotYet, agoP(3)) {
+		c.Reasons.NoMergeCommit != 1 || c.Reasons.RepoUntraced != 1 || c.OldestNotYet == nil || !c.OldestNotYet.Equal(ago(3)) {
 		t.Fatalf("coverage = %+v", c.TraceCounts)
 	}
 	if to := m.Throughput.Coverage.ToProd; to.Count != c.OnProd || to.N != c.Merged {
@@ -187,11 +184,4 @@ func TestCoverage(t *testing.T) {
 	if p := Compute(ds, noPrevious(ds), nil, product("portal")).Coverage; p.Merged != 1 || p.NotPlaceable != 1 || len(p.Repos) != 1 {
 		t.Errorf("portal coverage = %+v", p)
 	}
-}
-
-func eqTimePtr(a, b *time.Time) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Equal(*b)
 }

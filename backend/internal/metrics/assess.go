@@ -331,20 +331,16 @@ type Assessment struct {
 	ProductionStage string `json:"-"`
 }
 
-// WeekStart is the Monday 00:00 of t's week in loc: where ClosedPeriod
-// ends, and the schedule's week.
-func WeekStart(t time.Time, loc *time.Location) time.Time { return weekStart(t, loc) }
-
 // ClosedPeriod is the given number of whole calendar weeks ending at the
 // start of now's week: an assessment never judges a week still running.
 func ClosedPeriod(weeks int, now time.Time, loc *time.Location) Period {
-	return weeksBefore(weeks, weekStart(now, loc))
+	return weeksBefore(weeks, WeekStart(now, loc))
 }
 
 // ClosedPrevious is the period ClosedPeriod compares with: the weeks right
 // before it.
 func ClosedPrevious(weeks int, now time.Time, loc *time.Location) Period {
-	return weeksBefore(weeks, weekStart(now, loc).AddDate(0, 0, -7*weeks))
+	return weeksBefore(weeks, WeekStart(now, loc).AddDate(0, 0, -7*weeks))
 }
 
 // Assess is the assessment of ds over p.Period against prev over
@@ -384,7 +380,9 @@ type assessor struct {
 	limits []Limit
 	// lost: Bitbucket's events were lost in one of the two periods
 	// (lostEvents, LimitSilence). Its counts read low there, so none of its
-	// numbers is compared (compare, unlost), nor judges a repo.
+	// numbers is compared (compare, bitbucketWhy), nor judges a repo. Lead
+	// time is Argo CD's: a PR whose merge was lost is missing from it, the
+	// others' times are right.
 	lost bool
 	out  []Signal
 	// team are the compared team numbers, computed once.
@@ -675,7 +673,7 @@ func (a *assessor) jamSignals() {
 		// Against the previous end only where Bitbucket covers that period:
 		// a repo riptide did not hear of yet reads as 0 then.
 		c := Change{Verdict: ChangeNone}
-		if incomplete := before(a.m.Meta.DataStart.Bitbucket, a.p.Previous.From) || a.lost; !incomplete {
+		if a.bitbucketWhy() == nil {
 			// A repo without an open PR at the previous end had none open long;
 			// nor one with inactive PRs only, which count in no other number.
 			c = openJammedMetric.judge(side{f64(r.Long), true}, side{f64(prev[r.Repo].Long), true})
@@ -761,28 +759,15 @@ func teamMetric(name string) (metric, bool) {
 	return id.def(), ok
 }
 
-// bitbucketCounted are the team numbers read off Bitbucket's events: lost
-// events (lost) leave them uncompared. Lead time is Argo CD's: a PR whose
-// merge was lost is missing from it, the others' times are right.
-var bitbucketCounted = map[string]bool{
-	"review_time": true, "within_day": true, "open_jammed": true, "merged_per_week": true, "batch_size": true,
-	"wip_weeks": true, "feature_share": true, "untracked": true, "open_prs": true, "first_touch": true,
-}
-
-// unlost is c, or no verdict for a number of Bitbucket's when its events
-// were lost (lost); in a product view also for the deploy and build
-// numbers, which reach a product through Bitbucket's commits. As compare
-// does for the page, and for the numbers only the assessment has.
-func (a *assessor) unlost(metric string, c Change) Change {
-	if !a.lost {
-		return c
+// bitbucketWhy is why a number of Bitbucket's does not compare with the
+// previous period: its events lost in either (lost), or not covering that
+// one; nil where it does. For the numbers only the assessment has: compare
+// judged the rest the same way.
+func (a *assessor) bitbucketWhy() *Change {
+	if a.lost {
+		return new(lostChange(false, a.prev.Meta, a.ds.Meta))
 	}
-	product := a.f.product != "" && (metric == "deploy_frequency" || metric == "deploy_success" ||
-		strings.HasPrefix(metric, "build_success:"))
-	if !bitbucketCounted[metric] && !product {
-		return c
-	}
-	return lostChange(c.Directed, a.prev.Meta, a.ds.Meta)
+	return started(dataset.SourceBitbucket, a.m.Meta.DataStart.Bitbucket, a.p.Previous.From)
 }
 
 func (a *assessor) teamChanges() []teamChange {
@@ -802,26 +787,17 @@ func (a *assessor) teamChanges() []teamChange {
 		{"open_jammed", "jammed_repos", UnitCount, dataset.SourceBitbucket, f64(m.OpenPRs.Jammed), c.OpenJammed},
 	}
 	for _, b := range m.Build.Kinds {
-		for _, kc := range c.Build {
-			if kc.Kind == b.Kind {
-				out = append(out, teamChange{"build_success:" + b.Kind, "build_success", UnitShare, dataset.SourcePipeline,
-					b.SuccessRate, kc.Success})
-			}
-		}
+		out = append(out, teamChange{"build_success:" + b.Kind, "build_success", UnitShare, dataset.SourcePipeline,
+			b.SuccessRate, kindChange(m, b.Kind).Success})
 	}
-	bb := started(dataset.SourceBitbucket, m.Meta.DataStart.Bitbucket, a.p.Previous.From)
 	// Flow numbers: throughput, work in progress against it.
 	merged, pmerged := a.m.Throughput.MergedPerWeek, a.pm.Throughput.MergedPerWeek
 	ok, pok := a.m.Review.Merged >= lowSample, a.pm.Review.Merged >= lowSample
 	out = append(out, teamChange{"merged_per_week", "merged_per_week", UnitPerWeek, dataset.SourceBitbucket, merged, c.MergedPerWeek})
 	out = append(out, teamChange{"batch_size", "batch_size", UnitCount, dataset.SourceNoergler, m.Throughput.BatchSize.P50, c.BatchSize})
 	wip, pwip := wipWeeks(a.m, merged), wipWeeks(a.pm, pmerged)
-	out = append(out, teamChange{"wip_weeks", "wip_weeks", UnitWeeks, dataset.SourceBitbucket, wip,
-		wipWeeksMetric.judgeWhy(side{wip, ok}, side{pwip, pok}, bb)})
-	for i := range out {
-		out[i].c = a.unlost(out[i].metric, out[i].c)
-	}
-	return out
+	return append(out, teamChange{"wip_weeks", "wip_weeks", UnitWeeks, dataset.SourceBitbucket, wip,
+		wipWeeksMetric.judgeWhy(side{wip, ok}, side{pwip, pok}, a.bitbucketWhy())})
 }
 
 // wipWeeks is the open PRs at the period's end over the PRs merged per
@@ -933,9 +909,6 @@ func (a *assessor) reviewDrivers() []Driver {
 func (a *assessor) reviewByRepo(ds *dataset.Dataset, p Period) map[string][]float64 {
 	out := map[string][]float64{}
 	for _, pr := range mergedPRs(ds, p, a.f) {
-		if pr.ReadyAt == nil {
-			continue
-		}
 		if w := wait(pr.ReadyAt, pr.ApprovedAt); w != nil {
 			out[pr.Repo] = append(out[pr.Repo], *w)
 		}
@@ -944,10 +917,6 @@ func (a *assessor) reviewByRepo(ds *dataset.Dataset, p Period) map[string][]floa
 }
 
 // ---- Resolved --------------------------------------------------------------
-
-// resolvable are the kinds a resolution can follow: a problem with a
-// number that can come back.
-var resolvable = []string{SignalPRJam, SignalFailingMore, SignalSlower, SignalChange}
 
 // backAt reports whether v is back at before or better: no worse than it
 // beyond the tolerance, in the number's own direction.
@@ -977,12 +946,13 @@ func (a *assessor) resolvedSignals() {
 	for _, id := range slices.Sorted(maps.Keys(a.h.Open)) {
 		pb := a.h.Open[id]
 		kind, rest, _ := strings.Cut(id, ":")
-		// A state's resolution is re-derived from the data (settled), never
-		// read from an earlier assessment.
-		if now[id] || kind == SignalState || !slices.Contains(resolvable, kind) {
+		if now[id] {
 			continue
 		}
 		s := Signal{ID: "resolved:" + id, Kind: SignalResolved, Tone: ToneGood, Weight: 2, Metric: new(id)}
+		// A kind without a case resolves nothing here: it has no number that
+		// can come back, and a state's resolution is re-derived from the data
+		// (settled), never read from an earlier assessment.
 		switch kind {
 		case SignalPRJam:
 			long := a.jamHeld(rest)
@@ -1058,15 +1028,11 @@ func (a *assessor) jamHeld(repo string) int {
 func (a *assessor) question() *Signal {
 	m, c := a.m, a.m.Comparison
 	feature, pfeature := m.Review.MixShare.Feature, a.pm.Review.MixShare.Feature
-	mixN := func(x Metrics) int {
-		t := x.Review.MixTotal
-		return t.Feature + t.Bugfix + t.Hotfix + t.Other
-	}
-	bb := started(dataset.SourceBitbucket, m.Meta.DataStart.Bitbucket, a.p.Previous.From)
+	n, pn := m.Review.Merged, a.pm.Review.Merged
 	cands := []teamChange{
 		{"feature_share", "feature_share", UnitShare, dataset.SourceBitbucket, feature,
-			caseGate(featureShareMetric.judgeWhy(side{feature, mixN(m) >= lowSample}, side{pfeature, mixN(a.pm) >= lowSample}, bb),
-				feature, pfeature, mixN(m), mixN(a.pm))},
+			caseGate(featureShareMetric.judgeWhy(side{feature, n >= lowSample}, side{pfeature, pn >= lowSample},
+				a.bitbucketWhy()), feature, pfeature, n, pn)},
 		{"untracked", "untracked", UnitShare, dataset.SourceBitbucket, m.Review.UntrackedRate, c.Untracked},
 		{"wasted_share", "wasted_share", UnitShare, dataset.SourceNoergler, m.Costs.WastedShare, c.WastedShare},
 		{"cost_per_kloc", "cost_per_kloc", UnitUSD, dataset.SourceNoergler, m.Costs.PerKloc, c.CostPerKloc},
@@ -1074,7 +1040,6 @@ func (a *assessor) question() *Signal {
 		{"first_touch", "first_touch", UnitShare, dataset.SourceBitbucket, m.Review.FirstTouchRate, c.FirstTouch},
 	}
 	for _, t := range cands {
-		t.c = a.unlost(t.metric, t.c)
 		if a.gaps[t.source] || t.c.Magnitude == nil || *t.c.Magnitude != MagnitudeNotable {
 			continue
 		}
@@ -1132,7 +1097,7 @@ func (a *assessor) focus(out *Assessment) []FocusRepo {
 			}
 		}
 	}
-	var focus []FocusRepo
+	focus := []FocusRepo{}
 	for _, r := range by {
 		if r.Weight >= FocusMinWeight {
 			focus = append(focus, *r)
@@ -1140,9 +1105,6 @@ func (a *assessor) focus(out *Assessment) []FocusRepo {
 	}
 	slices.SortFunc(focus, func(x, y FocusRepo) int { return cmp.Or(cmp.Compare(y.Weight, x.Weight), cmp.Compare(x.Repo, y.Repo)) })
 	focus = focus[:min(len(focus), FocusCandidates)]
-	if focus == nil {
-		focus = []FocusRepo{}
-	}
 	act, merged := activeRepos(a.ds, a.p.Period, a.m, a.f)
 	pact, pmerged := activeRepos(a.prev, a.p.Previous, a.pm, a.f)
 	out.Active = len(act)

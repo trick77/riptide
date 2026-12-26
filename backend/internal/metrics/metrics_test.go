@@ -47,7 +47,7 @@ func TestPeriod(t *testing.T) {
 	if !near(p.Span, 3.5+1.0/(7*24)) {
 		t.Errorf("span = %v", p.Span)
 	}
-	if got := weekStart(now, zurich); !got.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, zurich)) {
+	if got := WeekStart(now, zurich); !got.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, zurich)) {
 		t.Errorf("week start = %v", got)
 	}
 	for _, c := range []struct {
