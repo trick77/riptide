@@ -7,6 +7,25 @@ repository.
 Real account handles, hostnames and tokens belong in the mounted
 `riptide.json` / team-keys Secret, never in this file: the repository is public.
 
+## 2026-12-26 — response fields gone from the read API
+
+Only for a client of its own that reads `/api/metrics` or `/api/facts`; the
+page showed none of these. Gone:
+
+- `meta`: `generated_at`, `build_data_from`, `build_type_from`
+- `delivery`: `pre_environment`, `frequency.weeks[].first_release`,
+  `lead_time.lower_bound`, `lead_time_pre.lower_bound`
+- `lead_chain.before_prod`, `review.change_mix`, `throughput.weeks`,
+  `open_prs.jammed_waiting`
+- `repos.rows[]`: `last_release`, `releases_prev`, `pickup_n`
+- `repos.spreads[]`: `higher_better`, `team`, `dots[].clamped`, `scale.lo`,
+  `scale.hi`, `scale.log`
+- `build`: `gap_weeks`, `hotspots.heat_steps`,
+  `hotspots.kinds[].outlier_threshold_s`
+- `/api/facts` runs: `commit_sha` (`shown_sha` stays)
+
+In `q` of `/api/facts` a comma now narrows: every part must match.
+
 ## 2026-12-26 — sender setups corrected
 
 Senders set up from the guides as they were may send nothing. Check each:
