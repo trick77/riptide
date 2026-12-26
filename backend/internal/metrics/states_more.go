@@ -277,7 +277,7 @@ func (a *assessor) teamRunsAt(at stateAt, trunk map[string]string, kinds ...stri
 				continue
 			}
 			repo := a.states.names(r)
-			onTrunk := trunk != nil && k != KindRelease && trunk[repo] != "" && strings.EqualFold(r.Branch, trunk[repo])
+			onTrunk := k != KindRelease && trunk[repo] != "" && strings.EqualFold(r.Branch, trunk[repo])
 			if slices.Contains(kinds, k) || onTrunk {
 				out[repo] = append(out[repo], r)
 			}
