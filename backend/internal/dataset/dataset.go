@@ -1069,15 +1069,16 @@ func begin(ctx context.Context, db DB) (pgx.Tx, error) {
 
 // loadShared reads everything of Shared but the trace.
 func loadShared(ctx context.Context, tx pgx.Tx, p SharedParams) (*Shared, error) {
-	sh := &Shared{apps: map[time.Time][]App{}}
 	// Never nil (the SQL's coalesce): pgx sends nil as NULL, `= ANY(NULL)`
 	// scans NULL into a bool and `<> ALL(NULL)` drops every open PR.
-	if err := tx.QueryRow(ctx, gitopsSQL).Scan(&sh.gitops); err != nil {
+	var gitops, people []string
+	if err := tx.QueryRow(ctx, gitopsSQL).Scan(&gitops); err != nil {
 		return nil, fmt.Errorf("dataset gitops: %w", err)
 	}
-	if err := tx.QueryRow(ctx, peopleSQL, p.Team, p.BotPrefixes).Scan(&sh.people); err != nil {
+	if err := tx.QueryRow(ctx, peopleSQL, p.Team, p.BotPrefixes).Scan(&people); err != nil {
 		return nil, fmt.Errorf("dataset people: %w", err)
 	}
+	sh := &Shared{gitops: gitops, people: people, apps: map[time.Time][]App{}}
 	meta, err := one[metaRow](ctx, tx, "meta", metaSQL, p.Team, nil)
 	if err != nil {
 		return nil, err
