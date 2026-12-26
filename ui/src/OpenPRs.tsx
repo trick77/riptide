@@ -17,7 +17,16 @@ import {
 } from "./marimekko";
 import { TABLE_CELL as CELL, TABLE_HEAD as HEAD, WAITS } from "./shared";
 import type { Tab } from "./state";
-import { CardHead, Direction, Fold, Mono, Pill, Tile, type Why } from "./ui";
+import {
+  CardHead,
+  Direction,
+  Fold,
+  Mono,
+  Pill,
+  TextLink,
+  Tile,
+  type Why,
+} from "./ui";
 
 // stuck: a PR among them is long open and waits for its first review, so
 // that is what is stuck (red); a fresh PR waiting for one is not.
@@ -118,20 +127,17 @@ export function OpenPRs({
       </div>
       {o.long > 0 && (
         <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-ink-dim">
-          {t("open.longWaitOn", { days: o.long_days })}{" "}
-          <Waits w={o.long_waiting} stuck />
+          {t("open.longWaitOn")} <Waits w={o.long_waiting} stuck />
         </div>
       )}
       {o.inactive > 0 && (
         <p className="mt-2 mb-0 text-[13px] text-muted">
           {t("open.inactive", { count: o.inactive, days: o.inactive_days })}{" "}
-          <button
-            type="button"
+          <TextLink
             onClick={() => onFacts("prs", t("facts.prWaiting.inactive"))}
-            className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
           >
-            {t("open.viewInactive")}
-          </button>
+            {t("common.view")}
+          </TextLink>
         </p>
       )}
       {/* Last heard of before Bitbucket's events were lost: maybe merged
@@ -139,16 +145,12 @@ export function OpenPRs({
       {o.unknown > 0 && (
         <p className="mt-2 mb-0 text-[13px] text-muted">
           {t("open.unknown", { count: o.unknown })}{" "}
-          <button
-            type="button"
-            onClick={() => onFacts("prs", t("facts.prState.unknown"))}
-            className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
-          >
-            {t("open.viewInactive")}
-          </button>
+          <TextLink onClick={() => onFacts("prs", t("facts.prState.unknown"))}>
+            {t("common.view")}
+          </TextLink>
         </p>
       )}
-      <OpenMekko o={o} waits={WAITS} labels={labels} onLabels={setLabels} />
+      <OpenMekko o={o} labels={labels} onLabels={setLabels} />
       {o.repos.length ? (
         <div className="mt-3 overflow-x-auto">
           <div className="grid min-w-[720px] grid-cols-[minmax(150px,1.3fr)_64px_64px_104px_minmax(200px,2fr)_64px_120px] items-center gap-x-3.5">
@@ -204,13 +206,9 @@ export function OpenPRs({
                   {num(r.inactive)}
                 </div>
                 <div className={`${CELL} text-right`}>
-                  <button
-                    type="button"
-                    onClick={() => onFacts("prs", r.repo)}
-                    className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
-                  >
+                  <TextLink onClick={() => onFacts("prs", r.repo)}>
                     {t("open.viewPRs")}
-                  </button>
+                  </TextLink>
                 </div>
               </div>
             ))}

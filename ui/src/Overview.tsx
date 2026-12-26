@@ -6,11 +6,11 @@ import { useTranslation } from "react-i18next";
 import type { Metrics, Query } from "./api";
 import { Assessment } from "./Assessment";
 import { traceLines } from "./Flow";
-import { dur, durParts, fullDate, num, pct, stage } from "./format";
+import { dur, durParts, num, pct, stage } from "./format";
 import { gistText } from "./gist";
 import { Ranking } from "./Ranking";
 import { spreadOf, StripBlock } from "./repostrip";
-import { hasReleaseRate, releaseRate } from "./shared";
+import { hasReleaseRate, releaseRate, sinceNote } from "./shared";
 import type { Tab } from "./state";
 import { Strip } from "./strip";
 import { BatchTile, MergedTile } from "./Throughput";
@@ -31,10 +31,7 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
   const freq = m.delivery.frequency;
   const lt = m.delivery.lead_time;
   const c = m.comparison;
-  const sinceNote = freq.since
-    ? t("overview.sinceNote", { date: fullDate(new Date(freq.since)) }) +
-      (freq.low_sample ? t("overview.sinceLow") : "")
-    : null;
+  const since = sinceNote(t, freq);
   const lead = durParts(lt.human.p50);
   // Team-wide counts the backend sends in every view. A product view counts
   // no deploy of an App without a known product: when it shows none, they
@@ -51,7 +48,7 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
     ) : null;
   const freqNote = (
     freq.syncs
-      ? [t("overview.freq.note", { count: freq.releases }), unattributed, infra]
+      ? [t("overview.freq.note", { count: freq.releases }), infra]
       : freq.argo_reporting
         ? [
             unattributed ??
@@ -185,7 +182,7 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
               />
             }
             warn={
-              sinceNote ??
+              since ??
               (freq.first_seen > 0
                 ? t("overview.freq.firstSeen", {
                     count: freq.first_seen,
@@ -216,7 +213,7 @@ export function Overview({ m, query, onFacts, onBlocks }: Props) {
           <Tile
             label={t("overview.lead.label", { prod })}
             dora={t("overview.lead.dora")}
-            question={t("overview.lead.question", { prod })}
+            question={t("overview.lead.question")}
             value={lead.value}
             unit={
               lt.human.p50 == null

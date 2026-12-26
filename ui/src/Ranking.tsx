@@ -252,7 +252,7 @@ export function Ranking({
         : form === "none"
           ? t("repos.rel.none")
           : form === "per_week" && r.releases_per_week != null
-            ? t("repos.rel.perWeek", { n: perWeek(r.releases_per_week) })
+            ? unitValue(t, "per_week", r.releases_per_week)
             : t("repos.rel.inWeeks", {
                 count: r.releases,
                 weeks: t("repos.rel.weeks", { count: r.releases_base }),

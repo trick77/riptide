@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { OpenPRs, OpenRepo, PRWaiting } from "./api";
 import { Tip } from "./charts";
 import { num, pct } from "./format";
-import { SEP, WAIT_FILL as FILL } from "./shared";
+import { SEP, WAIT_FILL as FILL, WAITS } from "./shared";
 import { Legend, Swatch } from "./ui";
 
 const H = 170;
@@ -168,13 +168,10 @@ function RepoLabel({ repo, probe }: { repo: string; probe?: boolean }) {
 
 export function OpenMekko({
   o,
-  waits,
   labels,
   onLabels,
 }: {
   o: OpenPRs;
-  // Bottom to top.
-  waits: readonly PRWaiting[];
   labels: MekkoLabels;
   // Called only when the measured labels change: the table numbers its
   // rows from them.
@@ -251,7 +248,7 @@ export function OpenMekko({
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
         <div className="text-[12.5px] text-muted">{t("open.mekko.head")}</div>
         <Legend>
-          {waits.map((k) => (
+          {WAITS.map((k) => (
             <Swatch
               key={k}
               className={FILL[k].swatch}
@@ -303,7 +300,8 @@ export function OpenMekko({
             ))}
             <div ref={rowRef} className="relative flex" style={{ gap: GAP }}>
               {repos.map((r, i) => {
-                const present = waits.filter((k) => r.waiting[k] > 0);
+                // Bottom to top.
+                const present = WAITS.filter((k) => r.waiting[k] > 0);
                 const top = present[present.length - 1];
                 // Top to bottom, as the column reads.
                 const rows: [string, string][] = [...present]

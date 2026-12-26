@@ -38,6 +38,17 @@ export function Button({
   );
 }
 
+// An action in the text, looking like a link.
+export function TextLink(props: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
+    />
+  );
+}
+
 // The one form for what stands behind a number: closed on screen, open on
 // paper (index.css). The content is always in the page, so the browser's
 // search finds it.
@@ -230,9 +241,7 @@ export const VERDICT_INK: Record<Change["verdict"], string> = {
   none: "text-muted",
 };
 
-// A number against the previous period, one form on every page: the
-// previous value under the number (Delta), the verdict at the foot
-// (Compare).
+// A number against the previous period, one form on every page (Verdict).
 export type CompareProps = {
   change: Change;
   format: (v: number) => string;
@@ -262,9 +271,7 @@ export function Delta({
 // Why a number has no comparison, the one cause the backend names, in one
 // sentence: its source and dates where it sent them.
 export function noCompare(t: TFunction, c: Change): string {
-  const source = c.source
-    ? t(`overview.assess.source.${c.source}`)
-    : t("overview.assess.source.argocd");
+  const source = t(`overview.assess.source.${c.source ?? "argocd"}`);
   switch (c.reason) {
     case "source_started":
       return c.since
@@ -286,28 +293,6 @@ export function noCompare(t: TFunction, c: Change): string {
     default:
       return t(`compare.${c.reason}`);
   }
-}
-
-// The foot of a number against the previous period: the backend's verdict,
-// or why there is none. The previous value stands under the number
-// (Delta), never here again.
-export function Compare({ change }: { change: Change }) {
-  const { t } = useTranslation();
-  if (change.prev == null)
-    return (
-      <div className="mt-1 border-t border-border-soft pt-2 text-xs text-muted">
-        {change.reason === "undirected" ? "" : noCompare(t, change)}
-      </div>
-    );
-  const v = change.verdict;
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border-soft pt-2 text-[12.5px] text-ink-dim">
-      {v !== "none" && <Pill tone={VERDICT_TONE[v]}>{t(`compare.${v}`)}</Pill>}
-      {change.reason === "undirected" && (
-        <span className="text-muted">{t("compare.undirected")}</span>
-      )}
-    </div>
-  );
 }
 
 // The header's language switch: the active language's code behind a
@@ -451,7 +436,7 @@ export type TileProps = {
   extra?: ReactNode;
 };
 
-// A tile's verdict: the pill and the previous value, or why there is no
+// A number's verdict: the pill and the previous value, or why there is no
 // comparison. A number without a better way shows its previous value alone.
 export function Verdict({ change, format }: CompareProps) {
   const { t } = useTranslation();
@@ -649,36 +634,28 @@ export function Legend({ children }: { children: ReactNode }) {
   );
 }
 
-export function Note({
-  children,
-  icon = true,
-}: {
-  children: ReactNode;
-  icon?: boolean;
-}) {
+export function Note({ children }: { children: ReactNode }) {
   return (
     <div
       role="note"
       className="flex items-start gap-2.5 rounded-ui bg-ochre-wash px-3.5 py-2.5 text-[13px] text-[#e9c48c]"
     >
-      {icon && (
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="mt-0.5 flex-none"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 8v5" />
-          <path d="M12 16h.01" />
-        </svg>
-      )}
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="mt-0.5 flex-none"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 8v5" />
+        <path d="M12 16h.01" />
+      </svg>
       <span>{children}</span>
     </div>
   );

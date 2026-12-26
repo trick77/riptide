@@ -3,7 +3,7 @@
 
 import type { TFunction } from "i18next";
 import type { LeadChain, Metrics, PRWaiting, StageKey } from "./api";
-import { num, stage } from "./format";
+import { fullDate, num, stage } from "./format";
 
 // A middot between parts of a heading or title, an en space either side:
 // plain spaces read cramped (user). A literal U+2002 trips eslint.
@@ -17,6 +17,14 @@ export const hasReleaseRate = (f: Frequency) =>
   f.argo_reporting && !f.maybe_unattributed;
 export const releaseRate = (f: Frequency) =>
   hasReleaseRate(f) ? num(f.per_week, 1) : "–";
+
+// Argo CD's first day where it falls after the period's start. None while
+// it does not report: that is said instead.
+export const sinceNote = (t: TFunction, f: Frequency) =>
+  f.argo_reporting && f.since
+    ? t("overview.sinceNote", { date: fullDate(new Date(f.since)) }) +
+      (f.low_sample ? t("overview.sinceLow") : "")
+    : null;
 
 export function stageNames(
   t: TFunction,
@@ -44,8 +52,8 @@ export function stageNames(
   };
 }
 
-// What an open PR waits on, in the order of the wait chain: the author's,
-// then the reviewers', then the merge; the draft last.
+// What an open PR waits on, in this order: the reviewers' (first review,
+// review), then the author's (changes), then the merge; the draft last.
 export const WAITS: readonly PRWaiting[] = [
   "first_review",
   "review",

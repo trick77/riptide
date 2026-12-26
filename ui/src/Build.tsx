@@ -43,14 +43,13 @@ import {
   Button,
   Card,
   CardHead,
-  Compare,
-  Delta,
   Fold,
   Mono,
   Note,
   Part,
   Pill,
   SectionHead,
+  TextLink,
   type Tone,
   Verdict,
 } from "./ui";
@@ -270,14 +269,9 @@ function KindCard({
           <div className={`${big} font-medium text-ink tabular-nums`}>
             {pct(b.success_rate)}
           </div>
-          {c && (
-            <div>
-              <Delta change={c.success} format={pct} />
-            </div>
-          )}
           {t("build.successful")}
           {/* Its verdict under it: the flaky rate below has its own. */}
-          {c && <Compare change={c.success} />}
+          {c && <Verdict change={c.success} format={pct} />}
         </div>
         <div className="text-xs text-muted">
           <div className={`${big} font-medium text-ink tabular-nums`}>
@@ -377,9 +371,9 @@ function Flaky({
         {b.unjudged > 0 && t("build.unjudged", { count: b.unjudged })}
       </span>
       {(b.flaky_runs > 0 || compared) && (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{t("build.flakyRate", { rate: pct(b.flaky_rate) })}</span>
-          {compared && <Delta change={compared} format={pct} />}
+          {compared && <Verdict change={compared} format={pct} />}
           {b.flaky_runs > 0 && (
             <button
               type="button"
@@ -391,9 +385,8 @@ function Flaky({
               {t("build.viewFlaky")}
             </button>
           )}
-        </span>
+        </div>
       )}
-      {compared && <Compare change={compared} />}
     </div>
   );
 }
@@ -600,13 +593,9 @@ function RunsLink({
 }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
-      onClick={() => onFacts("runs", repo)}
-      className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
-    >
+    <TextLink onClick={() => onFacts("runs", repo)}>
       {t("build.viewRuns")}
-    </button>
+    </TextLink>
   );
 }
 
@@ -938,14 +927,10 @@ export function Build({
   // Feature builds by default: developers wait on them, the default branch
   // only gets what they merged. Without one recognised, the other branches
   // when the backend hints that the feature builds hide there.
-  const fallback =
-    b.feature_hint && stats.some((s) => s.kind === "other")
-      ? "other"
-      : stats[0]?.kind;
-  // The kind the section leads with.
   const lead =
     stats.find((s) => s.kind === "feature") ??
-    stats.find((s) => s.kind === fallback);
+    (b.feature_hint ? stats.find((s) => s.kind === "other") : undefined) ??
+    stats[0];
   // A block opens on the kind its gist is about: the hotspots may be in
   // another than the lead kind, and the open block must show what the
   // sentence said.

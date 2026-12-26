@@ -2350,26 +2350,6 @@ describe("App", () => {
     );
   });
 
-  it("labels cycle-time buckets it has no words for by their bounds", async () => {
-    mockFetch(() => {
-      const m = metrics();
-      return {
-        ...m,
-        review: {
-          ...m.review,
-          cycle_histogram: {
-            upper_bounds_s: [600],
-            human: [1, 2],
-          },
-        },
-      };
-    });
-    render(<App />);
-    await screen.findByRole("heading", { name: "Wo wartet eine Änderung?" });
-    expect(screen.getByText("bis 10 min")).toBeInTheDocument();
-    expect(screen.getByText("ab 10 min")).toBeInTheDocument();
-  });
-
   it("reports a failed load with the server's detail", async () => {
     mockFetch(() => refused(404, "unknown team"));
     render(<App />);

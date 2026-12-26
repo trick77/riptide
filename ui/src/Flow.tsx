@@ -16,17 +16,15 @@ import type { Tab } from "./state";
 import {
   Card,
   CardHead,
-  Compare,
-  Delta,
   Direction,
   Fold,
   SectionHead,
   Tile,
+  Verdict,
   type Why,
 } from "./ui";
 
-// Wording of the backend's cycle-time buckets by upper bound in seconds;
-// a bound without one says so plainly rather than mislabel a count.
+// Wording of the backend's cycle-time buckets by upper bound in seconds.
 function bucketLabels(t: TFunction, bounds: number[]): string[] {
   const label: Record<number, string> = {
     900: "< 15 min",
@@ -35,11 +33,7 @@ function bucketLabels(t: TFunction, bounds: number[]): string[] {
     86400: "4–24 h",
     259200: t("flow.bucket.days"),
   };
-  const open: Record<number, string> = { 259200: t("flow.bucket.overDays") };
-  const last = bounds[bounds.length - 1];
-  return bounds
-    .map((b) => label[b] ?? t("flow.bucket.upTo", { d: dur(b) }))
-    .concat(open[last] ?? t("flow.bucket.from", { d: dur(last) }));
+  return bounds.map((b) => label[b]).concat(t("flow.bucket.overDays"));
 }
 
 type Props = {
@@ -74,12 +68,7 @@ function Chain({ m }: { m: Metrics }) {
                 {t("flow.typicalSlowest", { p90: dur(pre.human.p90) })}
               </span>
             </div>
-            {preChange && (
-              <>
-                <Delta change={preChange} format={dur} />
-                <Compare change={preChange} />
-              </>
-            )}
+            {preChange && <Verdict change={preChange} format={dur} />}
           </div>
           <div className="rounded-ui border border-border-soft px-3 py-2.5">
             <div className="text-[13.5px] text-ink-dim">
@@ -88,8 +77,7 @@ function Chain({ m }: { m: Metrics }) {
                 {dur(m.delivery.lead_time.human.p50)}
               </span>
             </div>
-            <Delta change={m.comparison.lead_time} format={dur} />
-            <Compare change={m.comparison.lead_time} />
+            <Verdict change={m.comparison.lead_time} format={dur} />
           </div>
         </div>
       )}
@@ -488,11 +476,9 @@ export function Flow({ m, onFacts }: Props) {
               why={whys.cycle}
             />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div className="text-[12.5px] text-muted">
-                  {t("flow.histHead")}
-                  {day >= 0 && t("flow.histLine")}
-                </div>
+              <div className="text-[12.5px] text-muted">
+                {t("flow.histHead")}
+                {day >= 0 && t("flow.histLine")}
               </div>
               <Histogram
                 labels={labels}

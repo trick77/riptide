@@ -39,7 +39,7 @@ import {
 } from "./format";
 import { SEP, WAIT_FILL, WAITS } from "./shared";
 import type { Tab } from "./state";
-import { Button, type ButtonLook, Delta, Disclosure } from "./ui";
+import { Button, type ButtonLook, Delta, Disclosure, TextLink } from "./ui";
 
 const POLL_MS = 3000;
 // Small meta text: plain spaces around the middot are fine there.
@@ -130,12 +130,6 @@ function stamp(iso: string, lang: string): string {
   return `${weekday(iso, lang)} ${dayMonth(new Date(iso))}, ${clock(iso)}`;
 }
 
-function weeksLabel(t: TFunction, a: AssessmentData): string {
-  const w = a.period.weeks;
-  if (!w.length) return "";
-  return weekSpan(t, w[0], w[w.length - 1]);
-}
-
 // The period's calendar days: its first Monday to its last Sunday, in the
 // zone the weeks were cut in (a viewer west of it would see a Sunday
 // start). A week's end is the next Monday 00:00, so the day shown is the
@@ -173,9 +167,6 @@ export function signalTitle(t: TFunction, s: Signal, prod = "PROD"): string {
     kind: s.run_kind
       ? t(`build.kind.${s.run_kind}`, { defaultValue: s.run_kind })
       : "",
-    source: t(`overview.assess.source.${s.source}`, {
-      defaultValue: s.source,
-    }),
     label,
     what: "",
   };
@@ -204,7 +195,7 @@ export function signalTitle(t: TFunction, s: Signal, prod = "PROD"): string {
     ...vars,
     defaultValue: "",
   });
-  // Only a title a label leads: a repo or a source keeps its own case.
+  // Only a title a label leads: a repo keeps its own case.
   return s.kind === "resolved" && !s.repo ? upperFirst(title) : title;
 }
 
@@ -400,7 +391,6 @@ type FocusView = {
   r: FocusRepo;
   // The facts tab its first signal points at: runs for a build, PRs else.
   tab: Tab;
-  seen: number;
   take: string;
   retro: string | null;
   lever: string;
@@ -434,7 +424,7 @@ function FocusBlock({
           <h4 className="m-0 font-mono text-[17px] font-semibold break-all text-ink">
             {f.r.repo}
           </h4>
-          <Seen n={f.seen} />
+          <Seen n={f.r.seen} />
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(90px,1fr))] gap-3">
           {f.r.facts.slice(0, 3).map((x) => (
@@ -488,7 +478,6 @@ type CardView = {
   take: string;
   retro: string | null;
   lever: string;
-  // prod is the production stage as the page shows it.
   prod: string;
   // lastDay is the period's last day, what a state was judged as of.
   lastDay: string;
@@ -718,16 +707,11 @@ function StateUnits({
       })}
       {c.more > 0 && (
         <li>
-          <button
-            type="button"
-            aria-expanded={all}
-            onClick={() => setAll((v) => !v)}
-            className="no-print border-0 bg-transparent p-0 text-[13px] text-accent-strong hover:underline"
-          >
+          <TextLink aria-expanded={all} onClick={() => setAll((v) => !v)}>
             {all
               ? t("overview.assess.state.less")
               : t("overview.assess.state.more", { count: c.more })}
-          </button>
+          </TextLink>
         </li>
       )}
     </ul>
@@ -746,8 +730,6 @@ function StateDetail({
 }: {
   s: Signal;
   prod: string;
-  // lastDay is the period's last day (Period.last_day), what the card was
-  // judged as of.
   lastDay: string;
   onFacts: OnFacts;
 }) {
@@ -1107,14 +1089,14 @@ function words(
   const repos = new Map(a.focus.map((r) => [r.repo, r]));
   // The rules' question, only where the backend raised one: a number that
   // moved notably. No question without it, whatever a model wrote.
-  const question = a.question
-    ? `${fmtFact(t, a.question.facts[0]?.unit ?? "count", a.question.facts[0]?.value ?? null)} ${labelText(
-        t,
-        a.question.facts[0]?.label ?? "",
-      )}: ${t(`overview.assess.questionFixed.${a.question.metric ?? ""}`, {
-        defaultValue: "",
-      })}`
-    : null;
+  const asked = a.question?.facts[0];
+  const question =
+    a.question && asked
+      ? `${fmtFact(t, asked.unit, asked.value)} ${labelText(t, asked.label)}: ${t(
+          `overview.assess.questionFixed.${a.question.metric ?? ""}`,
+          { defaultValue: "" },
+        )}`
+      : null;
 
   const focusTexts = new Map(text?.focus.map((f) => [f.repo, f]) ?? []);
   const cardTexts = new Map(text?.cards.map((c) => [c.signal, c]) ?? []);
@@ -1129,7 +1111,6 @@ function words(
       {
         r,
         tab: lf.tab,
-        seen: r.seen,
         take: ft
           ? fill(t, ft.take, facts)
           : sigs.map((s) => signalTitle(t, s, prod)).join("; "),
@@ -1190,7 +1171,7 @@ function Panel({
   const lang = i18n.language === "en" ? "en" : "de";
   const text = shown ? shown.text[lang] : null;
   const w = words(t, a, st.layout, text, m);
-  const weeks = weeksLabel(t, a);
+  const weeks = weekSpan(t, a.period.weeks[0], a.period.weeks.at(-1));
   // The backend sends cooldown_until only while the view cools down.
   const cooling = st.cooldown_until != null;
 
@@ -1240,13 +1221,11 @@ function Panel({
     (c) => c.column === "good" || c.column === "done",
   );
   const stuck = w.cards.filter((c) => c.column === "bad");
-  const hints = w.cards.filter((c) => c.column === "hint");
-  // A column the page does not know yet joins the hints' neutral group.
-  const unknown = w.cards.filter(
-    (c) => !(c.column in COLUMN_STYLE) && c.column !== "limit",
+  // A column the page does not know yet joins the hints.
+  const neutral = w.cards.filter(
+    (c) => c.column === "hint" || !(c.column in COLUMN_STYLE),
   );
   const unjudgedCards = w.cards.filter((c) => c.column === "limit");
-  const neutral = [...hints, ...unknown];
   const prod = stage(m.delivery.production_stage);
 
   // Asking is the thing to do while the page has no analysis of the current
@@ -1607,10 +1586,7 @@ function Panel({
                         .join(", "),
                     }),
                   a.idle > 0 &&
-                    t("overview.assess.idleLine", {
-                      count: a.idle,
-                      n: num(a.idle),
-                    }),
+                    t("overview.assess.idleLine", { count: a.idle }),
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -1681,16 +1657,15 @@ export function Assessment({
 
   useEffect(() => {
     const ctl = new AbortController();
-    const k = `${team}|${weeks}|${product ?? ""}`;
     const sent = ++order.current;
-    const keep = kept.current.get(k);
-    kept.current.delete(k);
+    const keep = kept.current.get(key);
+    kept.current.delete(key);
     fetchAnalysis({ team, weeks, product }, ctl.signal)
       .then((data) => {
         setSt((prev) =>
-          prev?.key === k && prev.seq > sent
+          prev?.key === key && prev.seq > sent
             ? prev
-            : { key: k, data, seq: sent },
+            : { key, data, seq: sent },
         );
         // A status asked for after the view's ask failed outdates the
         // failure: back on the view, the old red box must not stand next
@@ -1699,7 +1674,9 @@ export function Assessment({
         setAskFailures((prev) => {
           const next = new Map<string, { msg: string; seq: number }>();
           for (const [v, f] of prev)
-            if (v === k ? f.seq > sent || f.seq === keep : kept.current.has(v))
+            if (
+              v === key ? f.seq > sent || f.seq === keep : kept.current.has(v)
+            )
               next.set(v, f);
           return next.size === prev.size ? prev : next;
         });
@@ -1707,12 +1684,12 @@ export function Assessment({
       .catch((e: unknown) => {
         if (!ctl.signal.aborted)
           setFailure({
-            key: k,
+            key,
             msg: e instanceof Error ? e.message : String(e),
           });
       });
     return () => ctl.abort();
-  }, [team, weeks, product, tick]);
+  }, [key, team, weeks, product, tick]);
 
   const current = st?.key === key ? st.data : null;
   // Only the shown view's: until it answers, the page keeps the last view's

@@ -290,11 +290,7 @@ function FactsTables({
 }) {
   const { t } = useTranslation();
   const prod = stage(facts.production_stage);
-  const counts: Record<Tab, number> = {
-    prs: facts.prs.count,
-    deploys: facts.deploys.count,
-    runs: facts.runs.count,
-  };
+  const count = facts[tab].count;
   const tabs: [Tab, string][] = [
     ["prs", t("facts.tabPRs")],
     ["deploys", t("facts.tabDeploys")],
@@ -311,13 +307,7 @@ function FactsTables({
 
   // Rows of the running week are listed, counted in no number: say so
   // where they show.
-  const anyRunning = (
-    tab === "prs"
-      ? facts.prs.rows
-      : tab === "deploys"
-        ? facts.deploys.rows
-        : facts.runs.rows
-  ).some((r) => r.running);
+  const anyRunning = facts[tab].rows.some((r) => r.running);
 
   let table: ReactNode;
   if (tab === "prs") {
@@ -507,7 +497,7 @@ function FactsTables({
             >
               {label}{" "}
               <span className="text-muted tabular-nums">
-                {num(counts[key])}
+                {num(facts[key].count)}
               </span>
             </button>
           ))}
@@ -518,14 +508,14 @@ function FactsTables({
             : tab === "prs" && facts.prs.rows[0]?.waiting
               ? t("facts.openFirst")
               : t("facts.newest")}
-          {counts[tab] > facts.limit
-            ? t("facts.firstOf", { limit: facts.limit, count: counts[tab] })
+          {count > facts.limit
+            ? t("facts.firstOf", { limit: facts.limit, count })
             : ""}
           {anyRunning ? t("facts.runningNote") : ""}
         </span>
       </div>
       <div className="mt-2.5 overflow-x-auto">
-        {counts[tab] === 0 ? (
+        {count === 0 ? (
           <p className="my-3.5 text-[13.5px] text-muted">
             {q ? t("facts.noHits", { q }) : t("facts.empty")}
           </p>
