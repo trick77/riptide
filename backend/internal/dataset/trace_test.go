@@ -10,6 +10,7 @@ import (
 
 	"github.com/trick77/riptide/internal/dataset"
 	"github.com/trick77/riptide/internal/metrics"
+	"github.com/trick77/riptide/internal/store"
 )
 
 // Tracing a merged PR to the deploys that shipped it (trace.go): its own
@@ -81,6 +82,13 @@ func expectProd(t *testing.T, d *dataset.Dataset, repo string, want map[int64]st
 			t.Errorf("%s #%d on prod %q, want %q", repo, id, got[id], w)
 		}
 	}
+}
+
+// computePeriod reads the period anew and computes it, without a previous one.
+func computePeriod(t *testing.T, st *store.Store, period metrics.Period) metrics.Metrics {
+	t.Helper()
+	d := load(t, st, period.From, period.To)
+	return metrics.Compute(d, &dataset.Dataset{Meta: d.Meta}, nil, metrics.Params{Period: period})
 }
 
 // The compare links' routes: both ends on the trunk (exact); an old end
@@ -317,11 +325,7 @@ func TestTraceClosedPeriodEvidenceFrozen(t *testing.T) {
 	s.merged(shopAPI, 2, strings.Repeat("a2", 20), days(3.5))
 	s.deploy(team, "shop-worker", "prod", sha("6"), "Succeeded", days(4), "reg/wrk:1.1")
 	period := metrics.NewPeriod(1, days(5), time.UTC)
-	compute := func() metrics.Coverage {
-		d := load(t, st, period.From, period.To)
-		return metrics.Compute(d, &dataset.Dataset{Meta: d.Meta}, nil, metrics.Params{Period: period}).Coverage
-	}
-	before := compute()
+	before := computePeriod(t, st, period).Coverage
 	if before.NotYet != 1 || before.NotPlaceable != 0 {
 		t.Fatalf("coverage = %+v", before.TraceCounts)
 	}
@@ -330,7 +334,7 @@ func TestTraceClosedPeriodEvidenceFrozen(t *testing.T) {
 	s.run(run{pipeline: "shop-api/master", runID: "9", status: "SUCCESS", commit: strings.Repeat("a2", 20),
 		buildType: "release", started: days(6), images: []string{"reg/wrk:1.2"}})
 	s.deploy(team, "shop-worker", "prod", sha("7"), "Succeeded", days(6.5), "reg/wrk:1.2")
-	if a, b := jsonString(compute()), jsonString(before); a != b {
+	if a, b := jsonString(computePeriod(t, st, period).Coverage), jsonString(before); a != b {
 		t.Errorf("closed period moved:\n%s\n%s", b, a)
 	}
 	// The worker is known to deploy shop-api since then.
@@ -384,10 +388,12 @@ func TestTraceUmbrellaIntoTheTrunkSecond(t *testing.T) {
 		target: "master", mergeCommit: strings.Repeat("b4", 20), at: days(4)})
 	s.push(shopAPI, "master", days(4), commit{sha: strings.Repeat("b4", 20), authored: days(4), merge: true})
 	d := load(t, st, t0, days(28))
-	for _, p := range d.PRs {
-		if p.PRID == 2 && (p.TrunkAt == nil || !p.TrunkAt.Equal(days(4)) || deref(p.TrunkBranch) != "master") {
-			t.Errorf("#2 on the trunk at %v (%s), want the merge into master", p.TrunkAt, deref(p.TrunkBranch))
-		}
+	i := slices.IndexFunc(d.PRs, func(p dataset.PR) bool { return p.PRID == 2 })
+	if i < 0 {
+		t.Fatal("no #2")
+	}
+	if p := d.PRs[i]; !eqTime(p.TrunkAt, new(days(4))) || str(p.TrunkBranch) != "master" {
+		t.Errorf("#2 on the trunk at %v (%s), want the merge into master", p.TrunkAt, str(p.TrunkBranch))
 	}
 }
 
@@ -488,13 +494,9 @@ func TestTraceDevelopUmbrellaChild(t *testing.T) {
 	s.deploy(team, "shop-prod", "prod", sha("0"), "Failed", days(0.5))
 	s.push(shopAPI, "master", days(1), commit{sha: sha("a"), authored: days(1)})
 	s.push(shopAPI, "develop", days(1), commit{sha: sha("d"), authored: days(1)})
-	for i, id := range []int64{1, 2, 3} {
-		at := days(2).Add(time.Duration(i) * time.Hour)
-		mc := strings.Repeat(fmt.Sprintf("d%d", id), 20)
-		s.pr(prEvent{event: "pr:merged", repo: shopAPI, id: id, author: "dev-anna", branch: fmt.Sprintf("feature/f-%d", id),
-			target: "develop", mergeCommit: mc, at: at})
-		s.push(shopAPI, "develop", at, commit{sha: mc, authored: at, merge: true})
-	}
+	s.pr(prEvent{event: "pr:merged", repo: shopAPI, id: 1, author: "dev-anna", branch: "feature/f-1",
+		target: "develop", mergeCommit: strings.Repeat("d1", 20), at: days(2)})
+	s.push(shopAPI, "develop", days(2), commit{sha: strings.Repeat("d1", 20), authored: days(2), merge: true})
 	// #5 into the umbrella feature/rework, #6 the umbrella into develop.
 	s.pr(prEvent{event: "pr:opened", repo: shopAPI, id: 5, author: "dev-anna", branch: "feature/shop-5",
 		target: "feature/rework", at: days(2.2)})
@@ -539,19 +541,14 @@ func TestTraceSidecarOnlyRelease(t *testing.T) {
 	// After the period a run of shop-ui turns out to build the proxy: the
 	// period's release stays resolved, as it read at the period's end.
 	period := metrics.NewPeriod(1, days(5), time.UTC)
-	unresolved := func() int {
-		d := load(t, st, period.From, period.To)
-		return metrics.Compute(d, &dataset.Dataset{Meta: d.Meta}, nil, metrics.Params{Period: period}).Delivery.Frequency.
-			ReleasesUnresolved
-	}
-	if n := unresolved(); n != 0 {
+	if n := computePeriod(t, st, period).Delivery.Frequency.ReleasesUnresolved; n != 0 {
 		t.Fatalf("releases unresolved = %d", n)
 	}
 	s.push(shopUI, "master", days(5.5), commit{sha: strings.Repeat("b1", 20), authored: days(5.5)})
 	s.run(run{pipeline: "shop-ui/master", runID: "1", status: "SUCCESS", commit: strings.Repeat("b1", 20),
 		buildType: "release", started: days(6), images: []string{"reg/proxy:3"}})
 	s.deploy(team, "shop-prod", "prod", sha("3"), "Succeeded", days(6.5), "reg/shop-api:1.0", "reg/proxy:3")
-	if n := unresolved(); n != 0 {
+	if n := computePeriod(t, st, period).Delivery.Frequency.ReleasesUnresolved; n != 0 {
 		t.Errorf("closed period's releases unresolved = %d after a later run", n)
 	}
 }
@@ -597,11 +594,7 @@ func TestTraceLibraryFrozen(t *testing.T) {
 	s.run(run{pipeline: "core-svc/master", runID: "1", status: "SUCCESS", commit: strings.Repeat("c4", 20),
 		buildType: "release", started: days(2.5), images: []string{"reg/core-svc:1.0"}})
 	period := metrics.NewPeriod(1, days(5), time.UTC)
-	compute := func() metrics.Coverage {
-		d := load(t, st, period.From, period.To)
-		return metrics.Compute(d, &dataset.Dataset{Meta: d.Meta}, nil, metrics.Params{Period: period}).Coverage
-	}
-	before := compute()
+	before := computePeriod(t, st, period).Coverage
 	if before.Library != 1 || before.Merged != 1 {
 		t.Fatalf("coverage = %+v", before.TraceCounts)
 	}
@@ -610,7 +603,7 @@ func TestTraceLibraryFrozen(t *testing.T) {
 	s.deploy(team, "core-prod", "prod", sha("2"), "Succeeded", days(6), "reg/core-svc:1.0")
 	d := load(t, st, t0, days(28))
 	expectProd(t, d, shopCore, map[int64]string{5: "144h0m0s/image~"})
-	if a, b := jsonString(compute()), jsonString(before); a != b {
+	if a, b := jsonString(computePeriod(t, st, period).Coverage), jsonString(before); a != b {
 		t.Errorf("closed period moved:\n%s\n%s", b, a)
 	}
 }
@@ -653,11 +646,14 @@ func TestTraceOtherAppsRollbacksAndUnions(t *testing.T) {
 			t.Errorf("#%d environments %+v, want intg exact at 108h", p.PRID, p.Environments)
 		}
 	}
-	for _, r := range d.Traces[shopAPI].Releases {
-		if r.At.Equal(days(6)) && (len(r.Stretches) != 1 || !r.Stretches[0].From.Equal(r.Stretches[0].To) ||
-			!r.Resolved(days(5.5), "master")) {
-			t.Errorf("rollback release %+v", r)
-		}
+	releases := d.Traces[shopAPI].Releases
+	i := slices.IndexFunc(releases, func(r dataset.TraceRelease) bool { return r.At.Equal(days(6)) })
+	if i < 0 {
+		t.Fatalf("no rollback release in %+v", releases)
+	}
+	if r := releases[i]; len(r.Stretches) != 1 || !r.Stretches[0].From.Equal(r.Stretches[0].To) ||
+		!r.Resolved(days(5.5), "master") {
+		t.Errorf("rollback release %+v", r)
 	}
 }
 
@@ -695,13 +691,6 @@ func TestTraceRunWithoutStart(t *testing.T) {
 	s.exec(`UPDATE pipeline_events SET started_at = NULL WHERE run_id = '1'`)
 	s.deploy(team, "shop-prod", "prod", sha("1"), "Succeeded", days(2), "reg/shop-api:1.0")
 	load(t, st, t0, days(28))
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 // A PR merged into another branch reaches the trunk with the PR that merges
@@ -764,11 +753,7 @@ func TestTraceClosedPeriodFrozen(t *testing.T) {
 		branch: "renovate/lib", target: "master", mergeCommit: strings.Repeat("a9", 20), at: days(1).Add(time.Hour)})
 	s.push(shopAPI, "master", days(1).Add(time.Hour), commit{sha: strings.Repeat("a9", 20), authored: days(1)})
 	period := metrics.NewPeriod(1, days(5), time.UTC)
-	compute := func() metrics.Metrics {
-		d := load(t, st, period.From, period.To)
-		return metrics.Compute(d, &dataset.Dataset{Meta: d.Meta}, nil, metrics.Params{Period: period})
-	}
-	before := compute()
+	before := computePeriod(t, st, period)
 	c := before.Coverage
 	if c.Merged != 2 || c.OnProd != 1 || c.NotYet != 1 || c.NotPlaceable != 0 || !eqTime(c.OldestNotYet, new(days(3))) {
 		t.Fatalf("coverage = %+v", c.TraceCounts)
@@ -779,16 +764,18 @@ func TestTraceClosedPeriodFrozen(t *testing.T) {
 	// #2 ships after the period's end.
 	s.release(sha("2"), days(6), compare(shopAPI, strings.Repeat("a1", 20), strings.Repeat("a2", 20)))
 	s.deploy(team, "shop-prod", "prod", sha("2"), "Succeeded", days(6).Add(time.Hour), "reg/shop-api:1.1")
-	after := compute()
+	after := computePeriod(t, st, period)
 	if a, b := jsonString([]any{after.Coverage, after.Delivery.LeadTime, after.LeadChain, after.Throughput.Coverage}),
 		jsonString([]any{before.Coverage, before.Delivery.LeadTime, before.LeadChain, before.Throughput.Coverage}); a != b {
 		t.Errorf("closed period moved:\n%s\n%s", b, a)
 	}
 	facts := metrics.ComputeFacts(load(t, st, period.From, days(28)), metrics.Params{Period: period}, "")
-	for _, row := range facts.PRs.Rows {
-		if row.PRID == 2 && (row.ProdState == nil || *row.ProdState != metrics.ProdOnProd || row.ProdAt == nil) {
-			t.Errorf("facts #2 = %v at %v", str(row.ProdState), row.ProdAt)
-		}
+	i := slices.IndexFunc(facts.PRs.Rows, func(row metrics.PRFact) bool { return row.PRID == 2 })
+	if i < 0 {
+		t.Fatal("facts without #2")
+	}
+	if row := facts.PRs.Rows[i]; row.ProdState == nil || *row.ProdState != metrics.ProdOnProd || row.ProdAt == nil {
+		t.Errorf("facts #2 = %v at %v", str(row.ProdState), row.ProdAt)
 	}
 }
 
