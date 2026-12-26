@@ -132,8 +132,8 @@ func TestFactsSearch(t *testing.T) {
 		{"Promotion", 1, 0, 0}, // a GitOps PR's Typ
 		{"Feature", 2, 0, 0},   // the Typ column's word; the promotion's hidden type is not searched
 		{"main branch builds", 0, 0, 4},
-		{"hauptbranch-builds", 0, 0, 4},    // the Art column's word, either language
-		{"default branch builds", 0, 0, 4}, // the words before, for links shared back then
+		{"hauptbranch-builds", 0, 0, 4},    // the words before, for links shared back then
+		{"default branch builds", 0, 0, 4}, // the Art column's word, either language
 		{"default-branch-builds", 0, 0, 4},
 		{"master-builds", 0, 0, 4},
 		// both UI languages, whichever the viewer reads
@@ -146,7 +146,7 @@ func TestFactsSearch(t *testing.T) {
 		{"erfolgreich", 0, 0, 3},    // SUCCESS, the fixture's default
 		{"portal-web:9", 0, 1, 0},
 		{"fail", 0, 1, 1},  // the failed sync's phase, the broken run
-		{"BUILD", 0, 0, 4}, // build_type and the Art column's "Main branch builds", case-insensitive
+		{"BUILD", 0, 0, 4}, // build_type and the Art column's "Default branch builds", case-insensitive
 		{"nothing like it", 0, 0, 0},
 		// Where a merged PR stands on production, the column's words: no App
 		// is known to deploy kasse-api, portal's PR is on production.
@@ -372,20 +372,12 @@ func TestSearchTermsMatchTheUI(t *testing.T) {
 				t.Errorf("%s %s: ui %v, backend %v", code, name, c[0], c[1])
 			}
 		}
-		if want := map[bool]string{true: promotionTerm.De, false: promotionTerm.En}[de]; u.Promotion != want {
-			t.Errorf("%s promotion: ui %q, backend %q", code, u.Promotion, want)
-		}
-		if want := map[bool]string{true: flakyTerm.De, false: flakyTerm.En}[de]; u.Flaky != want {
-			t.Errorf("%s flaky: ui %q, backend %q", code, u.Flaky, want)
-		}
-		if want := map[bool]string{true: runningTerm.De, false: runningTerm.En}[de]; u.Running != want {
-			t.Errorf("%s running: ui %q, backend %q", code, u.Running, want)
-		}
 		for name, c := range map[string]struct {
 			ui   string
 			term uiTerm
 		}{"viaUmbrella": {u.ViaUmbrella, viaUmbrellaTerm}, "library": {u.Library, libraryTerm}, "infra": {u.Infra, infraTerm},
-			"atMost": {u.AtMost, atMostTerm}} {
+			"atMost": {u.AtMost, atMostTerm}, "promotion": {u.Promotion, promotionTerm}, "flaky": {u.Flaky, flakyTerm},
+			"running": {u.Running, runningTerm}} {
 			if want := map[bool]string{true: c.term.De, false: c.term.En}[de]; c.ui != want {
 				t.Errorf("%s %s: ui %q, backend %q", code, name, c.ui, want)
 			}

@@ -40,9 +40,10 @@ var prStateTerm = map[string]uiTerm{
 // 2026-11-15).
 var prStateAlias = map[string]string{"merged": "Gemergt"}
 
-// prStateTerms is a PR state's search words.
-func prStateTerms(state string) string {
-	return strings.TrimSpace(prStateTerm[state].both() + " " + prStateAlias[state])
+// searchTerms are key's search words: the UI's now, and those it showed
+// before.
+func searchTerms(terms map[string]uiTerm, alias map[string]string, key string) string {
+	return strings.TrimSpace(terms[key].both() + " " + alias[key])
 }
 
 var changeTypeTerm = map[string]uiTerm{
@@ -165,11 +166,6 @@ var runKindAlias = map[string]string{
 	KindUnknown: "master, Art unbekannt master, kind unknown Hauptbranch, Art unbekannt Main branch, kind unknown",
 }
 
-// runKindTerms is a run kind's search words.
-func runKindTerms(kind string) string {
-	return strings.TrimSpace(runKindTerm[kind].both() + " " + runKindAlias[kind])
-}
-
 // Deploy classes in the facts table.
 const (
 	DeployFailed    = "failed"
@@ -192,11 +188,6 @@ var deployAlias = map[string]string{
 	DeploySync:      "Sync ohne neue Images Sync without new images",
 }
 
-// deployTerms is a class's search words.
-func deployTerms(class string) string {
-	return strings.TrimSpace(deployTerm[class].both() + " " + deployAlias[class])
-}
-
 // deployClass is what a deploy counts as, with its search term: the class
 // deployFrequency counts it in, or failed (Failed and Error alike, the
 // phase its term). An App's first deploy counted as a release is a release
@@ -210,13 +201,14 @@ func deployClass(d dataset.Deploy) (string, string) {
 	case classRelease:
 		class = DeployRelease
 	case classFirstRelease:
-		return DeployRelease, deployTerms(DeployRelease) + " " + deployTerms(DeployFirstSeen)
+		return DeployRelease, searchTerms(deployTerm, deployAlias, DeployRelease) + " " +
+			searchTerms(deployTerm, deployAlias, DeployFirstSeen)
 	case classFirstSeen:
 		class = DeployFirstSeen
 	case classSync:
 		class = DeploySync
 	}
-	return class, deployTerms(class)
+	return class, searchTerms(deployTerm, deployAlias, class)
 }
 
 // JiraRef is a Jira key and its ticket's URL; null without jira.base_url.
@@ -571,8 +563,6 @@ type factPR struct {
 	age     *float64
 	waiting *string
 	idle    *float64
-	// unknown: open at the end, its state unknown (no waiting, no age).
-	unknown bool
 	// pl is where it stands on production, placed on first use (place).
 	pl     *placement
 	placed bool
@@ -600,7 +590,7 @@ func placeTerms(pl *placement, prod string) string {
 	}
 	t := stageTerm(prodStateTerm[pl.state].both(), prod)
 	if pl.reason != "" {
-		t += " " + strings.TrimSpace(prodReasonTerm[pl.reason].both()+" "+prodReasonAlias[pl.reason])
+		t += " " + searchTerms(prodReasonTerm, prodReasonAlias, pl.reason)
 	}
 	if pl.lowerBound {
 		t += " " + atMostTerm.both()
@@ -630,13 +620,9 @@ const PRStateUnknown = "unknown"
 // has its row from the window, with the review times read there.
 func factPRs(ds *dataset.Dataset) []factPR {
 	at := ds.Meta.To
-	type key struct {
-		repo string
-		id   int64
-	}
-	window := map[key]dataset.PR{}
+	window := map[string]dataset.PR{}
 	for _, pr := range ds.PRs {
-		window[key{pr.Repo, pr.PRID}] = pr
+		window[prKey(pr)] = pr
 	}
 	type openRow struct {
 		pr dataset.OpenPR
@@ -660,19 +646,15 @@ func factPRs(ds *dataset.Dataset) []factPR {
 			cmp.Compare(first(!a.pr.Draft), first(!b.pr.Draft)), since(a.pr).Compare(since(b.pr)))
 	})
 	out := make([]factPR, 0, len(open)+len(ds.PRs))
-	seen := map[key]bool{}
+	seen := map[string]bool{}
 	for _, row := range open {
 		o := row.pr
-		k := key{o.Repo, o.PRID}
+		k := prKey(dataset.PR{Repo: o.Repo, PRID: o.PRID})
 		seen[k] = true
 		pr, ok := window[k]
 		if !ok {
-			opened := o.OpenedAt
-			pr = dataset.PR{
-				Repo: o.Repo, Project: o.Project, PRID: o.PRID, Title: o.Title, URL: o.URL, Bot: o.Bot,
-				ChangeType: o.ChangeType, JiraKeys: o.JiraKeys, OpenedAt: &opened, ReadyAt: o.ReadyAt,
-				Environments: []dataset.EnvironmentDeploy{},
-			}
+			pr = dataset.PR{Repo: o.Repo, Project: o.Project, PRID: o.PRID, ChangeType: o.ChangeType,
+				OpenedAt: &o.OpenedAt, ReadyAt: o.ReadyAt}
 		}
 		// Open then, whatever happened to it after the period's end, and
 		// filtered as the open-PR numbers count it.
@@ -682,7 +664,7 @@ func factPRs(ds *dataset.Dataset) []factPR {
 		pr.URL = cmp.Or(pr.URL, o.URL)
 		if o.Unknown {
 			pr.State = PRStateUnknown
-			out = append(out, factPR{pr: pr, idle: new(openIdle(o, at)), unknown: true})
+			out = append(out, factPR{pr: pr, idle: new(openIdle(o, at))})
 			continue
 		}
 		on := waitsOn(o)
@@ -694,7 +676,7 @@ func factPRs(ds *dataset.Dataset) []factPR {
 	rest := slices.Clone(ds.PRs)
 	newestFirst(rest, func(pr dataset.PR) (time.Time, bool) { return instant(cmp.Or(pr.MergedAt, pr.OpenedAt)) })
 	for _, pr := range rest {
-		if !seen[key{pr.Repo, pr.PRID}] {
+		if !seen[prKey(pr)] {
 			out = append(out, factPR{pr: pr})
 		}
 	}
@@ -715,7 +697,8 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 	// merge or close (else its opening), a deploy and a run by the event's
 	// arrival.
 	prRunning := func(x *factPR) bool {
-		return x.waiting == nil && !x.unknown && inRunning(cmp.Or(x.pr.MergedAt, x.pr.ClosedAt, x.pr.OpenedAt), p.Period)
+		return x.waiting == nil && x.pr.State != PRStateUnknown &&
+			inRunning(cmp.Or(x.pr.MergedAt, x.pr.ClosedAt, x.pr.OpenedAt), p.Period)
 	}
 	runRunning := func(r dataset.Run) bool { return inRunning(&r.OccurredAt, p.Period) }
 	deploys := slices.Clone(ds.Deploys)
@@ -763,7 +746,7 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 				pl := x.place(ds)
 				return pl != nil && pl.state == onlyPlaced
 			}
-			term, typ := prStateTerms(pr.State), prTypeTerm(pr)
+			term, typ := searchTerms(prStateTerm, prStateAlias, pr.State), prTypeTerm(pr)
 			if t := placeTerms(x.place(ds), prod); t != "" {
 				term += " " + t
 			}
@@ -848,7 +831,7 @@ func ComputeFacts(ds *dataset.Dataset, p Params, q string) Facts {
 			if m == "" || onlyRunning {
 				return m == "" || runRunning(r)
 			}
-			status, kind := runStatusTerms(r), runKindTerms(RunKind(r, ds.Meta.BuildTypeFrom))
+			status, kind := runStatusTerms(r), searchTerms(runKindTerm, runKindAlias, RunKind(r, ds.Meta.BuildTypeFrom))
 			if isFlaky(r) {
 				status += " " + flakyTerm.both()
 			}
