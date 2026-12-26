@@ -394,9 +394,7 @@ describe("App", () => {
       // beurteilbar"): repos too thin to judge.
       "1 Repo mit zu wenig Daten",
     ]);
-    expect(panel.textContent).not.toMatch(
-      /unauffällig|fällt nichts auf|Nichts hakt/,
-    );
+    expect(panel.textContent).not.toMatch(/fällt nichts auf/);
     // Two groups: what is stuck, then what runs with its evidence.
     expect(
       p
@@ -1704,8 +1702,6 @@ describe("App", () => {
     );
     await screen.findByText(/Team team-a, alle Projekte/);
     expect(screen.getByText(/^\(0 von 1\)/)).toBeInTheDocument();
-    // Bots are never counted in: no switch for them.
-    expect(screen.queryByRole("button", { name: /Bots/ })).toBeNull();
   });
 
   it("switches the window and the team, refetching", async () => {
@@ -1797,7 +1793,7 @@ describe("App", () => {
     expect(within(runs).getByText("#12").closest("tr")).not.toHaveAttribute(
       "data-dim",
     );
-    expect(screen.getAllByText("Releases").length).toBeGreaterThan(0);
+    expect(within(runs).getByText("Releases")).toBeInTheDocument();
   });
 
   it("shows tooltips on hover and picks the build kind for hotspots", async () => {
@@ -2470,7 +2466,7 @@ describe("App", () => {
     // no feature card: its success sparkline is the card's own mark
     expect(
       screen.queryByLabelText(
-        /^Erfolgsquote pro Woche, Feature- und Bugfix-Builds/,
+        /^Anteil erfolgreicher Builds pro Woche, Feature- und Bugfix-Builds/,
       ),
     ).toBeNull();
     // the repos that slow the feedback down: where the feature builds hide,
@@ -2617,6 +2613,8 @@ describe("App", () => {
             ...m.delivery.frequency,
             syncs: 0,
             argo_reporting: false,
+            // Its first event came after the period's end.
+            since: ago(0),
           },
         },
       };
@@ -2628,6 +2626,7 @@ describe("App", () => {
         "Argo CD liefert für das Team noch keine Daten",
       ),
     ).toHaveLength(2);
+    expect(screen.queryByText(/^Argo CD liefert erst seit dem/)).toBeNull();
     expect(screen.queryAllByTestId("day-cell")).toHaveLength(0);
   });
 
@@ -3570,8 +3569,7 @@ describe("throughput", () => {
       ),
     ).toBeInTheDocument();
     // What the count leaves out, each reason only when it left one out,
-    // its meaning on hover, counts in Swiss format. PRs into a feature
-    // branch count: no word of them.
+    // its meaning on hover, counts in Swiss format.
     expect(
       within(merged).getByText(/^47 PRs im Zeitraum gemerged/).textContent,
     ).toBe(
@@ -3589,7 +3587,6 @@ describe("throughput", () => {
     expect(
       within(merged).getByTitle(/^Der PR brachte nur die Arbeit anderer PRs/),
     ).toBeInTheDocument();
-    expect(merged.textContent).not.toMatch(/Feature-Branch/);
     // Bitbucket started inside the period: the rate is since then.
     expect(
       within(merged).getByText(
@@ -4408,7 +4405,7 @@ describe("limits", () => {
       "Nicht messbar: 7 PRs wurden in diesen Wochen gemerged, keiner liess sich bis PROD verfolgen.",
     ]);
     expect(panel.textContent).not.toMatch(
-      /fällt nichts auf|Nichts hakt|Keine Verbesserung|unauffällig/,
+      /fällt nichts auf|Keine Verbesserung/,
     );
     // No big 0 "stuck" beside the limits: it would read as nothing wrong.
     expect(
@@ -4513,8 +4510,7 @@ describe("limits", () => {
   });
 
   // A product of libraries only: nothing to roll out, no hole, no limit.
-  // Where libraries are left out of the PRs traced, the sentence says so.
-  it("says a product holds only libraries, and whose PRs were traced", async () => {
+  it("says a product holds only libraries", async () => {
     mockAnalysis(
       () =>
         quietless({

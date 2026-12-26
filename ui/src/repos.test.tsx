@@ -26,7 +26,7 @@ import {
 import { num, weekSpan } from "./format";
 import i18n from "./i18n";
 import { metrics, trends } from "./test/fixtures";
-import { mockFetch } from "./test/page";
+import { fold, mockFetch } from "./test/page";
 import { TrendChart } from "./trends";
 
 const t = i18n.t.bind(i18n);
@@ -609,7 +609,7 @@ describe("sticky header", () => {
   it("marks the last section whose top passed under the header", () => {
     // Three sections at fixed places on a page scrolled by `y`.
     let y = 0;
-    const tops: Record<string, number> = { a: 0, b: 600, c: 1200 };
+    const tops: Record<string, number> = { a: 0, z: 600, b: 1200 };
     // A page far longer than the window: never at its bottom here.
     Object.defineProperty(document.documentElement, "scrollHeight", {
       configurable: true,
@@ -633,7 +633,9 @@ describe("sticky header", () => {
         disconnect() {}
       },
     );
-    const ids = ["a", "b", "c"] as const;
+    // "z" is behind "more", listed last, read between a and b: the page's
+    // order marks, not the list's.
+    const ids = ["a", "b", "z"] as const;
     const head = () => 56;
     let active = "";
     function Probe() {
@@ -646,48 +648,12 @@ describe("sticky header", () => {
     act(() => {
       window.dispatchEvent(new Event("scroll"));
     });
-    expect(active).toBe("b");
+    expect(active).toBe("z");
     y = 1150;
     act(() => {
       seen[0]([], {} as IntersectionObserver);
     });
-    expect(active).toBe("c");
-  });
-
-  it("marks by the page's order, not the list's", () => {
-    let y = 0;
-    const tops: Record<string, number> = { a: 0, z: 600, b: 1200 };
-    Object.defineProperty(document.documentElement, "scrollHeight", {
-      configurable: true,
-      value: 50_000,
-    });
-    document.body.innerHTML = "";
-    for (const id of Object.keys(tops)) {
-      const el = document.createElement("div");
-      el.id = id;
-      el.getBoundingClientRect = () => ({ top: tops[id] - y }) as DOMRect;
-      document.body.appendChild(el);
-    }
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    // "z" is behind "more", listed last, read between a and b.
-    const ids = ["a", "b", "z"] as const;
-    let active = "";
-    function Probe() {
-      active = useActiveSection(ids, true, () => 56);
-      return null;
-    }
-    render(<Probe />);
-    y = 560;
-    act(() => {
-      window.dispatchEvent(new Event("scroll"));
-    });
-    expect(active).toBe("z");
+    expect(active).toBe("b");
   });
 });
 
@@ -712,6 +678,7 @@ describe("deep links", () => {
     // Landed on the section once the numbers were in.
     await waitFor(() => expect(into).toHaveBeenCalled());
     expect(into.mock.contexts[0]).toBe(document.getElementById("review"));
+    expect(fold("review")).toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "4 Wochen" }));
     // Four weeks are the default: no query left, the section kept.
     expect(window.location.search).toBe("");
