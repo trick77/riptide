@@ -107,7 +107,6 @@ export const de = {
     },
     rel: {
       none: "keines im Zeitraum",
-      perWeek: "{{n}} pro Woche",
       inWeeks_one: "{{count, num}} Release in {{weeks}}",
       inWeeks_other: "{{count, num}} Releases in {{weeks}}",
       weeks_one: "{{count, num}} Woche",
@@ -218,7 +217,7 @@ export const de = {
     cw: "KW {{kw}}",
     cwSpan: "KW {{from}}–{{to}}",
     cwSpanYears: "KW {{from}}/{{fromYear}}–KW {{to}}/{{toYear}}",
-    hours: "{{n}} h",
+    view: "Ansehen →",
     nOf: "{{n, num}} von {{total, num}}",
     nPRs_one: "{{count, num}} PR",
     nPRs_other: "{{count, num}} PRs",
@@ -260,13 +259,8 @@ export const de = {
     compared: "Vergleichszeitraum",
     running:
       "Laufende Woche, KW {{kw}}, bis jetzt: {{releases}}, {{merged}}, {{runs}}. Sie zählt in keiner Zahl dieser Seite mit; nur die offenen PRs zeigen den Stand von jetzt.",
-    runningReleases_one: "{{count, num}} Release",
-    runningReleases_other: "{{count, num}} Releases",
     runningMerged_one: "{{count, num}} PR gemerged",
     runningMerged_other: "{{count, num}} PRs gemerged",
-    runningRuns_one: "{{count, num}} Build",
-    runningRuns_other: "{{count, num}} Builds",
-    runningView: "Ansehen →",
     source: "seit {{since}}, zuletzt {{at}}",
     sourceNone: "keine Daten",
     repoStarts: "noergler pro Repo",
@@ -975,9 +969,9 @@ export const de = {
       calmPart: "{{count, num}} ohne Befund",
       unjudgedPart: "{{count, num}} mit zu wenig Daten für ein Urteil",
       idleLine_one:
-        "{{n}} Repo ohne Aktivität, das in der Vorperiode aktiv war.",
+        "{{count, num}} Repo ohne Aktivität, das in der Vorperiode aktiv war.",
       idleLine_other:
-        "{{n}} Repos ohne Aktivität, die in der Vorperiode aktiv waren.",
+        "{{count, num}} Repos ohne Aktivität, die in der Vorperiode aktiv waren.",
       noGain: "Keine Verbesserung, die als Beleg zählt.",
       stuckBelow: "Ohne eigene Karte: Die Befunde stehen weiter unten.",
       waitingAll_one: "{{count, num}} wartet auf {{what}}",
@@ -994,7 +988,6 @@ export const de = {
         change: "wichtige Veränderung",
       },
       title: {
-        data_gap: "{{source}} liefert keine Daten",
         pr_jam: "{{repo}}: PRs stauen sich",
         slower_build: "{{repo}}: {{kind}} langsamer als in der Vorperiode",
         failing_more: "{{repo}}: {{kind}} scheitern öfter",
@@ -1004,8 +997,6 @@ export const de = {
         resolved: "{{what}}: erledigt",
       },
       rule: {
-        data_gap:
-          "Die Quelle liefert schon vor dem Ende des Zeitraums keine Daten mehr. Ihre Zahlen sagen darum nichts über die Arbeit des Teams.",
         pr_jam:
           "{{min}} oder mehr PRs seit {{days}} Tagen oder länger offen, Entwürfe nicht gezählt. Warum sie liegen, zeigen die Daten nicht: ein Merge-Stopp, eine Abhängigkeit, Ferien oder niemand fühlt sich zuständig.",
         slower_build:
@@ -1230,8 +1221,6 @@ export const de = {
     bucket: {
       days: "1–3 Tage",
       overDays: "> 3 Tage",
-      upTo: "bis {{d}}",
-      from: "ab {{d}}",
     },
     chainTitle: "Anteil jedes Abschnitts an der Zeit bis {{prod}}",
     chainSub:
@@ -1429,7 +1418,6 @@ export const de = {
       "{{count, num}} PR mit unbekanntem Zustand: Zuletzt gesehen vor einem Ausfall, in dem Bitbucket keine Daten lieferte; ob er seither gemerged oder geschlossen wurde, ist unbekannt. In keiner Zahl oben.",
     unknown_other:
       "{{count, num}} PRs mit unbekanntem Zustand: Zuletzt gesehen vor einem Ausfall, in dem Bitbucket keine Daten lieferte; ob sie seither gemerged oder geschlossen wurden, ist unbekannt. In keiner Zahl oben.",
-    viewInactive: "Ansehen →",
     jam: "Stau",
     colRepo: "Repo",
     colOpen: "Offen",

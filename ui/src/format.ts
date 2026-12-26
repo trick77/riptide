@@ -63,8 +63,8 @@ export function partPct(x: number): string {
 // there never reads 0.0 h.
 export function ciHours(seconds: number): string {
   return seconds > 0 && seconds < 180
-    ? i18n.t("common.hours", { n: `< ${num(0.1, 1)}` })
-    : i18n.t("common.hours", { n: num(seconds / 3600, 1) });
+    ? i18n.t("units.h", { n: `< ${num(0.1, 1)}` })
+    : i18n.t("units.h", { n: num(seconds / 3600, 1) });
 }
 
 export function money(x: number): string {
@@ -116,23 +116,19 @@ export function dateTime(iso: string): string {
 // A day in the viewer's zone, as the data line and the limits name the same
 // hole: the assessment's own week range (daysLabel) alone is read in the
 // zone its weeks were cut in.
-export function fullDate(d: Date): string {
+export function fullDate(d: Date, timeZone?: string): string {
   return d.toLocaleDateString(LOCALE, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
+    timeZone,
   });
 }
 
 // A calendar date the backend sent as YYYY-MM-DD, formatted as it is: no
 // zone shifts it a day.
 export function fullDay(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(LOCALE, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return fullDate(new Date(`${date}T00:00:00Z`), "UTC");
 }
 
 // A CI's status word as a pill shows it: Jenkins' shouting "UNSTABLE" ->

@@ -1,13 +1,13 @@
 // English UI catalog, the source of truth for the shape: de.ts must mirror it
 // (`satisfies Catalog`), so a key added here and forgotten there fails the
-// build. Grouped by section. Numbers arrive formatted (format.ts, de-CH in
-// both languages): a catalog never formats.
+// build. Grouped by section. Numbers are de-CH in both languages: whole
+// ones the catalog formats itself ({{count, num}}), all others arrive
+// formatted (format.ts).
 //
 // One word per thing, as docs/metrics.md "Words on the page" lists them.
 // DORA, SPACE, DevEx, Core 4 and Flow terms are the frameworks' own English
 // names in both languages, and only as a tile's small reference line or in
-// the frameworks map, never as a title. Pill words start with a capital in
-// both.
+// the frameworks map, never as a title.
 //
 // The words the facts search matches (PR states, deploy classes, change
 // types) live in terms.json: the backend's search keeps a copy of them
@@ -113,7 +113,6 @@ export const en = {
     },
     rel: {
       none: "none in the period",
-      perWeek: "{{n}} per week",
       inWeeks_one: "{{count, num}} release in {{weeks}}",
       inWeeks_other: "{{count, num}} releases in {{weeks}}",
       weeks_one: "{{count, num}} week",
@@ -222,7 +221,7 @@ export const en = {
     cw: "CW {{kw}}",
     cwSpan: "CW {{from}}–{{to}}",
     cwSpanYears: "CW {{from}}/{{fromYear}}–CW {{to}}/{{toYear}}",
-    hours: "{{n}} h",
+    view: "View →",
     nOf: "{{n, num}} of {{total, num}}",
     nPRs_one: "{{count, num}} PR",
     nPRs_other: "{{count, num}} PRs",
@@ -265,13 +264,8 @@ export const en = {
     compared: "Compared period",
     running:
       "This week, CW {{kw}}, so far: {{releases}}, {{merged}}, {{runs}}. It counts in no number on this page; only the open PRs show the state of now.",
-    runningReleases_one: "{{count, num}} release",
-    runningReleases_other: "{{count, num}} releases",
     runningMerged_one: "{{count, num}} merged PR",
     runningMerged_other: "{{count, num}} merged PRs",
-    runningRuns_one: "{{count, num}} build",
-    runningRuns_other: "{{count, num}} builds",
-    runningView: "View →",
     source: "since {{since}}, latest {{at}}",
     sourceNone: "no data",
     repoStarts: "noergler per repo",
@@ -966,9 +960,10 @@ export const en = {
       calmLine_other: "Of {{count, num}} active repos: {{parts}}.",
       calmPart: "{{count, num}} without a finding",
       unjudgedPart: "{{count, num}} with too little data for a verdict",
-      idleLine_one: "{{n}} repo idle that was active in the previous period.",
+      idleLine_one:
+        "{{count, num}} repo idle that was active in the previous period.",
       idleLine_other:
-        "{{n}} repos idle that were active in the previous period.",
+        "{{count, num}} repos idle that were active in the previous period.",
       noGain: "No gain that counts as evidence.",
       stuckBelow: "No card of its own: the findings are further down.",
       waitingAll_one: "{{count, num}} waits for {{what}}",
@@ -985,7 +980,6 @@ export const en = {
         change: "notable change",
       },
       title: {
-        data_gap: "{{source}} sends no data",
         pr_jam: "{{repo}}: PRs pile up",
         slower_build: "{{repo}}: {{kind}} slower than in the previous period",
         failing_more: "{{repo}}: {{kind}} fail more often",
@@ -995,8 +989,6 @@ export const en = {
         resolved: "{{what}}: resolved",
       },
       rule: {
-        data_gap:
-          "The source stopped sending data before the end of the period. So its numbers say nothing about the team's work.",
         pr_jam:
           "{{min}} or more PRs open {{days}} days or longer, drafts not counted. Why they wait the data does not show: a merge stop, a dependency, holidays or nobody feeling responsible.",
         slower_build:
@@ -1216,8 +1208,6 @@ export const en = {
     bucket: {
       days: "1–3 days",
       overDays: "> 3 days",
-      upTo: "up to {{d}}",
-      from: "from {{d}}",
     },
     chainTitle: "Share of each section in the time to {{prod}}",
     chainSub:
@@ -1412,7 +1402,6 @@ export const en = {
       "{{count, num}} PR in an unknown state: last seen before an outage in which Bitbucket sent no data; whether it was merged or closed since is unknown. In no number above.",
     unknown_other:
       "{{count, num}} PRs in an unknown state: last seen before an outage in which Bitbucket sent no data; whether they were merged or closed since is unknown. In no number above.",
-    viewInactive: "View →",
     jam: "Jam",
     colRepo: "Repo",
     colOpen: "Open",

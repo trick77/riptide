@@ -93,8 +93,8 @@ export default function App() {
   const [state, setState] = useState<ViewState>(() =>
     parseState(window.location.search),
   );
-  const [teams, setTeams] = useState<string[] | null>(null);
-  const [teamsFailure, setTeamsFailure] = useState<string | null>(null);
+  const teamList = useLoad("teams", fetchTeams);
+  const teams = teamList.loaded?.data ?? null;
 
   const set = (patch: Partial<ViewState>) =>
     setState((s) => ({ ...s, ...patch }));
@@ -127,17 +127,6 @@ export default function App() {
     const ro = new ResizeObserver(set);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const ctl = new AbortController();
-    fetchTeams(ctl.signal)
-      .then(setTeams)
-      .catch((e: unknown) => {
-        if (!ctl.signal.aborted)
-          setTeamsFailure(e instanceof Error ? e.message : String(e));
-      });
-    return () => ctl.abort();
   }, []);
 
   // The team: the one asked for when the config has it, else the first.
@@ -181,7 +170,7 @@ export default function App() {
   }));
 
   const failure =
-    teamsFailure ??
+    teamList.failure?.msg ??
     (metrics.failure?.key === key ? metrics.failure.msg : null) ??
     (facts.failure?.key === factsKey ? facts.failure.msg : null);
   // The shown metrics belong to the team on screen; a product or window
@@ -195,7 +184,6 @@ export default function App() {
   // The chip pressed at once; the numbers say which product they are for.
   const selected = products.find((p) => p.key === state.product) ?? null;
   const product = selected?.key ?? null;
-  const sel = selected;
   const shownFacts =
     facts.loaded && team && facts.loaded.key.startsWith(`${team}|`)
       ? facts.loaded.data
@@ -255,9 +243,7 @@ export default function App() {
     if (id)
       requestAnimationFrame(() => {
         reveal(id);
-        document
-          .getElementById(id)
-          ?.scrollIntoView?.({ behavior: "instant" as ScrollBehavior });
+        document.getElementById(id)?.scrollIntoView?.({ behavior: "instant" });
       });
   }, [m, reveal]);
 
@@ -385,20 +371,20 @@ export default function App() {
               <p className="m-0">
                 {t("page.running", {
                   kw: m.running_week.week.kw,
-                  releases: t("page.runningReleases", {
+                  releases: t("common.releases", {
                     count: m.running_week.releases,
                   }),
                   merged: t("page.runningMerged", {
                     count: m.running_week.merged,
                   }),
-                  runs: t("page.runningRuns", { count: m.running_week.runs }),
+                  runs: t("build.runs", { count: m.running_week.runs }),
                 })}{" "}
                 <button
                   type="button"
                   onClick={() => onFacts(state.tab, t("facts.running"))}
                   className="no-print border-0 bg-transparent p-0 text-accent-strong hover:underline"
                 >
-                  {t("page.runningView")}
+                  {t("common.view")}
                 </button>
               </p>
               {m.comparison.any && (
@@ -463,39 +449,36 @@ export default function App() {
             >
               {[
                 {
-                  key: null as string | null,
+                  key: null,
                   label: t("page.allProducts"),
                   count: num(products.length),
                 },
-              ]
-                .concat(
-                  products.map((p) => ({
-                    key: p.key,
-                    label: p.key,
-                    count: t("page.repos", { count: p.repos.length }),
-                  })),
-                )
-                .map((c) => {
-                  const on = product === c.key;
-                  return (
-                    <button
-                      key={c.key ?? "*"}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => set({ product: c.key })}
-                      className={`-mb-px inline-flex items-baseline gap-1.5 border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[14px] ${
-                        on
-                          ? "border-ink-dim text-ink"
-                          : "border-transparent text-muted hover:text-ink"
-                      }`}
-                    >
-                      <span>{c.label}</span>
-                      <span className="font-mono text-[11px] text-faint">
-                        {c.count}
-                      </span>
-                    </button>
-                  );
-                })}
+                ...products.map((p) => ({
+                  key: p.key,
+                  label: p.key,
+                  count: t("page.repos", { count: p.repos.length }),
+                })),
+              ].map((c) => {
+                const on = product === c.key;
+                return (
+                  <button
+                    key={c.key ?? "*"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => set({ product: c.key })}
+                    className={`-mb-px inline-flex items-baseline gap-1.5 border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[14px] ${
+                      on
+                        ? "border-ink-dim text-ink"
+                        : "border-transparent text-muted hover:text-ink"
+                    }`}
+                  >
+                    <span>{c.label}</span>
+                    <span className="font-mono text-[11px] text-faint">
+                      {c.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div
               role="group"
@@ -519,14 +502,14 @@ export default function App() {
               ))}
             </div>
           </div>
-          {sel && (
+          {selected && (
             <Disclosure
               className="mt-2.5"
-              summary={t("page.holds", { product: sel.key })}
+              summary={t("page.holds", { product: selected.key })}
             >
               {[
-                [t("page.reposHead"), sel.repos] as const,
-                [t("page.appsHead"), sel.apps] as const,
+                [t("page.reposHead"), selected.repos] as const,
+                [t("page.appsHead"), selected.apps] as const,
               ].map(([head, names]) => (
                 <div
                   key={head}

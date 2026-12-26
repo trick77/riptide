@@ -6,23 +6,22 @@ import { useTranslation } from "react-i18next";
 import type { Change, Metrics } from "./api";
 import { DayCalendar } from "./calendar";
 import { WeekBars } from "./charts";
-import { fullDate, num, pct, stage } from "./format";
+import { num, pct, stage } from "./format";
 import { gistText } from "./gist";
-import { hasReleaseRate, releaseRate } from "./shared";
+import { hasReleaseRate, releaseRate, sinceNote } from "./shared";
 import {
   CardHead,
-  Compare,
-  Delta,
   Fold,
   FoldHead,
   Legend,
   Part,
   Swatch,
+  Verdict,
   WarnLine,
 } from "./ui";
 
 // A number of the section against the previous period, in its head, in the
-// tiles' form: the previous value under it, the verdict below. The bars
+// tiles' form: the verdict and the previous value under it. The bars
 // stay blue, they are a count. The first deploys are in the note under the
 // chart; Argo CD reporting only since a day is said under the head, as on
 // the overview's tile.
@@ -40,7 +39,7 @@ function HeadNumber({
   format: (v: number) => string;
 }) {
   return (
-    <div className="text-right">
+    <div className="flex flex-col items-end text-right">
       <div className="text-[12.5px] text-muted">{label}</div>
       <div className="text-[20px] font-medium text-ink tabular-nums">
         {value}
@@ -50,8 +49,7 @@ function HeadNumber({
           </span>
         )}
       </div>
-      <Delta change={change} format={format} />
-      <Compare change={change} />
+      <Verdict change={change} format={format} />
     </div>
   );
 }
@@ -61,6 +59,7 @@ export function Deploys({ m }: { m: Metrics }) {
   const prod = stage(m.delivery.production_stage);
   const freq = m.delivery.frequency;
   const weeks = m.period.weeks;
+  const since = sinceNote(t, freq);
   return (
     <Fold
       block="deploys"
@@ -106,12 +105,7 @@ export function Deploys({ m }: { m: Metrics }) {
           </div>
         }
       />
-      {freq.argo_reporting && freq.since && (
-        <WarnLine>
-          {t("overview.sinceNote", { date: fullDate(new Date(freq.since)) }) +
-            (freq.low_sample ? t("overview.sinceLow") : "")}
-        </WarnLine>
-      )}
+      {since && <WarnLine>{since}</WarnLine>}
       <WeekBars
         labels={weeks.map((w) => t("common.cw", { kw: w.kw }))}
         values={freq.weeks.map((w) => w.release)}
@@ -188,6 +182,7 @@ const MIX: [keyof Metrics["review"]["mix_total"], string][] = [
 export function Mix({ m }: { m: Metrics }) {
   const { t } = useTranslation();
   const r = m.review;
+  const untracked = m.comparison.untracked;
   const mix = MIX.map(([k, cls]) => [k, t(`mix.${k}`), cls] as const);
   const shown = mix.filter(([k]) => (r.mix_share[k] ?? 0) > 0);
   return (
@@ -258,8 +253,12 @@ export function Mix({ m }: { m: Metrics }) {
         </span>{" "}
         {t("mix.untrackedText", { n: r.untracked, total: r.merged })}
       </div>
-      <Delta change={m.comparison.untracked} format={pct} />
-      <Compare change={m.comparison.untracked} />
+      <Verdict change={untracked} format={pct} />
+      {untracked.prev != null && untracked.reason === "undirected" && (
+        <div className="mt-1 text-[12.5px] text-muted">
+          {t("compare.undirected")}
+        </div>
+      )}
     </Fold>
   );
 }
