@@ -7,7 +7,7 @@
 // backend's.
 
 import type { TFunction } from "i18next";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   DotVerdict,
@@ -19,6 +19,7 @@ import type {
   SpreadUnit,
 } from "./api";
 import { dur, num, pct, perWeek, span } from "./format";
+import { useWidth } from "./width";
 
 // A value of a spread's unit, as the page writes it.
 export function unitValue(t: TFunction, unit: SpreadUnit, v: number): string {
@@ -86,17 +87,14 @@ function layout(
   x0: number,
   x1: number,
 ): { placed: Placed[]; rows: number } {
-  const taken: { x: number; r: number }[] = [];
   const out: { dot: RepoDot; x: number; r: number }[] = [];
   for (const dot of dots) {
     if (dot.x == null) continue;
     const x = x0 + dot.x * (x1 - x0);
     const rowAt = (k: number) => (k % 2 === 0 ? k / 2 : -(k + 1) / 2);
     let k = 0;
-    while (taken.some((p) => p.r === rowAt(k) && Math.abs(p.x - x) < D)) k++;
-    const row = rowAt(k);
-    taken.push({ x, r: row });
-    out.push({ dot, x, r: row });
+    while (out.some((p) => p.r === rowAt(k) && Math.abs(p.x - x) < D)) k++;
+    out.push({ dot, x, r: rowAt(k) });
   }
   const rows = Math.max(1, ...out.map((p) => Math.abs(p.r)));
   return {
@@ -123,21 +121,8 @@ export function RepoStrip({
   // are eleven stops, not three hundred.
   const [stop, setStop] = useState(0);
   const dotRefs = useRef<(SVGCircleElement | null)[]>([]);
-  const wrap = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(START_W);
-  useLayoutEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const set = () => {
-      if (el.clientWidth > 0) setW(Math.max(200, Math.round(el.clientWidth)));
-    };
-    set();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [s.shown]);
-  if (!s.shown) return null;
+  const [wrap, width] = useWidth(START_W);
+  const W = Math.max(200, width);
   const apart = s.dots.filter((d) => d.apart);
   const perRow = 5;
   // The set-apart dots' caption, a phrase that reads alone ("kein Release

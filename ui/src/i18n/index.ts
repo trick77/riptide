@@ -11,9 +11,7 @@ export type UiLanguage = "en" | "de";
 
 const STORAGE_KEY = "lang";
 
-export function browserLanguage(
-  nav: string = (typeof navigator !== "undefined" && navigator.language) || "",
-): UiLanguage {
+export function browserLanguage(nav: string = navigator.language): UiLanguage {
   return nav.toLowerCase().startsWith("de") ? "de" : "en";
 }
 
@@ -69,7 +67,7 @@ i18n.services.formatter?.add("num", (value: unknown) =>
 );
 
 const syncLang = (lng: string) => {
-  if (typeof document !== "undefined") document.documentElement.lang = lng;
+  document.documentElement.lang = lng;
 };
 syncLang(i18n.language);
 i18n.on("languageChanged", syncLang);
@@ -81,8 +79,6 @@ function followOtherTab(e: StorageEvent) {
   const lng = storedLanguage();
   if (lng !== null && lng !== i18n.language) void i18n.changeLanguage(lng);
 }
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", followOtherTab);
-}
+window.addEventListener("storage", followOtherTab);
 
 export default i18n;

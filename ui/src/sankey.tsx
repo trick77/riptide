@@ -14,7 +14,8 @@ export type SankeyNode = {
   color: string;
   // Opacity of a band's gradient at this node.
   linkOpacity: number;
-  // Hatched rather than filled: time without a verdict.
+  // Hatched rather than filled: no verdict, or red time a rerun turned
+  // green.
   hatch?: boolean;
   danger?: boolean;
   // Bands into this node wear its colour along their whole length, no
@@ -51,8 +52,7 @@ export function Sankey({
 }) {
   // By link, not by index: a new period's links keep no stale hover.
   const [hover, setHover] = useState<string | null>(null);
-  // url(#…) breaks on the colons React puts in an id.
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const uid = useId();
   // The geometry follows the data only; a hover changes opacity alone.
   const geo = useMemo(() => {
     const nodes = new Map([...left, ...right].map((n) => [n.key, n]));
@@ -61,10 +61,10 @@ export function Sankey({
       right.map((n) => n.key),
       links,
     );
-    const bands = g.bands.map((b) => ({
+    const bands = g.bands.map((b, i) => ({
       ...b,
       id: `${b.from}>${b.to}`,
-      link: links[b.index],
+      link: links[i],
       a: nodes.get(b.from)!,
       z: nodes.get(b.to)!,
       d: path(b),

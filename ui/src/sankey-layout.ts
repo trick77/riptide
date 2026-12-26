@@ -22,7 +22,6 @@ export const MIN_BAND = 2;
 export type FlowIn = { from: string; to: string; seconds: number };
 
 export type Band = {
-  index: number;
   from: string;
   to: string;
   h: number;
@@ -102,26 +101,21 @@ export type Layout = {
   bands: Band[];
 };
 
-// Lays the flows out between the left and right node keys, in order. A
-// flow to a node not given is left out.
+// Lays the flows out between the left and right node keys, in order: one
+// band per flow, in the flows' order.
 export function layout(
   leftKeys: string[],
   rightKeys: string[],
   flows: FlowIn[],
 ): Layout {
-  const lk = new Set(leftKeys);
-  const rk = new Set(rightKeys);
-  const drawn = flows
-    .map((f, index) => ({ ...f, index }))
-    .filter((f) => f.seconds > 0 && lk.has(f.from) && rk.has(f.to));
   const n = Math.max(leftKeys.length, rightKeys.length);
   const hs = bandHeights(
-    drawn.map((f) => f.seconds),
+    flows.map((f) => f.seconds),
     H - 2 * TOP - PAD * (n - 1),
   );
   const sums = (side: "from" | "to") => {
     const m = new Map<string, number>();
-    drawn.forEach((f, i) => m.set(f[side], (m.get(f[side]) ?? 0) + hs[i]));
+    flows.forEach((f, i) => m.set(f[side], (m.get(f[side]) ?? 0) + hs[i]));
     return m;
   };
   const left = new Map(stack(leftKeys, sums("from")).map((s) => [s.key, s]));
@@ -132,8 +126,7 @@ export function layout(
     s.off += h;
     return y;
   };
-  const bands = drawn.map((f, i) => ({
-    index: f.index,
+  const bands = flows.map((f, i) => ({
     from: f.from,
     to: f.to,
     h: hs[i],

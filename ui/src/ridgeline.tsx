@@ -5,13 +5,14 @@
 // through the counts. Below the low-sample threshold the PRs show one by one:
 // a curve through a handful of values would be invented.
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeadChain, Stage, StageKey } from "./api";
 import { Tip } from "./charts";
 import { dur, num } from "./format";
 import { SEP } from "./shared";
 import { CardHead, Fold, SrTable } from "./ui";
+import { useWidth } from "./width";
 
 // Drawn in rendered px: the plot measures its width, so dots and labels
 // keep their size on a phone as on a wide screen.
@@ -131,7 +132,6 @@ type Row = {
   band: number;
   c: Colors;
   // The curve, or null for a low-sample row's dots.
-  segs: Seg[] | null;
   line: string | null;
   area: string | null;
   dots: Pt[] | null;
@@ -207,7 +207,6 @@ function layout(chain: LeadChain, w: number) {
         base,
         band,
         c,
-        segs: null,
         line: null,
         area: null,
         dots: placed,
@@ -238,7 +237,6 @@ function layout(chain: LeadChain, w: number) {
       base,
       band,
       c,
-      segs,
       line,
       area: `${line}Z`,
       dots: null,
@@ -255,23 +253,6 @@ function layout(chain: LeadChain, w: number) {
       !(minor && w < NARROW),
   ).map(([s, unit, n]) => ({ s, unit, n, x: x(s) }));
   return { rows, ticks, H: bottom + 4 };
-}
-
-// The plot's rendered width, kept current: a callback ref, so the observer
-// follows the node whenever it mounts, also after renders without one.
-function useWidth() {
-  const [w, setW] = useState(0);
-  const ro = useRef<ResizeObserver | null>(null);
-  const ref = useCallback((el: HTMLDivElement | null) => {
-    ro.current?.disconnect();
-    ro.current = null;
-    if (!el) return;
-    setW(el.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    ro.current = new ResizeObserver(() => setW(el.clientWidth));
-    ro.current.observe(el);
-  }, []);
-  return [ref, w || FALLBACK_W] as const;
 }
 
 // A label's rendered width by key, measured once it is laid out (0 before
@@ -297,27 +278,22 @@ export function StageRidge({
   names: Record<StageKey, [string, string]>;
 }) {
   const { t } = useTranslation();
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const uid = useId();
   // The hovered row of this chain: new data drops a hover on the old one.
   const [hovered, setHovered] = useState<{
     chain: LeadChain;
     i: number;
   } | null>(null);
-  const [ref, w] = useWidth();
+  const [ref, w] = useWidth(FALLBACK_W);
   const [labelW, measure] = useLabelWidths();
-  const usable =
-    chain.stages.some((s) => s.p50 != null) &&
-    chain.bucket_bounds_s.length >= 2;
+  const usable = chain.stages.some((s) => s.p50 != null);
   const geo = useMemo(
     () => (usable ? layout(chain, w) : null),
     [usable, chain, w],
   );
   if (!geo) return null;
   const { rows, ticks, H } = geo;
-  const hover =
-    hovered && hovered.chain === chain && hovered.i < rows.length
-      ? rows[hovered.i]
-      : null;
+  const hover = hovered?.chain === chain ? rows[hovered.i] : null;
   const setHover = (i: number | null) =>
     setHovered(i == null ? null : { chain, i });
 
@@ -402,8 +378,6 @@ export function StageRidge({
               onMouseLeave={() => setHover(null)}
             >
               <defs>
-                {/* Print drops the glow; the gradients print as drawn. */}
-                <style>{`@media print { .ridge-glow { filter: none; } }`}</style>
                 <filter
                   id={`${uid}glow`}
                   x="-10%"
@@ -462,7 +436,7 @@ export function StageRidge({
                         stroke={r.c.stroke}
                         strokeWidth={r.s.hot ? 2 : 1.3}
                         strokeLinejoin="round"
-                        className={r.s.hot ? "ridge-glow" : undefined}
+                        className="print:filter-none"
                         filter={r.s.hot ? `url(#${uid}glow)` : undefined}
                       />
                     </>

@@ -156,13 +156,6 @@ describe("repo strip", () => {
     expect(new Set(spots).size).toBe(15);
   });
 
-  it("draws nothing the backend did not show", () => {
-    const { container } = render(
-      <RepoStrip s={{ ...rel, shown: false }} label="x" />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("says what the team's number hides, in the backend's terms", () => {
     const lines = (s: RepoSpread) => {
       const { container, unmount } = render(<SpreadLines s={s} />);

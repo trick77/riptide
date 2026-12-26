@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import type { Metrics, TrendGap, TrendSeries, TrendWeek } from "./api";
 import { labelEvery } from "./charts";
 import { num, weekSpan } from "./format";
-import { CardHead, Legend, Part } from "./ui";
+import { CardHead, Legend, Part, Swatch } from "./ui";
 
 // The top of a scale: a round value at or above v.
 function niceTop(v: number): number {
@@ -82,7 +82,7 @@ export function TrendChart({
   const { t } = useTranslation();
   // One hatch per chart: an id shared across charts breaks once the first
   // one leaves the page.
-  const hatch = `hatch${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const hatch = `hatch${useId()}`;
   const W = small ? 140 : 560;
   const H = small ? 34 : 190;
   const padL = small ? 3 : 34;
@@ -393,20 +393,14 @@ export function TrendCard({ m }: { m: Metrics }) {
       <div className="mt-2.5">
         <Legend>
           {prev.length > 0 && (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="size-2.5 rounded-[3px] bg-active"
-              />
-              {t("trends.legendPrevious", {
+            <Swatch
+              className="bg-active"
+              label={t("trends.legendPrevious", {
                 span: weekSpan(t, prev[0], prev[prev.length - 1]),
               })}
-            </span>
+            />
           )}
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-s1" />
-            {t("trends.legendWeek")}
-          </span>
+          <Swatch className="bg-s1" label={t("trends.legendWeek")} />
           {tr.weeks.some((w) => w.running) && (
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -417,13 +411,10 @@ export function TrendCard({ m }: { m: Metrics }) {
             </span>
           )}
           {gaps.size > 0 && (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="texture-gap size-2.5 rounded-[3px] border border-grid"
-              />
-              {[...gaps].map((g) => gapTitle(t, g)).join(" · ")}
-            </span>
+            <Swatch
+              className="texture-gap border border-grid"
+              label={[...gaps].map((g) => gapTitle(t, g)).join(" · ")}
+            />
           )}
         </Legend>
       </div>

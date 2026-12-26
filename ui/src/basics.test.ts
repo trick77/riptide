@@ -93,7 +93,6 @@ describe("sankey layout", () => {
       [
         { from: "a", to: "x", seconds: 10 },
         { from: "b", to: "x", seconds: 30 },
-        { from: "a", to: "gone", seconds: 5 },
       ],
     );
     expect(g.bands).toHaveLength(2);

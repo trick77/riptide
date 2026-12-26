@@ -11,7 +11,7 @@ import type { KindHotspots, RepoHotspot } from "./api";
 import { Tip } from "./charts";
 import { ciHours, dur, num, pct } from "./format";
 
-// Chart units. Below lg the chart keeps MIN_W px and scrolls, so the
+// Chart units. Below lg the chart keeps 640 px and scrolls, so the
 // smallest text (12.5 units) renders at 10px or more.
 const W = 800;
 const H = 360;
@@ -92,7 +92,7 @@ export function Quiver({
   noCompare: (h: RepoHotspot) => string | null;
 }) {
   const { t } = useTranslation();
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const uid = useId();
   // The tooltip's anchor in viewport coordinates: it renders outside the
   // chart's scroll box, which would clip it.
   const [hover, setHover] = useState<{
