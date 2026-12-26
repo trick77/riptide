@@ -878,7 +878,7 @@ async function readJSON<T>(res: Response): Promise<T> {
     return (await res.json()) as T;
   } catch (e) {
     if (e instanceof SyntaxError)
-      throw new ApiError(res.status, "answer is not JSON (a sign-in page?)");
+      throw new ApiError(res.status, "answer is not JSON (a login page?)");
     throw e;
   }
 }

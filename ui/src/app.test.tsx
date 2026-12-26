@@ -2374,7 +2374,7 @@ describe("App", () => {
     );
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "200: answer is not JSON (a sign-in page?)",
+      "200: answer is not JSON (a login page?)",
     );
   });
 
