@@ -264,7 +264,7 @@ function KindCard({
       <div className="text-[11.5px] text-muted">
         {t(`build.kindNote.${b.kind}`)}
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2.5">
         <div className="text-xs text-muted">
           <div className={`${big} font-medium text-ink tabular-nums`}>
             {pct(b.success_rate)}
