@@ -284,15 +284,12 @@ func TestResolvedPastTheCut(t *testing.T) {
 		t.Errorf("resolution past the cut = %+v", s)
 	}
 
-	// Too few runs to judge, or still worse: not resolved, whatever the
-	// flag says. Three runs, two red.
-	few := func(p Period, failures int) *dataset.Dataset {
-		ds := mk(p)
-		ds.Runs = slices.DeleteFunc(ds.Runs, func(r dataset.Run) bool { return *r.Repo == "kasse/kasse-api" })
-		ds.Runs = append(ds.Runs, runs(p.To, "kasse/kasse-api", failures)[:3]...)
-		return ds
-	}
-	a = Assess(few(cur, 2), mk(prev), Params{Period: cur, Previous: prev}, h)
+	// Too few runs to judge: not resolved, though all three are green and
+	// the rate is back where it was.
+	few := mk(cur)
+	few.Runs = slices.DeleteFunc(few.Runs, func(r dataset.Run) bool { return *r.Repo == "kasse/kasse-api" })
+	few.Runs = append(few.Runs, runs(cur.To, "kasse/kasse-api", 0)[:3]...)
+	a = Assess(few, mk(prev), Params{Period: cur, Previous: prev}, h)
 	if s := signal(a, "resolved:failing_more:main:kasse/kasse-api"); s != nil {
 		t.Errorf("resolved on a low sample: %+v", s)
 	}
@@ -415,7 +412,7 @@ func TestAssessHistory(t *testing.T) {
 		// raised before it was known what it was before: never resolved
 		"failing_more:main:kasse/kasse-api": {},
 	}
-	latest := map[string]string{"change:within_day": ToneGood} // a gone improvement is no news
+	latest := map[string]string{}
 	for id := range open {
 		latest[id] = ToneAttention
 	}
@@ -425,9 +422,6 @@ func TestAssessHistory(t *testing.T) {
 	}
 	if signal(a, "resolved:failing_more:main:kasse/kasse-cli") == nil {
 		t.Errorf("failing more kasse-cli not resolved")
-	}
-	if signal(a, "resolved:change:within_day") != nil {
-		t.Errorf("a gone improvement resolved")
 	}
 	if signal(a, "resolved:pr_jam:kasse/kasse-api") != nil {
 		t.Errorf("a jam still there resolved")

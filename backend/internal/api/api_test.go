@@ -210,7 +210,11 @@ func TestBitbucketSkips(t *testing.T) {
 	if len(h.mem.rows) != 0 {
 		t.Errorf("rows stored: %d", len(h.mem.rows))
 	}
-	for _, ev := range h.processed(t) {
+	lines := h.processed(t)
+	if len(lines) != 5 {
+		t.Errorf("%d processed lines, want one per request", len(lines))
+	}
+	for _, ev := range lines {
 		if ev["outcome"] != "skipped" || ev["delivery_id"] == "" || ev["delivery_id"] == nil || ev["team"] != "checkout" {
 			t.Errorf("line = %v", ev)
 		}

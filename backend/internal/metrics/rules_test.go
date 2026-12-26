@@ -9,7 +9,7 @@ import (
 	"github.com/trick77/riptide/internal/dataset"
 )
 
-// The assessment's rules of version 2: no question without a move, quiet
+// The assessment's rules: no question without a move, quiet
 // decided here, symmetric thresholds with count gates, the bots' builds
 // and infrastructure Apps out. Synthetic names only.
 

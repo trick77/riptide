@@ -49,7 +49,8 @@ func spreadOf(t *testing.T, v RepoView, key string, kind *string) RepoSpread {
 	return RepoSpread{}
 }
 
-// repoData is a team of eight repos over six projects, every group:
+// repoData is a team of eight repos over six projects, every group but
+// never:
 // post-api's project last released 40 days back while worked on (none),
 // bau-web's 20 days back (rare); kasse released 10 days back, shipping
 // kasse-ui and leaving kasse-api unchanged, whose PR merged 20 days back
@@ -181,11 +182,22 @@ func TestRepoViewGroupsAndRanking(t *testing.T) {
 
 	rel := spreadOf(t, v, SpreadReleases, nil)
 	// post-api and kasse-api released nothing in the period: set apart,
-	// last, no verdict of a repo's own.
+	// last, whatever their project's standing.
+	var apart []string
+	for _, d := range rel.Dots {
+		// No verdict on any: the release rule is the project's, said in the
+		// ranking.
+		if d.Verdict != DotNeutral {
+			t.Errorf("dot %s verdict %s", d.Repo, d.Verdict)
+		}
+		if d.Apart {
+			apart = append(apart, d.Repo)
+		}
+	}
 	last := rel.Dots[len(rel.Dots)-1]
-	if !rel.Shown || rel.Apart != 2 || !last.Apart || last.Repo != "post/post-api" || last.X != nil ||
-		last.Verdict != DotNeutral {
-		t.Errorf("releases strip = %+v", rel)
+	if !rel.Shown || rel.Apart != 2 || !slices.Equal(apart, []string{"kasse/kasse-api", "post/post-api"}) ||
+		last.Repo != "post/post-api" || last.X != nil {
+		t.Errorf("releases strip = %+v, set apart %v", rel, apart)
 	}
 	prod := spreadOf(t, v, SpreadToProd, nil)
 	if prod.Mark == nil || prod.Mark.Value != 14 || prod.Dots[0].Verdict != DotBreach || prod.Dots[0].Repo != "lager/lager-api" {
@@ -287,7 +299,6 @@ func TestRepoViewFirstDeployInGrace(t *testing.T) {
 func TestRepoViewOpensEightOfMany(t *testing.T) {
 	mk := func(n int) RepoView {
 		ds := stateData(func(d *dataset.Dataset) {
-			d.PRs = nil
 			for i := range n {
 				d.PRs = append(d.PRs, merged(int64(i+1), 3, onRepo("kasse/r"+string(rune('a'+i)))))
 			}
@@ -450,7 +461,7 @@ func TestRepoViewGates(t *testing.T) {
 	} {
 		ds := worked(c.mod)
 		v := repoViewOf(ds, &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps})
-		a := assessStates(t, ds, nil, History{})
+		a := assessStates(t, ds, nil)
 		r := rowOf(t, v, "kasse/kasse-api")
 		if r.Group != RepoGroupUnjudged || r.Reason == nil || *r.Reason != c.reason || r.DaysSince != nil {
 			t.Errorf("%s: row = %+v", c.name, r)
@@ -513,7 +524,7 @@ func TestRepoViewNeverReleased(t *testing.T) {
 	if rel.Apart != 2 {
 		t.Errorf("releases strip = %+v", rel)
 	}
-	expectFlagsMatch(t, v, assessStates(t, ds, nil, History{}))
+	expectFlagsMatch(t, v, assessStates(t, ds, nil))
 }
 
 // A repo of a project past the breach whose merges all lie in the previous
@@ -646,28 +657,6 @@ func TestRepoViewReadsTheEarlierLookback(t *testing.T) {
 			false); len(got) != 0 {
 			t.Errorf("%d weeks without the look-back: rows flag %v", weeks, got)
 		}
-	}
-}
-
-// A repo's own releases on the strip carry no verdict: the release rule is
-// its project's, said in the ranking. Every repo with none in the period is
-// set apart, whatever its project's standing.
-func TestRepoViewReleasesStripNeutral(t *testing.T) {
-	ds := repoData()
-	v := repoViewOf(ds, repoPrev(ds))
-	s := spreadOf(t, v, SpreadReleases, nil)
-	var apart []string
-	for _, d := range s.Dots {
-		if d.Verdict != DotNeutral {
-			t.Errorf("dot %s verdict %s", d.Repo, d.Verdict)
-		}
-		if d.Apart {
-			apart = append(apart, d.Repo)
-		}
-	}
-	slices.Sort(apart)
-	if !slices.Equal(apart, []string{"kasse/kasse-api", "post/post-api"}) || s.Apart != 2 {
-		t.Errorf("set apart %v, strip %+v", apart, s)
 	}
 }
 
@@ -921,11 +910,8 @@ func TestTrends(t *testing.T) {
 // window it merged in knows it was counted already; the rows take that copy,
 // as the states do, so no row is flagged where no card names its project.
 func TestRepoViewTakesTheNewestCopy(t *testing.T) {
-	cur, prevP := stCur, stPrev
 	ds := stateData(func(d *dataset.Dataset) {
-		d.Meta.From = cur.From
 		d.Releases = []dataset.AppRelease{release("kasse-prod", 50, false)}
-		d.PRs = nil
 	})
 	copyOf := func(whole bool) dataset.PR {
 		return merged(2, 40, func(p *dataset.PR) {
@@ -940,6 +926,6 @@ func TestRepoViewTakesTheNewestCopy(t *testing.T) {
 	prev := &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps, Traces: ds.Traces, PRs: []dataset.PR{copyOf(true)}}
 	earlier := &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps, Traces: ds.Traces,
 		PRs: []dataset.PR{sibling, copyOf(false)}}
-	p := Params{Period: cur, Previous: prevP, Earlier: earlier}
+	p := Params{Period: stCur, Previous: stPrev, Earlier: earlier}
 	expectFlagsMatch(t, Compute(ds, prev, nil, p).Repos, Assess(ds, prev, p, History{}))
 }

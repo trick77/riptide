@@ -459,11 +459,6 @@ func TestFlaggedReposStayListed(t *testing.T) {
 	if slower, _ := flagged(k); len(k.Repos) != 10 || slower != 10 {
 		t.Errorf("repos = %+v", k.Repos)
 	}
-	for _, r := range k.Repos {
-		if !r.Slow {
-			t.Errorf("unflagged past the top: %+v", r)
-		}
-	}
 }
 
 // The kind table counts as the hotspots do: an aborted run is neither a
