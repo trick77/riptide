@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DeployDay, DeployWeekday, Week } from "./api";
 import { labelEvery, Tip } from "./charts";
-import { fullDate, num } from "./format";
+import { fullDay, num } from "./format";
 import { SEP } from "./shared";
 import { SrTable } from "./ui";
 
@@ -18,13 +18,6 @@ const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const SHADE = ["bg-cell-empty", "bg-seq-1", "bg-seq-2", "bg-seq-3", "bg-seq-4"];
 // A filled cell's faint top highlight.
 const HIGHLIGHT = "bg-linear-to-b from-white/10 to-white/0";
-
-// "2026-11-12" as a local date: new Date("2026-11-12") is UTC midnight,
-// the day before west of UTC.
-function localDate(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
 
 const ROW = 16;
 
@@ -45,8 +38,8 @@ export function DayCalendar({
 }) {
   const { t } = useTranslation();
   const dayName = (d: number) => t(`calendar.days.${WEEKDAYS[d]}`);
-  const perDay = (w: DeployWeekday | undefined) =>
-    w?.per_day == null ? "–" : num(w.per_day, 2);
+  const perDay = (w: DeployWeekday) =>
+    w.per_day == null ? "–" : num(w.per_day, 2);
   const [hover, setHover] = useState<number | null>(null);
   const every = labelEvery(weeks.length);
   const max = Math.max(0, ...weekdays.map((w) => w.per_day ?? 0)) || 1;
@@ -72,7 +65,6 @@ export function DayCalendar({
             ...weeks.map((w, i) => {
               const k = 7 * i + d;
               const day = days[k];
-              if (!day) return <span key={`${wd}${i}`} />;
               return (
                 <div
                   key={day.date}
@@ -87,7 +79,7 @@ export function DayCalendar({
                 >
                   {hover === k && (
                     <Tip
-                      title={`${dayName(d)} ${fullDate(localDate(day.date))}${SEP}${t("common.cw", { kw: w.kw })}`}
+                      title={`${dayName(d)} ${fullDay(day.date)}${SEP}${t("common.cw", { kw: w.kw })}`}
                       rows={[
                         day.no_data
                           ? [t("calendar.noData"), ""]
@@ -122,16 +114,16 @@ export function DayCalendar({
                 className="flex items-center gap-1.5"
                 title={t("calendar.weekdayTitle", {
                   day: dayName(d),
-                  releases: t("common.releases", { count: w?.releases ?? 0 }),
-                  count: w?.days ?? 0,
+                  releases: t("common.releases", { count: w.releases }),
+                  count: w.days,
                 })}
               >
-                {(w?.per_day ?? 0) > 0 && (
+                {w.per_day != null && w.per_day > 0 && (
                   <div
                     data-testid="weekday-bar"
                     className="h-2 min-w-[2px] rounded-r-[3px] bg-linear-to-r from-s1/35 to-s1"
                     style={{
-                      width: `calc((100% - 36px) * ${w!.per_day! / max})`,
+                      width: `calc((100% - 36px) * ${w.per_day / max})`,
                     }}
                   />
                 )}
@@ -172,9 +164,7 @@ export function DayCalendar({
                 const day = days[7 * i + d];
                 return (
                   <td key={wd}>
-                    {!day || day.no_data
-                      ? t("calendar.noData")
-                      : num(day.releases)}
+                    {day.no_data ? t("calendar.noData") : num(day.releases)}
                   </td>
                 );
               })}
@@ -187,9 +177,9 @@ export function DayCalendar({
                 {t("calendar.weekdayCell", {
                   perDay: perDay(weekdays[d]),
                   releases: t("common.releases", {
-                    count: weekdays[d]?.releases ?? 0,
+                    count: weekdays[d].releases,
                   }),
-                  count: weekdays[d]?.days ?? 0,
+                  count: weekdays[d].days,
                 })}
               </td>
             ))}

@@ -147,7 +147,7 @@ export function FailureHeatmap({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.other ? "" : r.repo}>
+            <tr key={r.repo}>
               <th scope="row">{label(r)}</th>
               {r.weeks.map((cell, wi) => (
                 <td key={wi}>{lines(cell).join(", ")}</td>
@@ -166,11 +166,7 @@ export function FailureHeatmap({
         }}
       >
         {rows.map((r, ri) => (
-          <div
-            key={r.other ? "" : r.repo}
-            className="contents"
-            data-testid="heat-row"
-          >
+          <div key={r.repo} className="contents" data-testid="heat-row">
             <div
               className={`max-w-[120px] truncate pr-2 text-right text-[11px] leading-[18px] sm:max-w-[240px] ${r.other ? "text-muted" : "font-mono text-ink-dim"}`}
               title={label(r)}

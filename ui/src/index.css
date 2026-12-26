@@ -87,9 +87,6 @@
   --shadow-menu: 0 18px 32px rgba(0, 0, 0, 0.38);
 }
 
-/* Nothing below reaches for var(--color-...) directly: components wear the
-   generated utilities (bg-panel, text-muted), so a token rename is one edit. */
-
 @font-face {
   font-family: "Anthropic Sans";
   src: url("./fonts/SansWebVariable-TextRegular.woff2") format("woff2");

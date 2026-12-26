@@ -339,32 +339,26 @@ export function Histogram({
 export function BarList({
   rows,
   format,
-  barClass = "bg-s1",
 }: {
-  rows: { label: string; value: number; note?: string }[];
+  rows: { label: string; value: number }[];
   format: (v: number) => string;
-  barClass?: string;
 }) {
   const max = Math.max(...rows.map((r) => r.value), 0) || 1;
   return (
     <div className="mt-3.5 flex flex-col gap-2.5">
       {rows.map((r) => (
-        <div
-          key={r.label}
-          title={`${r.label}: ${format(r.value)}${r.note ? ` · ${r.note}` : ""}`}
-        >
+        <div key={r.label} title={`${r.label}: ${format(r.value)}`}>
           <div className="flex justify-between gap-2.5 text-[12.5px]">
             <span className="overflow-hidden font-mono text-[11.5px] text-ellipsis whitespace-nowrap text-ink-dim">
               {r.label}
             </span>
             <span className="whitespace-nowrap text-ink tabular-nums">
-              {format(r.value)}
-              {r.note && <span className="text-muted"> · {r.note}</span>}
+              {format(r.value)}{" "}
             </span>
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-[3px] bg-border-soft">
             <div
-              className={`h-full rounded-[3px] ${barClass}`}
+              className="h-full rounded-[3px] bg-s1"
               style={{ width: `${(r.value / max) * 100}%` }}
             />
           </div>

@@ -2,12 +2,7 @@
 // Every number is computed by the backend; the UI renders and formats.
 // Timestamps are ISO strings, durations seconds.
 
-export type SourceTimes = {
-  bitbucket: string | null;
-  pipeline: string | null;
-  argocd: string | null;
-  noergler: string | null;
-};
+export type SourceTimes = Record<Source, string | null>;
 
 export type Meta = {
   team: string;

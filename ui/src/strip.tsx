@@ -250,11 +250,12 @@ function Bar({
   const { t } = useTranslation();
   const tip = useId();
   const prev = row.change.prev;
+  // Worse is the left side, better the right: the backend's score has the
+  // verdict's sign.
   const worse = verdict === "worse";
   // The backend scores a same verdict 0: a tick on the centre line, no
   // side.
   const same = verdict === "same";
-  const left = !same && score < 0;
   const word = t(`compare.${verdict}`);
   const width = `max(3px, calc((50% - ${ROOM}) * ${Math.abs(score)}))`;
   const at = same ? "calc(50% + 6px)" : `calc(50% + ${width} + 6px)`;
@@ -283,14 +284,10 @@ function Bar({
           data-testid="strip-bar"
           className={`absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[3px] ${
             worse
-              ? left
-                ? "bg-linear-to-r from-danger to-danger/45"
-                : "bg-linear-to-l from-danger to-danger/45"
-              : left
-                ? "bg-linear-to-r from-online to-online/45"
-                : "bg-linear-to-l from-online to-online/45"
+              ? "bg-linear-to-r from-danger to-danger/45"
+              : "bg-linear-to-l from-online to-online/45"
           }`}
-          style={left ? { right: "50%", width } : { left: "50%", width }}
+          style={worse ? { right: "50%", width } : { left: "50%", width }}
         />
       )}
       <span
@@ -298,7 +295,7 @@ function Bar({
         className={`absolute top-1/2 -translate-y-1/2 text-[11px] whitespace-nowrap tabular-nums ${
           worse ? "text-danger-ink" : same ? "text-muted" : "text-online"
         }`}
-        style={left ? { right: at } : { left: at }}
+        style={worse ? { right: at } : { left: at }}
       >
         {row.now}
       </span>
