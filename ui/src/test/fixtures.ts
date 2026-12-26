@@ -66,6 +66,14 @@ export const spread = (n: number, p50: number, p90 = p50): Spread => ({
 // No run reports its agent time: n 0, nulls rather than 0.
 const noSpread = (): Spread => ({ n: 0, p50: null, p90: null });
 
+const noReasons = () => ({
+  no_merge_commit: 0,
+  off_trunk: 0,
+  release_unresolved: 0,
+  repo_untraced: 0,
+  in_silence: 0,
+});
+
 // The backend's stage histogram edges: 5 min to 28 days, log-spaced.
 export const STAGE_BOUNDS = [
   300, 452, 680, 1023, 1540, 2317, 3488, 5249, 7901, 11892, 17899, 26940, 40548,
@@ -609,13 +617,7 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
       not_yet: 0,
       oldest_not_yet: null,
       not_placeable: 0,
-      reasons: {
-        no_merge_commit: 0,
-        off_trunk: 0,
-        release_unresolved: 0,
-        repo_untraced: 0,
-        in_silence: 0,
-      },
+      reasons: noReasons(),
       library: 0,
       repos: [
         {
@@ -627,13 +629,7 @@ export function metrics(n = 4, o: Partial<Metrics> = {}): Metrics {
           not_yet: 0,
           oldest_not_yet: null,
           not_placeable: 0,
-          reasons: {
-            no_merge_commit: 0,
-            off_trunk: 0,
-            release_unresolved: 0,
-            repo_untraced: 0,
-            in_silence: 0,
-          },
+          reasons: noReasons(),
           library: 0,
         },
       ],

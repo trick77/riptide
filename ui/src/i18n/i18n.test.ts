@@ -92,6 +92,62 @@ describe("language", () => {
   });
 });
 
+// A state's unit and card with nothing beyond the bare count.
+const unit = (o: Partial<StateUnit> = {}): StateUnit => ({
+  name: "kasse/kasse-api",
+  project: "kasse",
+  value: 3,
+  count: 3,
+  of: null,
+  typical: null,
+  since: null,
+  lower_bound: false,
+  week: null,
+  lost: false,
+  names: [],
+  held: false,
+  two_sprints: false,
+  reason: null,
+  ci_seconds: null,
+  query: null,
+  measure: null,
+  ...o,
+});
+const card = (
+  key: StateCard["key"],
+  o: Partial<NonNullable<StateCard["threshold"]>> = {},
+  c: Partial<StateCard> = {},
+): StateCard => ({
+  key,
+  unit: "repo",
+  count: 1,
+  judged: 2,
+  unjudged: 0,
+  idle: 0,
+  worst: [],
+  more: 0,
+  units: [],
+  since: null,
+  since_lower_bound: false,
+  threshold: {
+    key: "k",
+    value: 3,
+    unit: "count",
+    min_key: null,
+    min: 400,
+    within_key: null,
+    within: null,
+    within_unit: null,
+    ...o,
+  },
+  at: "2026-11-09T00:00:00Z",
+  was: null,
+  facts: "prs",
+  value_unit: "count",
+  names_kind: "",
+  ...c,
+});
+
 // Every state's card in both languages: its title, each unit's line (both
 // of first_review_wait's measures, held, a build kind), its threshold. A
 // placeholder the page does not fill would show raw, and only on the one
@@ -100,80 +156,50 @@ describe("state cards", () => {
   const keys = Object.entries(en.overview.assess.state)
     .filter(([, v]) => typeof v === "object" && "title" in v)
     .map(([k]) => k as StateCard["key"]);
-  const unit = (o: Partial<StateUnit> = {}): StateUnit => ({
-    name: "kasse/kasse-api",
-    project: "kasse",
-    value: 3,
-    count: 2,
-    of: 9,
-    typical: 6.5,
-    since: "2026-10-02T09:00:00Z",
-    lower_bound: false,
-    week: {
-      kw: 45,
-      year: 2026,
-      start: "2026-11-02T00:00:00Z",
-      end: "2026-11-09T00:00:00Z",
-    },
-    lost: false,
-    names: ["feature"],
-    held: false,
-    two_sprints: false,
-    reason: "in_silence",
-    ci_seconds: 3600,
-    query: "kasse/kasse-api",
-    measure: null,
-    ...o,
-  });
+  // Every nullable field a text may print filled.
+  const full = (o: Partial<StateUnit> = {}): StateUnit =>
+    unit({
+      count: 2,
+      of: 9,
+      typical: 6.5,
+      since: "2026-10-02T09:00:00Z",
+      week: {
+        kw: 45,
+        year: 2026,
+        start: "2026-11-02T00:00:00Z",
+        end: "2026-11-09T00:00:00Z",
+      },
+      names: ["feature"],
+      reason: "in_silence",
+      ci_seconds: 3600,
+      query: "kasse/kasse-api",
+      ...o,
+    });
   const honest = ["untraced", "unattributed", "no_prod_stage", "unmeasurable"];
-  const card = (key: StateCard["key"]): StateCard => ({
-    key,
-    unit: "repo",
-    count: 1,
-    judged: 4,
-    unjudged: 0,
-    idle: 0,
-    worst: [unit()],
-    more: 0,
-    units: [unit()],
-    since: null,
-    since_lower_bound: false,
-    threshold: honest.includes(key)
-      ? null
-      : {
-          key: "some_key",
-          value: 2,
-          unit: "days",
-          min_key: "some_min",
-          min: 5,
-          within_key: "some_span",
-          within: 10,
-          within_unit: "working_days",
-        },
-    at: "2026-11-09T00:00:00Z",
-    was: key === "unmeasurable" ? "no_release" : null,
-    facts: "prs",
-    value_unit: "count",
-    names_kind: "",
-  });
+  const fullCard = (key: StateCard["key"]): StateCard => {
+    const c = card(
+      key,
+      {
+        value: 2,
+        unit: "days",
+        min_key: "some_min",
+        min: 5,
+        within_key: "some_span",
+        within: 10,
+        within_unit: "working_days",
+      },
+      { was: key === "unmeasurable" ? "no_release" : null },
+    );
+    return honest.includes(key) ? { ...c, threshold: null } : c;
+  };
   // Every nullable field null, as the backend sends a unit that rests on
   // less: nothing raw shows.
-  const sparse = unit({
-    count: null,
-    of: null,
-    typical: null,
-    since: null,
-    week: null,
-    names: [],
-    reason: null,
-    ci_seconds: null,
-    query: null,
-  });
+  const sparse = unit({ count: null });
   it.each(["de", "en"] as const)("fill every placeholder in %s", (lng) => {
     const t = i18n.getFixedT(lng);
     expect(keys.length).toBeGreaterThan(20);
     for (const key of keys) {
-      const c = card(key);
+      const c = fullCard(key);
       const signal = {
         kind: "state",
         state: c,
@@ -182,12 +208,12 @@ describe("state cards", () => {
       const texts = [
         signalTitle(t, signal, "PROD"),
         ...[
-          unit(),
-          unit({ held: true }),
-          unit({ two_sprints: true }),
-          unit({ lost: true }),
-          unit({ measure: "oldest" }),
-          unit({ measure: "typical" }),
+          full(),
+          full({ held: true }),
+          full({ two_sprints: true }),
+          full({ lost: true }),
+          full({ measure: "oldest" }),
+          full({ measure: "typical" }),
         ].map((u) => stateUnitText(t, c, u, "PROD")),
       ];
       const threshold = thresholdText(t, c, "PROD");
@@ -214,11 +240,11 @@ describe("state cards", () => {
   it.each(["de", "en"] as const)("count one in the singular in %s", (lng) => {
     const t = i18n.getFixedT(lng);
     for (const key of keys) {
-      const c = card(key);
+      const c = fullCard(key);
       const th = c.threshold && { ...c.threshold, value: 1, min: 1, within: 1 };
       const one = { ...c, threshold: th };
       for (const measure of ["oldest", "typical"] as const) {
-        const u = unit({ value: 1, count: 1, of: 1, measure });
+        const u = full({ value: 1, count: 1, of: 1, measure });
         const s = stateUnitText(t, one, u, "PROD");
         expect([key, plural[lng].exec(s)?.[0]]).toEqual([key, undefined]);
       }
@@ -229,8 +255,8 @@ describe("state cards", () => {
   it.each(["de", "en"] as const)("write counts Swiss in %s", (lng) => {
     const t = i18n.getFixedT(lng);
     for (const key of keys) {
-      const c = card(key);
-      const u = unit({ value: 1234, count: 1234, of: 1234 });
+      const c = fullCard(key);
+      const u = full({ value: 1234, count: 1234, of: 1234 });
       expect([key, stateUnitText(t, c, u, "PROD")]).toEqual([
         key,
         expect.not.stringContaining("1234"),
@@ -243,60 +269,6 @@ describe("state cards", () => {
 // one day reads singular; an unknown code shows as sent, never as a key.
 describe("state wording", () => {
   const t = i18n.getFixedT("de");
-  const unit = (o: Partial<StateUnit> = {}): StateUnit => ({
-    name: "kasse/kasse-api",
-    project: "kasse",
-    value: 3,
-    count: 3,
-    of: null,
-    typical: null,
-    since: null,
-    lower_bound: false,
-    week: null,
-    lost: false,
-    names: [],
-    held: false,
-    two_sprints: false,
-    reason: null,
-    ci_seconds: null,
-    query: null,
-    measure: null,
-    ...o,
-  });
-  const card = (
-    key: StateCard["key"],
-    o: Partial<NonNullable<StateCard["threshold"]>> = {},
-    c: Partial<StateCard> = {},
-  ): StateCard => ({
-    key,
-    unit: "repo",
-    count: 1,
-    judged: 2,
-    unjudged: 0,
-    idle: 0,
-    worst: [],
-    more: 0,
-    units: [],
-    since: null,
-    since_lower_bound: false,
-    threshold: {
-      key: "k",
-      value: 3,
-      unit: "count",
-      min_key: null,
-      min: 400,
-      within_key: null,
-      within: null,
-      within_unit: null,
-      ...o,
-    },
-    at: "2026-11-09T00:00:00Z",
-    was: null,
-    facts: "prs",
-    value_unit: "count",
-    names_kind: "",
-    ...c,
-  });
   // The span's unit is the backend's (within_unit): the page words it, in
   // the case the sentence needs.
   it("prints the team's spans", () => {

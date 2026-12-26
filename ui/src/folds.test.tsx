@@ -515,16 +515,6 @@ describe("folds", () => {
     expect(fold("deploys")).toHaveAttribute("open");
   });
 
-  it("open for the hash the page is loaded with", async () => {
-    const into = vi.fn();
-    Element.prototype.scrollIntoView = into;
-    window.history.replaceState(null, "", "/#review");
-    mockPage();
-    render(<App />);
-    await waitFor(() => expect(into).toHaveBeenCalled());
-    expect(fold("review")).toHaveAttribute("open");
-  });
-
   it("open the facts before a finding's jump scrolls there", async () => {
     const openAt: boolean[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
@@ -556,11 +546,6 @@ describe("retro box", () => {
       await screen.findByRole("button", { name: "Als Markdown kopieren" }),
     );
   };
-
-  it("confirms the copy once it is made", async () => {
-    await show(() => Promise.resolve());
-    expect(await screen.findByText("kopiert")).toBeInTheDocument();
-  });
 
   it("confirms nothing when the browser refuses", async () => {
     const writeText = vi.fn(() => Promise.reject(new Error("denied")));

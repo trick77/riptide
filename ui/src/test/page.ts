@@ -26,8 +26,7 @@ export function sample(url: URL): Answer {
     return facts();
   }
   const m = metrics(weeks);
-  if (product === "portal") {
-    const empty = metrics(weeks);
+  if (product === "portal")
     return {
       ...m,
       product: "portal",
@@ -46,10 +45,9 @@ export function sample(url: URL): Answer {
           success_rate: null,
         },
       },
-      build: { ...empty.build, kinds: [] },
-      costs: { ...empty.costs, rows: [] },
+      build: { ...m.build, kinds: [] },
+      costs: { ...m.costs, rows: [] },
     };
-  }
   return m;
 }
 
