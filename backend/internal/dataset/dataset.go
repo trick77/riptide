@@ -2029,6 +2029,7 @@ var (
 	prBranch     = regexp.MustCompile(`(?i)^pr-\d+$`)
 )
 
+// Branch kinds.
 const (
 	BranchMain    = "main"
 	BranchFeature = "feature"

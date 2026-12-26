@@ -344,6 +344,6 @@ func buildDigest(a metrics.Assessment) ([]byte, *aliases, error) {
 // click must still word the view anew, or its outdated analysis stays.
 func inputHash(model string, digest []byte) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%d\x00%s\x00%s", model, metrics.RulesVersion, digest, promptText)
+	_, _ = fmt.Fprintf(h, "%s\x00%d\x00%s\x00%s", model, metrics.RulesVersion, digest, promptText)
 	return hex.EncodeToString(h.Sum(nil))
 }
