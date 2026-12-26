@@ -46,14 +46,14 @@ func TestLastingRedNeedsFiringWeeks(t *testing.T) {
 	}
 	for _, secs := range []int64{780, 600} {
 		ds, prev := build(secs)
-		x := stateSignal(assessBoth(t, ds, prev, nil), StateLongBuilds)
+		x := stateSignal(assessBoth(t, ds, prev), StateLongBuilds)
 		if x == nil || x.Tone != ToneHint || x.State.Units[0].TwoSprints {
 			t.Errorf("first past the threshold now, %d s before = %+v, want a hint", secs, x)
 		}
 	}
 	// Past it at every week back: red, the unit marked.
 	ds, prev := build(1200)
-	x := stateSignal(assessBoth(t, ds, prev, nil), StateLongBuilds)
+	x := stateSignal(assessBoth(t, ds, prev), StateLongBuilds)
 	if x == nil || x.Tone != ToneAttention || !x.State.Units[0].TwoSprints {
 		t.Errorf("past the threshold for weeks = %+v, want red, the unit marked", x)
 	}
@@ -85,11 +85,11 @@ func TestSampledRedAWeekBackResolves(t *testing.T) {
 		return ds, prev
 	}
 	ds, prev := build(7.5, 56)
-	if a := assessBoth(t, ds, prev, nil); stateSignal(a, StateLongBuilds) != nil || !hasSignal(a, id, ToneGood) {
+	if a := assessBoth(t, ds, prev); stateSignal(a, StateLongBuilds) != nil || !hasSignal(a, id, ToneGood) {
 		t.Errorf("red a week back, short now = %v, want gelöst", sigIDs(a.Signals))
 	}
 	ds, prev = build(7.5, 22)
-	if a := assessBoth(t, ds, prev, nil); slices.ContainsFunc(a.Signals, func(s Signal) bool { return s.Kind == SignalResolved }) {
+	if a := assessBoth(t, ds, prev); slices.ContainsFunc(a.Signals, func(s Signal) bool { return s.Kind == SignalResolved }) {
 		t.Errorf("a hint a week back, short now = %v, want nothing resolved", sigIDs(a.Signals))
 	}
 }
@@ -107,7 +107,7 @@ func TestTwoSprintsMarksItsUnit(t *testing.T) {
 			approval("kasse/kasse-web", 20, 6, nil), approval("kasse/kasse-web", 21, 5, nil),
 		}
 	})
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateApprovedWaiting)
+	x := stateSignal(assessStates(t, ds, nil), StateApprovedWaiting)
 	if x == nil || x.Tone != ToneAttention || x.State.Count != 2 {
 		t.Fatalf("card = %+v, want both repos, red", x)
 	}
@@ -128,7 +128,7 @@ func TestApprovedUntouchedStaysCounted(t *testing.T) {
 				approval("kasse/kasse-api", 10, age, nil), approval("kasse/kasse-api", 11, age, nil),
 			}
 		})
-		a := assessStates(t, ds, nil, History{})
+		a := assessStates(t, ds, nil)
 		// Red once waiting past the threshold two sprints, a hint before.
 		want := ToneAttention
 		if age < 2*SprintDays {
@@ -152,13 +152,13 @@ func TestApprovedUntouchedStaysCounted(t *testing.T) {
 		})
 	}
 	resolved := SignalResolved + ":" + SignalState + ":" + StateApprovedWaiting
-	if a := assessStates(t, bothMerged(40), nil, History{}); stateSignal(a, StateApprovedWaiting) != nil ||
+	if a := assessStates(t, bothMerged(40), nil); stateSignal(a, StateApprovedWaiting) != nil ||
 		!hasSignal(a, resolved, ToneGood) {
 		t.Errorf("both merged = %v, want gelöst", sigIDs(a.Signals))
 	}
 	// A hint a week back (waiting under two sprints then): merged now, it
 	// resolves silently, no "erledigt" for a report nobody saw red.
-	if a := assessStates(t, bothMerged(32), nil, History{}); stateSignal(a, StateApprovedWaiting) != nil ||
+	if a := assessStates(t, bothMerged(32), nil); stateSignal(a, StateApprovedWaiting) != nil ||
 		slices.ContainsFunc(a.Signals, func(s Signal) bool { return s.Kind == SignalResolved }) {
 		t.Errorf("a hint merged = %v, want nothing", sigIDs(a.Signals))
 	}
@@ -174,7 +174,7 @@ func TestApprovedHeldByNeedsWorkIsNoNews(t *testing.T) {
 			approval("kasse/kasse-api", 10, 12, nil), needsWork(approval("kasse/kasse-api", 11, 11, nil), 3),
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if slices.ContainsFunc(a.Signals, func(s Signal) bool {
 		return s.ID == SignalState+":"+StateApprovedWaiting || s.ID == SignalResolved+":"+SignalState+":"+StateApprovedWaiting ||
 			s.ID == SignalState+":"+StateUnmeasurable+":"+StateApprovedWaiting
@@ -212,17 +212,17 @@ func TestEpisodeResolvedTheWeekAfter(t *testing.T) {
 	pause := SignalResolved + ":" + SignalState + ":" + StateMergePause
 	// The pause in the period's second-to-last week, the last week normal:
 	// still on its card (dated), and over.
-	a := assessStates(t, pauseWeeks(2, new(1.0)), nil, History{})
+	a := assessStates(t, pauseWeeks(2, new(1.0)), nil)
 	if x := stateSignal(a, StateMergePause); x == nil || x.Weight == tierNow || !hasSignal(a, pause, ToneGood) {
 		t.Errorf("pause the week before = %v, want its dated card and gelöst", sigIDs(a.Signals))
 	}
 	// Still paused in the last week: no resolution.
-	if a := assessStates(t, pauseWeeks(1, nil), nil, History{}); hasSignal(a, pause, ToneGood) {
+	if a := assessStates(t, pauseWeeks(1, nil), nil); hasSignal(a, pause, ToneGood) {
 		t.Errorf("a running pause announced gelöst: %v", sigIDs(a.Signals))
 	}
 	// The pause in the week before the period, merges normal since: left the
 	// view, no news.
-	if a := assessStates(t, pauseWeeks(5, new(26.0)), nil, History{}); hasSignal(a, pause, ToneGood) {
+	if a := assessStates(t, pauseWeeks(5, new(26.0)), nil); hasSignal(a, pause, ToneGood) {
 		t.Errorf("a pause four weeks over announced gelöst now: %v", sigIDs(a.Signals))
 	}
 
@@ -233,7 +233,7 @@ func TestEpisodeResolvedTheWeekAfter(t *testing.T) {
 		d.Runs = []dataset.Run{mainRun(1, false, 15), mainRun(2, true, 14), mainRun(3, true, 12), mainRun(4, true, 10),
 			mainRun(5, false, 5)}
 	})
-	a = assessStates(t, ds, nil, History{})
+	a = assessStates(t, ds, nil)
 	if x := stateSignal(a, StateTrunkFailing); x == nil || x.Weight == tierNow || !hasSignal(a, trunk, ToneGood) {
 		t.Errorf("trunk green again = %v, want its dated card and gelöst", sigIDs(a.Signals))
 	}
@@ -245,7 +245,7 @@ func TestEpisodeResolvedTheWeekAfter(t *testing.T) {
 	for i := range 6 {
 		ds.Runs = append(ds.Runs, mainRun(10+i, false, 25-float64(i)*4))
 	}
-	if a := assessBoth(t, ds, prev, nil); hasSignal(a, trunk, ToneGood) {
+	if a := assessBoth(t, ds, prev); hasSignal(a, trunk, ToneGood) {
 		t.Errorf("a trunk green for weeks announced gelöst now: %v", sigIDs(a.Signals))
 	}
 }
@@ -270,14 +270,14 @@ func TestBranchFailingResolvedTheWeekAfter(t *testing.T) {
 	prev := &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps}
 	prev.Runs = append(streak(33.5), mainRun(20, false, 30, feature))
 	ds.Runs = []dataset.Run{mainRun(21, false, 20, feature), mainRun(22, false, 10, feature)}
-	if a := assessBoth(t, ds, prev, nil); hasSignal(a, id, ToneGood) {
+	if a := assessBoth(t, ds, prev); hasSignal(a, id, ToneGood) {
 		t.Errorf("a run over for weeks announced gelöst now: %v", sigIDs(a.Signals))
 	}
 	// Failing a week ago, green since: its dated card, no "gelöst".
 	ds = stateData(func(d *dataset.Dataset) {
 		d.Runs = append(streak(11), mainRun(20, false, 4, feature))
 	})
-	if a := assessStates(t, ds, nil, History{}); stateSignal(a, StateBranchFailing) == nil || hasSignal(a, id, ToneGood) {
+	if a := assessStates(t, ds, nil); stateSignal(a, StateBranchFailing) == nil || hasSignal(a, id, ToneGood) {
 		t.Errorf("a run over since this week = %v, want its card, no gelöst", sigIDs(a.Signals))
 	}
 }
@@ -304,14 +304,14 @@ func TestBotLoopResolvedTheWeekAfter(t *testing.T) {
 	prev := &dataset.Dataset{Meta: ds.Meta, Apps: ds.Apps}
 	prev.Runs = append(loop(33.5), botRun(20, false, at(30)))
 	ds.Runs = []dataset.Run{botRun(21, false, at(20)), botRun(22, false, at(10))}
-	if a := assessBoth(t, ds, prev, nil); hasSignal(a, id, ToneGood) {
+	if a := assessBoth(t, ds, prev); hasSignal(a, id, ToneGood) {
 		t.Errorf("a loop over for weeks announced gelöst now: %v", sigIDs(a.Signals))
 	}
 	// Looping a week ago, green since.
 	ds = stateData(func(d *dataset.Dataset) {
 		d.Runs = append(loop(10), botRun(30, false, at(4)))
 	})
-	if a := assessStates(t, ds, nil, History{}); stateSignal(a, StateBotLoop) == nil || hasSignal(a, id, ToneGood) {
+	if a := assessStates(t, ds, nil); stateSignal(a, StateBotLoop) == nil || hasSignal(a, id, ToneGood) {
 		t.Errorf("a loop over since this week = %v, want its card, no gelöst", sigIDs(a.Signals))
 	}
 }
@@ -323,7 +323,7 @@ func TestEpisodeAfterAnUnjudgedWeek(t *testing.T) {
 	// Lost from Monday noon of the last week to Sunday noon: under a fifth
 	// of its working time reported.
 	ds.Meta.Silences = []dataset.Silence{{Source: dataset.SourceBitbucket, From: endAgo(6.5), To: endAgo(0.5), Lost: true}}
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if !hasSignal(a, SignalState+":"+StateUnmeasurable+":"+StateMergePause, ToneLimit) ||
 		hasSignal(a, SignalResolved+":"+SignalState+":"+StateMergePause, ToneGood) {
 		t.Errorf("signals %v, want the pause unmeasurable, never resolved", sigIDs(a.Signals))
@@ -350,7 +350,7 @@ func TestTrunkFailingPerBranch(t *testing.T) {
 		})
 	}
 	for _, withMaster := range []bool{false, true} {
-		if x := stateSignal(assessStates(t, mk(withMaster), nil, History{}), StateTrunkFailing); x == nil ||
+		if x := stateSignal(assessStates(t, mk(withMaster), nil), StateTrunkFailing); x == nil ||
 			*x.State.Units[0].Count != 2 {
 			t.Errorf("develop red twice over a day, master build between %v = %+v, want a card", withMaster, x)
 		}
@@ -365,13 +365,13 @@ func TestBranchOpenAfterSilence(t *testing.T) {
 			b.PushTimes = []time.Time{endAgo(60), endAgo(1)}
 		})}
 	})
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateBranchOpen); x != nil {
+	if x := stateSignal(assessStates(t, ds, nil), StateBranchOpen); x != nil {
 		t.Errorf("pushed yesterday after 59 silent days = %+v, want no open branch", x.State.Units)
 	}
 	// Worked on again for 20 days since, a push every few days: open for 20
 	// days, since 14 days after the new start; a hint.
 	ds.Branches[0].PushTimes = []time.Time{endAgo(60), endAgo(20), endAgo(16), endAgo(11), endAgo(6), endAgo(1)}
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateBranchOpen)
+	x := stateSignal(assessStates(t, ds, nil), StateBranchOpen)
 	if x == nil || x.Tone != ToneHint || x.State.Units[0].Value != 20 || x.State.Since == nil ||
 		!x.State.Since.Equal(endAgo(20).AddDate(0, 0, 14)) {
 		t.Errorf("worked on 20 days after a silence = %+v, want a hint, 20 days, since day 14 of the run", x)
@@ -390,7 +390,7 @@ func TestEpicBranchIsNoWork(t *testing.T) {
 			branchLife("feature/kas-3", 5, 3),
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if stateSignal(a, StateBranchOpen) != nil || hasSignal(a, SignalResolved+":"+SignalState+":"+StateBranchOpen, ToneGood) {
 		t.Errorf("signals %v, want the epic never judged as work", sigIDs(a.Signals))
 	}
@@ -407,12 +407,12 @@ func TestHeldBeyondFourWeeks(t *testing.T) {
 			merged(4, 26.5, shippedOn(13)), merged(5, 19.5, shippedOn(6)), merged(6, 12.5),
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if stateSignal(a, StateNotOnProd) != nil || hasSignal(a, SignalResolved+":"+SignalState+":"+StateNotOnProd, ToneGood) {
 		t.Errorf("in the band for five weeks = %v, want neither card nor gelöst", sigIDs(a.Signals))
 	}
 	ds.PRs[5] = merged(6, 15)
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateNotOnProd); x == nil || x.State.Units[0].Held {
+	if x := stateSignal(assessStates(t, ds, nil), StateNotOnProd); x == nil || x.State.Units[0].Held {
 		t.Errorf("past the threshold again = %+v, want it firing", x)
 	}
 }
@@ -422,7 +422,7 @@ func TestHeldBeyondFourWeeks(t *testing.T) {
 func TestMergePauseThresholdHasNoSpan(t *testing.T) {
 	th := config.DefaultThresholds()
 	th.MergePauseWaiting = 2
-	x := stateSignal(assessStates(t, pauseData(2), &th, History{}), StateMergePause)
+	x := stateSignal(assessStates(t, pauseData(2), &th), StateMergePause)
 	if x == nil || x.State.Threshold.WithinKey != nil || *x.State.Threshold.Min != 2 {
 		t.Errorf("pause = %+v, want the waiting count as its only minimum", x)
 	}

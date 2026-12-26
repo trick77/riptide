@@ -29,7 +29,7 @@ func TestDeployFailing(t *testing.T) {
 				prodDeploy("lager-prod", "Succeeded", at-0.5))
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	x := stateSignal(a, StateDeployFailing)
 	if x == nil || x.State.Count != 1 || x.State.Units[0].Name != "kasse-prod" || x.State.Units[0].Value != 3 ||
 		*x.State.Units[0].Count != 2 || x.Weight != tierNow {
@@ -57,7 +57,7 @@ func TestFirstReviewWait(t *testing.T) {
 			waiting(6, 9, func(o *dataset.OpenPR) { o.Bot = true }),
 		}
 	})
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateFirstReviewWait)
+	x := stateSignal(assessStates(t, ds, nil), StateFirstReviewWait)
 	if x == nil || x.State.Units[0].Name != "kasse/kasse-api" || *x.State.Units[0].Count != 3 || x.State.Units[0].Value != 5 {
 		t.Fatalf("first review = %+v, want kasse-api with 3 PRs, the oldest 5 working days", x)
 	}
@@ -75,7 +75,7 @@ func TestFirstReviewWait(t *testing.T) {
 		active := func(o *dataset.OpenPR) { o.LastEventAt = endAgo(1) }
 		d.OpenPRs = []dataset.OpenPR{waiting(1, 30, active), waiting(2, 6), waiting(3, 5)}
 	})
-	if x := stateSignal(assessStates(t, young, nil, History{}), StateFirstReviewWait); x == nil || x.Tone != ToneHint {
+	if x := stateSignal(assessStates(t, young, nil), StateFirstReviewWait); x == nil || x.Tone != ToneHint {
 		t.Errorf("three waiting for days = %+v, want a hint", x)
 	}
 	// Three waiting for over a month, still active: it lasted, red.
@@ -83,18 +83,18 @@ func TestFirstReviewWait(t *testing.T) {
 		active := func(o *dataset.OpenPR) { o.LastEventAt = endAgo(1) }
 		d.OpenPRs = []dataset.OpenPR{waiting(1, 40, active), waiting(2, 36, active), waiting(3, 33, active)}
 	})
-	if x := stateSignal(assessStates(t, long, nil, History{}), StateFirstReviewWait); x == nil || x.Tone != ToneAttention {
+	if x := stateSignal(assessStates(t, long, nil), StateFirstReviewWait); x == nil || x.Tone != ToneAttention {
 		t.Errorf("waiting two sprints = %+v, want red", x)
 	}
 	// One or two waiting and too few pickups: not judged, never calm.
 	few := stateData(func(d *dataset.Dataset) { d.OpenPRs = []dataset.OpenPR{waiting(1, 7)} })
-	a := assessStates(t, few, nil, History{})
+	a := assessStates(t, few, nil)
 	if x := stateSignal(a, StateFirstReviewWait); x != nil || a.Calm != 0 {
 		t.Errorf("one waiting = %+v, calm %d, want no card and no calm repo on no sample", x, a.Calm)
 	}
 	// Two waiting are no finding.
 	ds.OpenPRs = ds.OpenPRs[1:]
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateFirstReviewWait); x != nil {
+	if x := stateSignal(assessStates(t, ds, nil), StateFirstReviewWait); x != nil {
 		t.Errorf("two waiting PRs = %+v", x.State.Units)
 	}
 }
@@ -120,7 +120,7 @@ func TestTrunkFailing(t *testing.T) {
 		d.Runs = append(d.Runs, mainRun(10, true, 6, func(r *dataset.Run) { r.Repo, r.PipelineName = s("lager/lager-api"), "lager-api/master" }),
 			mainRun(11, false, 5.9, func(r *dataset.Run) { r.Repo, r.PipelineName = s("lager/lager-api"), "lager-api/master" }))
 	})
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateTrunkFailing)
+	x := stateSignal(assessStates(t, ds, nil), StateTrunkFailing)
 	if x == nil || x.State.Count != 1 || x.State.Units[0].Name != "kasse/kasse-api" || *x.State.Units[0].Count != 3 ||
 		x.State.Units[0].Value < 2.9 {
 		t.Errorf("trunk = %+v, want kasse-api red 3 working days with 3 failures", x)
@@ -137,7 +137,7 @@ func TestBranchFailing(t *testing.T) {
 			d.Runs = append(d.Runs, botRun(100+i, true))
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	x := stateSignal(a, StateBranchFailing)
 	if x == nil || x.State.Count != 1 || x.State.Units[0].Name != "kasse/kasse-api:feature/KAS-7" || x.State.Units[0].Value != 6 {
 		t.Fatalf("branch = %+v, want the person's feature branch, 6 in a row", x)
@@ -152,17 +152,14 @@ func TestBuildStates(t *testing.T) {
 	ds := stateData(func(d *dataset.Dataset) {
 		// kasse-api feature builds: 6 green of 20 minutes.
 		for i := range 6 {
-			d.Runs = append(d.Runs, mainRun(i, false, 10-float64(i), func(r *dataset.Run) {
-				r.PipelineName, r.Branch, r.BranchKind = "kasse-api/feature%2Fx", "feature/x", dataset.BranchFeature
-				r.DurationS = n(1200)
-			}))
+			d.Runs = append(d.Runs, featureRun(i, 10-float64(i), 1200))
 		}
 		// Release builds: 2 of 5 failed.
 		for i := range 5 {
 			d.Runs = append(d.Runs, mainRun(50+i, i < 2, 9-float64(i), func(r *dataset.Run) { r.BuildType = s("release") }))
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if x := stateSignal(a, StateLongBuilds); x == nil || x.State.Units[0].Value != 20 || x.State.Units[0].Names[0] != KindFeature {
 		t.Errorf("long builds = %+v, want kasse-api feature builds of 20 minutes", x)
 	}
@@ -188,7 +185,7 @@ func TestFlakyBuilds(t *testing.T) {
 			}))
 		}
 	})
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateFlakyBuilds)
+	x := stateSignal(assessStates(t, ds, nil), StateFlakyBuilds)
 	if x == nil || x.State.Units[0].Value != 3 || *x.State.Units[0].Of != 3 {
 		t.Errorf("flaky = %+v, want 3 of 3 failed builds flaky", x)
 	}
@@ -202,13 +199,13 @@ func TestBuildsSilent(t *testing.T) {
 		}
 		d.PRs = []dataset.PR{merged(1, 3), merged(2, 4), merged(3, 5)}
 	})
-	x := stateSignal(assessStates(t, ds, nil, History{}), StateBuildsSilent)
+	x := stateSignal(assessStates(t, ds, nil), StateBuildsSilent)
 	if x == nil || x.Tone != ToneLimit || x.State.Units[0].Value != 3 {
 		t.Errorf("silent = %+v, want kasse-api, 3 merges, no build: a limit", x)
 	}
 	// A build in the span: it reports.
 	ds.Runs = append(ds.Runs, mainRun(99, false, 2))
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateBuildsSilent); x != nil {
+	if x := stateSignal(assessStates(t, ds, nil), StateBuildsSilent); x != nil {
 		t.Errorf("a repo reporting = %+v", x.State.Units)
 	}
 }
@@ -239,7 +236,7 @@ func TestReviewStates(t *testing.T) {
 			}))
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if x := stateSignal(a, StateBigPRs); x == nil || x.State.Units[0].Value != 0.5 {
 		t.Errorf("big = %+v, want half of 12 sized PRs", x)
 	}
@@ -262,13 +259,13 @@ func TestUnapprovedNeedsReady(t *testing.T) {
 			d.PRs = append(d.PRs, merged(int64(i+1), 5, func(p *dataset.PR) { p.ApprovedAt, p.ReadyAt = nil, nil }))
 		}
 	})
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateUnapproved); x != nil {
+	if x := stateSignal(assessStates(t, ds, nil), StateUnapproved); x != nil {
 		t.Errorf("unapproved = %+v, want none on PRs whose approvals are not read", x.State)
 	}
 	for i := range ds.PRs {
 		ds.PRs[i].ReadyAt = endAgoP(6)
 	}
-	if x := stateSignal(assessStates(t, ds, nil, History{}), StateUnapproved); x == nil || *x.State.Units[0].Of != 12 {
+	if x := stateSignal(assessStates(t, ds, nil), StateUnapproved); x == nil || *x.State.Units[0].Of != 12 {
 		t.Errorf("unapproved = %+v, want 12 of 12 once their turn ready was seen", x)
 	}
 }
@@ -308,7 +305,7 @@ func TestBranchStates(t *testing.T) {
 			d.PRs = append(d.PRs, merged(int64(i+1), 3, func(p *dataset.PR) { p.FirstCommitAt = endAgoP(14) }))
 		}
 	})
-	a := assessStates(t, ds, nil, History{})
+	a := assessStates(t, ds, nil)
 	if x := stateSignal(a, StateBranchOpen); x == nil || *x.State.Units[0].Count != 1 || x.State.Units[0].Names[0] != "feature/kas-9-big" {
 		t.Errorf("open = %+v, want the one branch worked on past a sprint", x)
 	}

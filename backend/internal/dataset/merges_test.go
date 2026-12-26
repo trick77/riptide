@@ -107,6 +107,9 @@ func TestDatasetUmbrellaNeedsAPerson(t *testing.T) {
 	s.pr(prEvent{event: "pr:merged", repo: web, id: 31, author: "renovate-bot", automation: "renovate", branch: "renovate/y",
 		target: "master", at: at.Add(300 * time.Millisecond)})
 	d := load(t, st, t0, days(7))
+	if len(d.PRs) != 4 {
+		t.Fatalf("%d PRs, want 4", len(d.PRs))
+	}
 	for _, p := range d.PRs {
 		if p.Umbrella {
 			t.Errorf("#%d an umbrella", p.PRID)

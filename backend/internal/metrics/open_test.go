@@ -147,12 +147,20 @@ func TestDraftsWaitFreely(t *testing.T) {
 			o.PRID, o.OpenedAt, o.LastEventAt, o.Draft, o.ReadyAt = id, ago(60), ago(45), true, nil
 		})
 	}
-	ds := data(func(ds *dataset.Dataset) { ds.OpenPRs = []dataset.OpenPR{draft(1), draft(2), draft(3)} })
+	ds := data(func(ds *dataset.Dataset) {
+		for i := range OpenJamMin {
+			ds.OpenPRs = append(ds.OpenPRs, draft(int64(i+1)))
+		}
+	})
 	o := openSection(ds, filter{})
-	if o.Open != 3 || o.Long != 0 || o.Inactive != 0 || o.Jammed != 0 || o.Waiting.Draft != 3 {
+	if o.Open != OpenJamMin || o.Long != 0 || o.Inactive != 0 || o.Jammed != 0 || o.Waiting.Draft != OpenJamMin {
 		t.Errorf("open = %+v", o)
 	}
-	for _, f := range factPRs(ds) {
+	rows := factPRs(ds)
+	if len(rows) != OpenJamMin {
+		t.Errorf("%d fact rows, want every draft", len(rows))
+	}
+	for _, f := range rows {
 		if f.waiting == nil || *f.waiting != WaitDraft {
 			t.Errorf("fact waits on %v, want draft", f.waiting)
 		}
@@ -165,7 +173,7 @@ func TestOpenPRsCut(t *testing.T) {
 	ds := data(func(ds *dataset.Dataset) {
 		for i := range 12 {
 			days := 1.0
-			if i >= 10 {
+			if i >= 2 {
 				days = 9
 			}
 			repo := "kasse/r" + string(rune('a'+i))
@@ -175,7 +183,7 @@ func TestOpenPRsCut(t *testing.T) {
 		}
 	})
 	o := openSection(ds, filter{})
-	if len(o.Repos) != openTop || o.Repos[0].Repo != "kasse/rk" || o.Repos[1].Repo != "kasse/rl" {
+	if len(o.Repos) != openTop+2 || o.Repos[0].Repo != "kasse/rc" || o.Repos[1].Repo != "kasse/rd" {
 		t.Errorf("cut = %d rows, first %s", len(o.Repos), o.Repos[0].Repo)
 	}
 }

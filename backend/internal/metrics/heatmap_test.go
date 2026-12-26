@@ -36,20 +36,13 @@ func heatRowOf(k KindHotspots, repo string) HeatRow {
 func expectCell(t *testing.T, what string, c HeatCell, runs, failed int, step *int) {
 	t.Helper()
 	if c.Runs != runs || c.Failed != failed || (c.Step == nil) != (step == nil) || (step != nil && *c.Step != *step) {
-		t.Errorf("%s = %d/%d step %v, want %d/%d step %v", what, c.Failed, c.Runs, showInt(c.Step), failed, runs, showInt(step))
+		t.Errorf("%s = %d/%d step %v, want %d/%d step %v", what, c.Failed, c.Runs, show(c.Step), failed, runs, show(step))
 	}
 	if runs == 0 {
 		expectNil(t, what+" rate", c.Rate)
 	} else {
 		expectNear(t, what+" rate", c.Rate, float64(failed)/float64(runs))
 	}
-}
-
-func showInt(v *int) any {
-	if v == nil {
-		return "null"
-	}
-	return *v
 }
 
 func TestHeatmap(t *testing.T) {
@@ -222,7 +215,7 @@ func TestHeatStep(t *testing.T) {
 	} {
 		got := heatStep(c.runs, c.failed)
 		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
-			t.Errorf("%d of %d: step %v, want %v", c.failed, c.runs, showInt(got), showInt(c.want))
+			t.Errorf("%d of %d: step %v, want %v", c.failed, c.runs, show(got), show(c.want))
 		}
 	}
 }

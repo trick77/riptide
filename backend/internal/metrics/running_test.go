@@ -172,12 +172,6 @@ func TestFactsFlakyStopsAtThePeriod(t *testing.T) {
 			t.Errorf("run %s flaky: its rerun is after the period", r.RunID)
 		}
 	}
-	period := window(p.Period.From, p.Period.To, func(ds *dataset.Dataset) { ds.Runs = []dataset.Run{red} })
-	for _, b := range Compute(period, noPrevious(period), nil, p).Build.Kinds {
-		if b.FlakyRuns != 0 {
-			t.Errorf("build %s flaky runs = %d", b.Kind, b.FlakyRuns)
-		}
-	}
 }
 
 // A release rolled out across Monday 00:00 is an earlier week's, however

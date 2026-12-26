@@ -228,10 +228,7 @@ func TestMergedWorkCounts(t *testing.T) {
 		"aufräum": "[5]", "housekeeping": "[5]", "sammel-branch": "[3 4 6]", "bibliothek": "[8]", "library": "[8]",
 		"nicht gezählt": "[5 6]",
 	} {
-		var got []int64
-		for _, r := range ComputeFacts(ds, all(), q).PRs.Rows {
-			got = append(got, r.PRID)
-		}
+		got := prIDs(ComputeFacts(ds, all(), q).PRs.Rows)
 		slices.Sort(got)
 		if fmt.Sprint(got) != want {
 			t.Errorf("search %q = %v, want %v", q, got, want)
