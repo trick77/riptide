@@ -6,7 +6,7 @@ import type { LeadChain, Metrics, PRWaiting, StageKey } from "./api";
 import { fullDate, num, stage } from "./format";
 
 // A middot between parts of a heading or title, an en space either side:
-// plain spaces read cramped (user). A literal U+2002 trips eslint.
+// plain spaces read cramped (user). A literal U+2002 looks like a space.
 const EN = String.fromCharCode(0x2002);
 export const SEP = `${EN}·${EN}`;
 
